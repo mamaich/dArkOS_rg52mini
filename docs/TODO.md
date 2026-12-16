@@ -27,15 +27,28 @@ this settles "Charging parameters", which was in "Decisions nobody has made
 yet": the vendor's 4280/150/69/3400 were revision B's v14, and revision A's
 v10 is ours near enough); the power-off at 1% battery, `darkos-lowbat`, with
 Disable Low Battery Shutdown in Options → Advanced (HARDWARE.md). The kernel
-change was checked on the console; the rest so far only in WSL (the tools'
-download block and the hook on a made-up tree, `darkos-lowbat` on a made-up
-process tree). On the console, before the build if it is free, else on the
-test update (step 6):
-  - each of the three tools started from Tools, with the pad, and left again;
+change was checked on the console; the rest was checked on the console on
+2026-12-17 from comptest copies on 1.13 (taken off again afterwards):
+  - each of the three tools (the release zips, sha256 as pinned) started from
+    Options → Tools with the pad, and left with B: all three draw and return
+    to ES, and nothing is installed (Display Tuner installs its service only
+    after a Save). Loading Picker's own text is Portuguese only ("A usar,
+    B sair"); Theme Store files a 16:9 screen under its 854x480 class (it has
+    no 1280x720 one), which is how it means it;
   - `darkos-lowbat` with `LOWBAT_CAPACITY`/`LOWBAT_STATUS` files and
-    `LOWBAT_NOPOWEROFF=1`, under a RetroArch game (its `.srm` written), ARMSX2,
-    PPSSPP, Dolphin and a port, and once to the end, the power-off;
-  - both entries of Options → Advanced, in English and in Russian.
+    `LOWBAT_NOPOWEROFF=1`, the game started with ES's own command under a
+    stand-in for ES: RetroArch (mGBA, Apotris: its `.srm` written at the
+    close), ARMSX2 (God of War demo), PPSSPP, Dolphin and a port (Mina the
+    Hollower, PortMaster) each closed by the one SIGTERM within 2 s, no crash
+    lines, 7.5 s from the first 1% reading to "would power off". With a
+    shutdown lock held (`systemd-inhibit --what=shutdown`) it waited for the
+    lock and went on when it went; `systemctl --dry-run poweroff
+    --check-inhibitors=yes` refuses meanwhile;
+  - both entries of Options → Advanced, in English and in Russian (ES's
+    language ru): the message, the flag file, and the entry swapped for the
+    other one.
+Left for the test update (step 6): once to the end, the real power-off (it
+needs someone to switch the console on again).
 
 **To do for the release**, in this order (the build only on the owner's word):
 
