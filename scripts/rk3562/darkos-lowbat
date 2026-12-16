@@ -1,0 +1,126 @@
+#!/bin/bash
+# darkos-lowbat: power the console off safely at 1% battery (docs/HARDWARE.md, "Low battery").
+# Nothing else acts on a low battery: the battery driver shows 0% and the console runs on until
+# the PMIC cuts the power, in the middle of a game, with what was not saved lost and the card
+# possibly in the middle of a write.
+#
+# At 1% or less while discharging, read twice 5 s apart: the game ES started gets one SIGTERM,
+# what its own exit does (RetroArch writes the game's save memory, and the state too when Auto
+# Save State is on). Only one: a second makes RetroArch exit(1) at once, so the shells, sudo and
+# the like that would pass the signal on get none. Up to 15 s for the game to end and 5 more for
+# the scripts that started it, then sync and a power-off. A shutdown lock (the DDR tool while it
+# writes the eMMC) holds the power-off back until it goes; nothing is closed meanwhile.
+#
+# Off while /home/ark/.config/.NOLOWBATSHUTDOWN exists (Options > Advanced > Disable Low Battery
+# Shutdown); checked at every reading, so it needs no restart.
+#
+# For tests, from the environment only: LOWBAT_CAPACITY=<file> and LOWBAT_STATUS=<file> are read
+# in place of the battery's; LOWBAT_NOPOWEROFF=1 closes the game and stops short of the power-off.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CAPF=${LOWBAT_CAPACITY:-/sys/class/power_supply/battery/capacity}
+STATF=${LOWBAT_STATUS:-/sys/class/power_supply/battery/status}
+OFF=/home/ark/.config/.NOLOWBATSHUTDOWN
+LOG=/var/log/darkos-lowbat.log
+
+log() {
+  logger -t darkos-lowbat "$*"
+  echo "$(date '+%F %T') $*" >> "$LOG"
+}
+
+cap() {
+  local c
+  read -r c < "$CAPF" 2> /dev/null
+  case "$c" in ''|*[!0-9]*) echo 100 ;; *) echo "$c" ;; esac
+}
+
+low() {
+  local s
+  [ -e "$OFF" ] && return 1
+  read -r s < "$STATF" 2> /dev/null
+  [ "$s" = Discharging ] && [ "$(cap)" -le 1 ]
+}
+
+inhibited() {
+  busctl get-property org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager BlockInhibited 2> /dev/null | grep -q shutdown
+}
+
+# The processes under ES. "all": every one; otherwise those a signal is for, without the shells
+# and the programs that pass a signal on to their child (sudo, timeout) or only start one.
+under_es() {
+  local es
+  es=$(pidof -s emulationstation) || return 0
+  ps -e -o pid=,ppid=,comm= | awk -v es="$es" -v all="$1" '
+    BEGIN { split("bash sh dash sudo su runuser timeout setsid env nice", a); for (i in a) skip[a[i]] = 1 }
+    { par[$1] = $2; comm[$1] = $3 }
+    END {
+      for (p in par) {
+        if (p == es) continue
+        q = par[p]; n = 0
+        while (q in par && q != es && q > 1 && n++ < 64) q = par[q]
+        if (q == es && (all != "" || !(comm[p] in skip))) print p
+      }
+    }'
+}
+
+alive() {
+  local p
+  for p in "$@"; do kill -0 "$p" 2> /dev/null && return 0; done
+  return 1
+}
+
+close_game() {
+  local pids p names n
+  pids=$(under_es)
+  if [ -z "$pids" ]; then
+    log "battery $(cap)%, no game running"
+    return
+  fi
+  names=$(for p in $pids; do cat /proc/$p/comm 2> /dev/null; done | sort -u | tr '\n' ' ')
+  log "battery $(cap)%, closing: $names"
+  kill -TERM $pids 2> /dev/null
+  for n in $(seq 1 30); do
+    alive $pids || break
+    sleep 0.5
+  done
+  alive $pids && log "still running after 15 s: $(for p in $pids; do kill -0 $p 2> /dev/null && cat /proc/$p/comm 2> /dev/null; done | sort -u | tr '\n' ' ')"
+  for n in $(seq 1 10); do
+    [ -z "$(under_es all)" ] && break
+    sleep 0.5
+  done
+}
+
+[ -r "$CAPF" ] || { echo "darkos-lowbat: no battery at $CAPF"; exit 0; }
+
+n=0
+held=
+while true; do
+  if low; then n=$(( n + 1 )); else n=0; held=; fi
+  if [ $n -ge 2 ] && [ "$(cut -d. -f1 /proc/uptime)" -ge 60 ]; then
+    if inhibited; then
+      [ -n "$held" ] || log "battery $(cap)%, a shutdown lock holds the power-off back"
+      held=1
+      sleep 5
+      continue
+    fi
+    close_game
+    sync
+    if [ -n "$LOWBAT_NOPOWEROFF" ]; then
+      log "test: would power off now"
+      exit 0
+    fi
+    log "powering off"
+    while true; do
+      systemctl poweroff --check-inhibitors=yes
+      sleep 5
+    done
+  fi
+  c=$(cap)
+  if [ $n -gt 0 ] || [ "$c" -le 3 ]; then
+    sleep 5
+  elif [ "$c" -le 10 ]; then
+    sleep 20
+  else
+    sleep 60
+  fi
+done

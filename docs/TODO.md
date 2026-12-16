@@ -19,6 +19,24 @@ generic pads in ports on a card from the 1.13 image. Also in master: malisx2
 GLSL clones' `.git`, and that put the stable PortMaster installer over 1.9-1.12's
 beta one; the slang shaders' check (below, "What the review of 1.13 left").
 
+**Added 2026-12-16** (the owner's word that day; docs/README.md, "In master
+for 1.14"): doster00's Theme Store, Display Tuner and Loading Picker in
+Options → Tools, with `ota/hooks/1.14-doster00-tools.sh` for updated cards;
+revision B's factory battery and charger values (kernel_rk3562 b9c60403d;
+this settles "Charging parameters", which was in "Decisions nobody has made
+yet": the vendor's 4280/150/69/3400 were revision B's v14, and revision A's
+v10 is ours near enough); the power-off at 1% battery, `darkos-lowbat`, with
+Disable Low Battery Shutdown in Options → Advanced (HARDWARE.md). The kernel
+change was checked on the console; the rest so far only in WSL (the tools'
+download block and the hook on a made-up tree, `darkos-lowbat` on a made-up
+process tree). On the console, before the build if it is free, else on the
+test update (step 6):
+  - each of the three tools started from Tools, with the pad, and left again;
+  - `darkos-lowbat` with `LOWBAT_CAPACITY`/`LOWBAT_STATUS` files and
+    `LOWBAT_NOPOWEROFF=1`, under a RetroArch game (its `.srm` written), ARMSX2,
+    PPSSPP, Dolphin and a port, and once to the end, the power-off;
+  - both entries of Options → Advanced, in English and in Russian.
+
 **To do for the release**, in this order (the build only on the owner's word):
 
 1. The upstream check (`tools/upstream/check.py`, at most once a day); what is
@@ -3022,12 +3040,6 @@ Dolphin are on libmali, and other programs on malisx2 run without it.
 
 ## Decisions nobody has made yet
 
-* **Charging parameters.** The device tree carries the numbers from the
-  Android port (4300/300/4654/78/2800); the vendor's own `live.dtb` says
-  4280/150/4642/69/3400. The difference that matters is `power_off_thresd`,
-  2800 against 3400 mV — the vendor stops much earlier. Deep discharge is
-  harder on a cell than a shorter runtime is on a user, so the vendor value is
-  probably right, but it is a battery decision and should be made on purpose.
 * **Thermal headroom.** Raising `trip-point-1` or `sustainable-power` would buy
   measurable performance and has been deliberately refused; PERFORMANCE.md
   explains why and what to do instead. Open only in the sense that a heatsink

@@ -716,6 +716,22 @@ In master for 1.14, not released yet (VERSION says 1.14):
   there from now on is the stable one (`ota/hooks/1.14-portmaster-stable-installer.sh`,
   from a copy the image keeps in `/usr/share/darkos/portmaster`; KNOWN-ISSUES.md,
   "PortMaster: images 1.9 to 1.12 installed the beta channel").
+- Theme Store, Display Tuner and Loading Picker from
+  [doster00/dArkOS-tools](https://github.com/doster00/dArkOS-tools) (MIT; the
+  owner, 2026-12-16) in Options → Tools: the releases themestore-v1.1.0,
+  displaytuner-v1.1.0 and loadingpicker-v1.0.0, each zip checked by its
+  sha256 in `finishing_touches-rk3562.sh`. The image keeps a copy in
+  `/usr/local/share/darkos/tools`, from which `ota/hooks/1.14-doster00-tools.sh`
+  adds them to `roms/tools` on an updated card (a tool already there, by
+  launcher or folder, is left as it is).
+- Revision B takes the factory's battery and charger values (its v14 device
+  tree): `bat_res` 69, `power_off_thresd` 3400, charging to 4.25 V and ending
+  at 150 mA. Revision A keeps ours (HARDWARE.md, "The battery's values by
+  board revision").
+- At 1% battery with no charger, the game is closed as its own exit does and
+  the console powers off (`darkos-lowbat`), instead of running on until the
+  power is cut. On by default; Options → Advanced → Disable Low Battery
+  Shutdown turns it off (HARDWARE.md, "Low battery").
 
 See TODO.md, "For 1.14", for what else is planned.
 

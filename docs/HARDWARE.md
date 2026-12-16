@@ -479,6 +479,78 @@ power for about three seconds to leave it; a short press does nothing. On the
 serial port this shows as `Exit charge animation...`. After leaving charge
 mode the splash is drawn, so the last battery frame does not stay on screen.
 
+### The battery's values by board revision
+
+The factory firmware carries a device tree for each board revision, v10 for
+revision A and v14 for revision B (the board with the HUSB311 Type-C chip),
+and the two differ in four values of the battery and the charger only:
+
+| | revision A (v10) | revision B (v14) |
+|---|---|---|
+| `bat_res`, mΩ | 80 | 69 |
+| `power_off_thresd`, mV | 2800 | 3400 |
+| `max_chrg_voltage`, mV | 4300 | 4280 |
+| `chrg_finish_cur`, mA | 300 | 150 |
+
+Both have `design_capacity` 4642, `design_qmax` 5106 and the same OCV table.
+Ours came with the port from the RG56 Pro: 4654 and 5119, `bat_res` 78, 2800,
+4300/300, and an OCV table a few mV lower. In the four values that is
+revision A's, near enough, and those stay for revision A.
+
+From 1.14 (kernel_rk3562 b9c60403d) revision B takes v14's four values. Our
+U-Boot probes the HUSB311 and leaves its answer in `/chosen/rg52,typec-probe`
+(the first word 1: the chip answered). `rk817_battery.c` and
+`rk817_charger.c` then put each `rg52,revb-<name>` of their node in the place
+of `<name>`. Revision A, and any other boot loader, keep the node's own
+values. dmesg has a line `board revision B: <name> <old> -> <new>` for each.
+The charger sets its voltage in 50 mV steps, so 4280 gives 4.25 V, as on the
+factory firmware. Checked on the owner's revision B console (2026-12-16): the
+four lines, CHRG_VOL_SEL in the PMIC's register 0xE4 0xc2 -> 0xb2, the end of
+charge in 0xE6 0x42 -> 0x40. U-Boot's charge mode keeps its own device tree's
+values.
+
+`power_off_thresd` powers nothing off: below it, less 70 mV, the battery
+driver only reads 0%. What powers the console off is the next section.
+
+### Low battery
+
+Up to 1.13 nothing acted on a low battery. The battery read 0%, and the
+console ran on until the PMIC cut the power, in the middle of a game: what
+was not saved was lost, and the card could be in the middle of a write.
+
+From 1.14 `darkos-lowbat` (`scripts/rk3562/darkos-lowbat`, a service of its
+own, `/usr/local/sbin`) reads the battery every minute, every 20 s from 10%
+and every 5 s from 3%. When it reads 1% or less while discharging, twice 5 s
+apart:
+
+1. The game ES started gets one SIGTERM, what its own exit does: RetroArch
+   writes the game's save memory, and the state too when Auto Save State is
+   on. Only one: a second SIGTERM makes RetroArch `exit(1)` at once, without
+   saving, so the shells, `sudo` and the like that would pass the signal on
+   get none.
+2. Up to 15 s for the game to end, and 5 more for the scripts that started it.
+3. `sync`, then `systemctl poweroff --check-inhibitors=yes`. A shutdown lock
+   (the DDR tool while it writes the eMMC) holds it back, and nothing is
+   closed until the lock goes.
+
+With a charger in (the battery's status `Charging` or `Full`) it does
+nothing. Each step goes to the journal (`darkos-lowbat`) and to
+`/var/log/darkos-lowbat.log`. Asleep, the sleep hook's power-off after two
+hours on battery is what there is.
+
+Options → Advanced → **Disable Low Battery Shutdown** turns it off (the flag
+`/home/ark/.config/.NOLOWBATSHUTDOWN`, read at every reading, so no restart).
+The entry then becomes **Enable Low Battery Shutdown**, like Disable BIOS
+Check. Its message is in Russian when ES's language is `ru`, in the Uni2
+Terminus font, which has Cyrillic.
+
+For tests, from the environment only: `LOWBAT_CAPACITY=<file>` and
+`LOWBAT_STATUS=<file>` are read in place of the battery's, and
+`LOWBAT_NOPOWEROFF=1` closes the game and stops short of the power-off. Tried
+in WSL on a made-up process tree (2026-12-16): one SIGTERM to the "emulator",
+none to a process named `sudo`, the wrapper's lines after the game run, and
+nothing done while charging.
+
 ## The memory clock: 928 MHz from the eMMC loader
 
 The memory (LPDDR3) runs at 798 MHz with the stock loader, and at 928 MHz it

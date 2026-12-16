@@ -587,6 +587,14 @@ fi
 sudo install -m 755 scripts/rk3562/darkos-bios-check Arkbuild/usr/local/bin/darkos-bios-check
 sudo cp "dArkOS_Tools/rk3562/Disable BIOS Check.sh" Arkbuild/opt/system/Advanced/
 sudo cp "dArkOS_Tools/rk3562/Disable BIOS Check.sh" "dArkOS_Tools/rk3562/Enable BIOS Check.sh" Arkbuild/usr/local/bin/
+# At 1% battery with no charger, the game ES started is closed as its own exit does and the
+# console powers off, rather than running on until the PMIC cuts the power (docs/HARDWARE.md,
+# "Low battery"). On by default; Options > Advanced > "Disable Low Battery Shutdown" turns it off.
+sudo install -m 755 scripts/rk3562/darkos-lowbat Arkbuild/usr/local/sbin/darkos-lowbat
+sudo install -m 644 scripts/rk3562/darkos-lowbat.service Arkbuild/etc/systemd/system/darkos-lowbat.service
+sudo chroot Arkbuild/ bash -c "systemctl enable darkos-lowbat"
+sudo cp "dArkOS_Tools/rk3562/Disable Low Battery Shutdown.sh" Arkbuild/opt/system/Advanced/
+sudo cp "dArkOS_Tools/rk3562/Disable Low Battery Shutdown.sh" "dArkOS_Tools/rk3562/Enable Low Battery Shutdown.sh" Arkbuild/usr/local/bin/
 # DDR Overclock (RG52 Mini only: the installer carries its loaders): the 928 MHz
 # memory loader in the internal eMMC, installed or removed (docs/HARDWARE.md, "The
 # memory clock"). Its entry in Options -> Tools goes to the ROMs partition below;
@@ -1036,6 +1044,48 @@ sudo mv -f ${fat32_mountpoint}/tools/ThemeMaster-master/ThemeMaster ${fat32_moun
 sudo mv -f ${fat32_mountpoint}/tools/ThemeMaster-master/ThemeMaster.sh ${fat32_mountpoint}/tools/
 sudo rm -rf ${fat32_mountpoint}/tools/ThemeMaster-master/
 rm -f master.zip
+
+# Theme Store, Display Tuner and Loading Picker from doster00/dArkOS-tools (MIT; the owner,
+# 2026-12-16): SDL programs for Options -> Tools, which their author tested on the RG52 Mini.
+# Each is a launcher beside a folder the tool writes to, so both go into roms/tools; the release
+# zips are pinned by tag and SHA-256. A copy on the root lets ota/hooks/1.14-doster00-tools.sh
+# add them to a card updated from an older image. Left out: "Display Tuner - Update.sh", which
+# only updates an install made by their older Color Studio. Loading Picker's zip lacks the
+# licence; the repository's, the same MIT text as the other two, goes beside it.
+rm -rf doster-tools
+mkdir -p doster-tools/x
+while read -r dtag dzip dsum
+do
+ for try in $(seq 1 30)
+ do
+  wget -t 3 -T 60 https://github.com/doster00/dArkOS-tools/releases/download/${dtag}/${dzip} -O doster-tools/${dzip} &&
+   echo "${dsum}  doster-tools/${dzip}" | sha256sum -c -
+  if [ $? == 0 ]; then
+   break
+  fi
+  rm -f doster-tools/${dzip}
+  sleep 10
+ done
+ [ -f doster-tools/${dzip} ]
+ verify_action
+ unzip -q -o doster-tools/${dzip} -d doster-tools/x
+ verify_action
+done <<'EOF_DOSTER'
+themestore-v1.1.0 ThemeStore-tools.zip 59a731a99e3bd05b658279ed10ed47fd47a2b36bd194dc4b1817ed8a1a1e13f8
+displaytuner-v1.1.0 DisplayTuner-tools.zip d8760be280ae5c16c87b946f60ffade5a04f011e79d759f4ef1a0bb6a21a7c18
+loadingpicker-v1.0.0 LoadingPicker-tools.zip f1536d106accb347127f7c2ae0a83f6d58dcb693112dbe5150e885475e1e36b3
+EOF_DOSTER
+rm -f "doster-tools/x/Display Tuner - Update.sh"
+cp doster-tools/x/themestore/LICENSE doster-tools/x/loadingpicker/LICENSE
+chmod 755 doster-tools/x/*.sh doster-tools/x/themestore/themestore \
+  doster-tools/x/displaytuner/displaytuner doster-tools/x/loadingpicker/loadingpicker
+verify_action
+sudo mkdir -p Arkbuild/usr/local/share/darkos/tools
+sudo cp -r doster-tools/x/. Arkbuild/usr/local/share/darkos/tools/
+verify_action
+sudo cp -r doster-tools/x/. ${fat32_mountpoint}/tools/
+verify_action
+rm -rf doster-tools
 
 # DDR Overclock's entry in Options -> Tools; the tool itself is in the system (above)
 if [ "$UNIT" == "rg52mini" ]; then
