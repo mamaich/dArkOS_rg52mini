@@ -2741,7 +2741,54 @@ Which 1555 formats Azahar and PPSSPP now pick was not looked into; the owner
 played 3DS and PSP games on this build on 2026-11-17 and saw no change in
 their menus and 2D pictures.
 
-**malisx2 0.6.1 (ea6960d, in master for 1.14).** Upstream's 0.6.0 and 0.6.1
+**malisx2 0.7.1 (9e123e0, in master for 1.14).** Upstream's 0.6.2, 0.7.0 and
+0.7.1 (11f03ca) merged by the malisx2 session (b802f9f), handed over on
+2026-12-16; the owner: "if within the noise, we update". For v7: draw jobs of
+a pass overlap (no Dependency 2 on the previous job) under a controller that
+steps in only while the host's waits on the GPU take over 5% of a 100 ms
+window (level 0, the old chain, otherwise; `MALISX2_JM_OVERLAP=0/1/2` pins a
+level, `MALISX2_MEASURE=overlap` logs it), our IDVS jobs following it as
+upstream's tiler jobs do; timestamps where Arm's driver puts them; null
+descriptors (a null dynamic uniform buffer pointed at address 0); subgroup
+operations, fp16, int64 and 16-bit shader inputs and outputs, Vulkan 1.3
+shader features, depth clip enable, `VK_EXT_host_image_copy`,
+`VK_KHR_pipeline_executable_properties`, 64-bit buffer and shared atomics;
+1555 render targets written as A1B5G5R5 (the channels were swapped), RGB16
+filtered nearest only; a command buffer twice in one submit no longer loses
+the device; shader TLS buffers from a device pool by size class; multiview;
+AFBC read four blocks a call in copies; the `MEM_ALLOC` fallback on kbase
+without `MEM_ALLOC_EX`. Mesa moved to upstream Mesa of 2026-12-03 (bmdhacks
+2b7d7b5) with our 15 compiler changes unchanged (`git range-diff`: all
+equal): branch rg52mini-20261216 of our Mesa fork, 027bf0f.
+`VK_EXT_extended_dynamic_state3` (new upstream) is hidden on v7 unless
+`MALISX2_V7_EDS3=1` (afeafe6): the Azahar libretro core puts it in its own
+list whenever the physical device offers it, but under RetroArch the device
+is RetroArch's, created through the libretro negotiation without it, so the
+function pointers stay null and the first `vkCmdSetColor...EXT` jumps to 0
+(Super Mario 3D Land and Luigi's Mansion crashed in 8 to 14 s, with 1.13's
+core and a bench build alike). The real fix is in the core (ask for the
+extension in the negotiation, or not use it under RetroArch): TODO.md. The
+profile is new (2026-12-16's, the same training set, taken on afeafe6;
+2026-11-27's would lose 24.6% of its weight on this code: the draw path and
+Mesa's NIR algebraic matching). driverInfo says 0.7.1
+(`v1.r44p1-malisx2.0.7.1.s2fda1a333c79`); the pipeline cache UUID changes
+(c1c65322-088e-9347-a791-a9225707b6b2), so each game compiles its pipelines
+once more after the update. The launchers are unchanged. The malisx2
+session's numbers on the console, 2026-12-16 (the console freshly flashed,
+newer ARMSX2 and Azahar than on 2026-11-27, so not comparable with those),
+its build of afeafe6 with the new profile against e7778ed with 2026-11-27's
+(LTO and a profile in both, warm, two rounds with the order turned): God of
+War 27.13/26.04 fps against 26.43/27.01, Jak and Daxter 16.67/16.76 against
+16.62/16.72, Castlevania 51.9/50.7 ms of GPU a frame against 49.1/51.3,
+Metroid Prime 37.74/37.25 against 37.20/36.95, all within the spread; the ND
+Demo 35.34/35.34 against 33.98/33.67, 4% faster in every round. The overlap
+controller leaves level 0 only in Castlevania (level 2 in 340 windows of 346),
+within the spread there. fitest, bctest and the depth-copy test pass, no GPU
+fault, no kbase job error. Left for the 1.14 build: its library against the
+session's (9d4c0e56...), `vulkaninfo`'s UUID, a smoke run on both drivers.
+
+**malisx2 0.6.1 (ea6960d, in master for 1.14 until 0.7.1 replaced it on
+2026-12-16).** Upstream's 0.6.0 and 0.6.1
 (9fbc7da) merged by the malisx2 session (c37d311), handed over on 2026-11-28;
 the owner the same day: into 1.14, or a newer one if it comes soon. For v7:
 forward pixel kill only for draws whose blending writes every colour target;

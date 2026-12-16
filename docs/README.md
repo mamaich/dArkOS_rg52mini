@@ -699,10 +699,12 @@ In master for 1.14, not released yet (VERSION says 1.14):
   aborted job is freed (kernel_rk3562 3845295e6). Checked on the console:
   KNOWN-ISSUES.md, "NPU UPSCALE: what the review of 1.13 found in its native
   code".
-- malisx2 0.6.1 (ea6960d, with its profile `malisx2-20261127`): upstream's
-  0.6.0 and 0.6.1 merged by the malisx2 session, at 0.5.1's speed in its
-  runs; a new shader cache ID, so each game compiles its pipelines once more
-  after the update (KNOWN-ISSUES.md, "malisx2 0.6.1").
+- malisx2 0.7.1 (9e123e0, with its profile `malisx2-20261216`; Mesa on its
+  December base, 027bf0f): upstream's 0.6.2, 0.7.0 and 0.7.1 merged by the
+  malisx2 session, at 0.6.1's speed in its runs and the ND Demo 4% faster;
+  `VK_EXT_extended_dynamic_state3` hidden on v7 (the Azahar libretro core
+  crashed with it); a new shader cache ID, so each game compiles its pipelines
+  once more after the update (KNOWN-ISSUES.md, "malisx2 0.7.1").
 - The update removes the `.ota-new` files it puts beside a user's own copies
   of RetroArch's shaders (fetched with the Online Updater; from 1.12 to 1.13
   there could be thousands) and the GLSL clones' `.git` that images up to

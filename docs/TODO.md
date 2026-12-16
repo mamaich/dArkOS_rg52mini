@@ -15,7 +15,7 @@ before the NPU library, the slang clone, the launchers' second start,
 `make-ota.py`'s second ADC). Two of these were 1.13's known issues, written
 into its release notes on GitHub on 2026-11-28: PSP's NPU UPSCALE, and
 generic pads in ports on a card from the 1.13 image. Also in master: malisx2
-0.6.1 (below); the hooks that remove the shaders' `.ota-new` files and the
+0.7.1 (below); the hooks that remove the shaders' `.ota-new` files and the
 GLSL clones' `.git`, and that put the stable PortMaster installer over 1.9-1.12's
 beta one; the slang shaders' check (below, "What the review of 1.13 left").
 
@@ -41,9 +41,12 @@ test update (step 6):
 
 1. The upstream check (`tools/upstream/check.py`, at most once a day); what is
    new goes to the owner, the pins are not moved without the owner's word.
-2. malisx2: 0.6.1 is in `build_malisx2.sh`. The owner, 2026-11-28: this one,
-   or a newer one if the malisx2 session hands one over before the build
-   (its pin and profile then go in instead, with that session's numbers).
+2. malisx2: 0.7.1 is in `build_malisx2.sh` (2026-12-16; it replaced 0.6.1,
+   which the owner took on 2026-11-28 "or a newer one if it comes soon").
+   The Azahar core should ask for `VK_EXT_extended_dynamic_state3` in the
+   libretro negotiation, or not use it under RetroArch, before anyone lets
+   malisx2 offer it on v7 again (`MALISX2_V7_EDS3=1`; KNOWN-ISSUES.md,
+   "malisx2 0.7.1").
 3. The owner's decisions on what the review of 1.13 left (below), all of
    2026-11-28 and in master: the shaders' `.ota-new` files and the GLSL
    clones' `.git` go (`ota/hooks/all-drop-shader-leftovers.sh`), the beta
@@ -77,7 +80,7 @@ test update (step 6):
 7. The release notes in general words, the draft beside the scripts in
    `~/rg52/sess19` (not in the repo): 1.13's two known issues fixed; the NPU
    more robust (a picture that stops is no longer frozen on screen); the
-   kernel's NPU driver; malisx2 0.6.1 (each emulator builds its shader caches
+   kernel's NPU driver; malisx2 0.7.1 (each emulator builds its shader caches
    once more after the update); on a card updated from 1.9-1.12 the update
    replaces the beta PortMaster installer with the stable one, while a
    PortMaster installed already stays on its channel (the switch to stable,
@@ -122,8 +125,21 @@ the parts that did not change.
   for what it carries; the rest from the image) checked on the console after
   the update's reboot, the differences printed. The post-build check should
   also compare every launcher with the tree, `ppsspp.sh` among them.
-* **malisx2 0.6.1** (the malisx2 session's handoff of 2026-11-28; the owner
-  the same day: into 1.14, or a newer one if it comes soon). **In master**:
+* **malisx2 0.7.1** (the malisx2 session's handoff of 2026-12-16; the owner:
+  "if within the noise, we update"). **In master**: `MALISX2_COMMIT`
+  9e123e03595cbc9976231638f29062cb7ca2aa72 (the code is afeafe6, docs on top;
+  Mesa 027bf0fc, branch rg52mini-20261216 of our Mesa fork) and its profile
+  `malisx2/pgo/malisx2-20261216.profdata.gz` (sha256 3b4fc669..., trained on
+  afeafe6) in `build_malisx2.sh`; KNOWN-ISSUES.md, "malisx2 0.7.1". Their
+  LTO+PGO build of it, 9d4c0e56... (`~/rg52/malisx2-work/out/libvulkan_malisx2-pgouse-071.so`),
+  is what the recipe's library is compared with. A new pipeline cache UUID
+  (c1c65322-088e-9347-a791-a9225707b6b2). Their runs of 2026-12-16 on the
+  console against 0.6.1: within the spread, the ND Demo 4% faster. Left for
+  the build: the recipe's library against theirs, `vulkaninfo`, a smoke run
+  on both drivers.
+* **malisx2 0.6.1** (replaced by 0.7.1 on 2026-12-16; the handoff of
+  2026-11-28, the owner the same day: into 1.14, or a newer one if it comes
+  soon). **Was in master**:
   `MALISX2_COMMIT` ea6960d495f5bef88f42c8142e6cf3bfc8d38e3f (the code is
   e7778ed, docs on top; Mesa unchanged, 75e85610) and its profile
   `malisx2/pgo/malisx2-20261127.profdata.gz` (sha256 6b5fe87f...; trained on
