@@ -734,6 +734,15 @@ In master for 1.14, not released yet (VERSION says 1.14):
   the console powers off (`darkos-lowbat`), instead of running on until the
   power is cut. On by default; Options → Advanced → Disable Low Battery
   Shutdown turns it off (HARDWARE.md, "Low battery").
+- Azahar takes GammaOS 1.5.1's fixes from azahar-nano 1.0.9 (the owner,
+  2026-12-16; recipe patches 037-048 with one of ours, 040): a leaked image
+  per moved texture handle, shadow maps of another format (Captain Toad), a
+  damaged config save, a shader cache cut off at its last entry, and smaller
+  ones; the texture upload ring is 32 MiB, which Mali keeps in RAM whole. The
+  same fps as 1.13 on four games. The JIT's warm-up lists are learned once
+  more after the update.
+- Mupen64Plus-Next no longer freezes on the save after a load of a state that
+  is not its own (GammaOS's fix of `savestates.c`: the state lock was kept).
 
 See TODO.md, "For 1.14", for what else is planned.
 
