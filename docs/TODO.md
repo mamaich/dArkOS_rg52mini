@@ -62,13 +62,23 @@ shipped hangs, with the patch the next state is written. (The core crashes at
 "Init new dynarec" when RetroArch loads it from outside its cores folder, the
 shipped file too: bind it over the shipped one to test.)
 
+EasyCast 0.3.2 (flycast for the RG DS) has the same fps as ours (kov7 46.3,
+Crazy Taxi 60; the quick test's +6.5% was our first, cold run) and less CPU,
+nearly all of it from `EASYCAST_IDLE`, which fast-forwards the Dreamcast SDK's
+wait loops, matched by their code. The owner took that part (2026-12-17):
+`flycastsa-patch-009-idle-skip.patch` (rk3562_core_builds fe75f2e), without
+EasyCast's diagnostics hook, `FLYCAST_IDLE_SKIP=0` turns it off and `=2` logs
+how many slices it skipped. Our build against the shipped one, two rounds
+each, `~/rg52/sess19/idle/idleab.sh`: the same fps everywhere (Crazy Taxi's
+attract mode 59.5-59.6, with A pressed at 31 s and measured from 45 s;
+Knights of Valour 7 46.2; HFF3 58.6; the 240p Test Suite 59.8); the SH4
+thread at 69% of a core against 83% in Crazy Taxi's attract mode, 26%
+against 48% on its title screen, 48% against 65% in kov7, the four cores
+together 32% against 36%. HFF3 (no SDK loop, CPU-bound) and the 240p Test
+Suite skip nothing. No crash lines. The libretro flycast (pinned at 4c293f3)
+has not got it: low priority, it is not the default.
+
 Looked at on the console on 2026-12-17 and not taken without the owner:
-  - EasyCast 0.3.2 (flycast): the same fps as ours (kov7 46.3, Crazy Taxi 60;
-    the quick test's +6.5% was our first, cold run). Less CPU, nearly all of
-    it from `EASYCAST_IDLE` (it fast-forwards one Dreamcast SDK wait loop,
-    matched by its code): the emulator's thread 37% of a core against 62-66%
-    in kov7, 21% against 48% in Crazy Taxi, 1-2 °C cooler. Taking it means a
-    patch on our flycast and more games tried: the owner's decision;
   - Peel-3DS r21's core (azahar-rf 249b6c5 with its patches): not faster
     (Castlevania 51.5 fps against 59, Luigi's Mansion the same);
   - NCE, as a prototype (GammaOS 1.5.1's whole Azahar tree as a libretro core,

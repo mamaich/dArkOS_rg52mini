@@ -669,6 +669,11 @@ and not installed.
 
 In master for 1.14, not released yet (VERSION says 1.14):
 
+- Dreamcast (the standalone flycast): the wait loops of the Dreamcast SDK
+  (Crazy Taxi, Sonic Adventure 2, Jet Set Radio, Shenmue, Dead or Alive 2,
+  GTA 2) are fast-forwarded instead of run, from EasyCast 0.3.2: the same fps,
+  the emulator's thread at about a sixth less CPU in Crazy Taxi and half on
+  its title screen (docs/TODO.md, EasyCast).
 - NPU UPSCALE works for the PSP: 1.13's image had no NPU part in the PSP's
   launcher, as it went into `ppsspp/ppsspp.sh` and this image installs
   `ppsspp/ppsspp.sh.rg52mini`; with the option ON a PSP game started as
