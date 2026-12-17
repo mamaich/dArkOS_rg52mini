@@ -759,7 +759,10 @@ In master for 1.14, not released yet (VERSION says 1.14):
 - Upstream updates (TODO.md, "Upstream updates for 1.14"): DSperate 4.6.0,
   SwanStation, Opera, GameTank, zeebx 0.8.0, gl4es, the PS2 patch database;
   Azahar 2127.1.1 with our series ported, rfandango's shader JIT stack fix
-  (036) and a profile trained on it: the same speed on four games.
+  (036) and a profile trained on it: the same speed on four games; Dolphin
+  master of 2026-12-14 with a new profile, the same speed on four games. Its
+  sound goes through cubeb now (master has no ALSA backend any more), and
+  `dolphin.sh` turns a user's `Backend = ALSA` into `Cubeb`.
 - armGBA is arqGBA 2.4 (its author renamed the project): the core `arq_gba`,
   its options `arq_gba_*`. On an updated card `ota/hooks/1.14-arq-cores.sh`
   moves what pointed at armgba over: a kept es_systems.cfg, a system or game

@@ -323,6 +323,7 @@ the console bound over the image's file (`oe/light114-test.sh`, `oe/ab-core.sh`,
 | Azahar | 2127.0.1 -> 2127.1.1 | our series ported (000 keeps 2127.0.1's right eye disabler; 034 also keeps VK_EXT_robustness2 off the libretro device on Arm's driver: 2127.1.1's aee5fcfcf gave it null descriptors and every game crashed in libmali at its start, found by turning each new extension off in turn); 036 (rfandango's shader JIT stack fix) on top; a new profile | fps of 2127.1.1 with the new profile / 2127.0.1 with 036 / 2127.1.1 with 2127's profile (`gos151/ab21271c.sh`): Castlevania 58.7 / 55.1 (its first 5 s at 48) / 59.5, Luigi's Mansion 59.8 / 59.7 / 59.8, Super Mario 3D Land 60.0 / 60.0 / 60.1, Sonic Generations 60 / 60 / 60, the same CPU; no new crash lines (the one at a game's exit is Azahar's known one) |
 | Gamate (new) | superwhizkid v0.8.0 (2d3672a) | a libretro core with an open BIOS of its own (built with cc65); nes-box has a `gamate` folder | Cross Snake (Fabrizio Caruso's free homebrew) runs to its title, 60 fps, CPU 6%, no crash lines; the smoke test's kmsgrab frame is black for this core, RetroArch's own screenshot has the picture |
 | mupen64plus-core | follows its branch | nothing to do | |
+| Dolphin | b2c2c21 -> a33da04 (master of 2026-12-14) | 79 commits: an ARM64 JIT fix (fctiwx NaN), the JIT register cache reworked, evdev with poll(), NetPlay/BBA bounds checks. Master dropped the ALSA and PulseAudio backends: the recipe turns cubeb on (its ALSA backend; cubeb comes by FetchContent at configure, so the build needs the network there), `Dolphin.ini` says `Backend = Cubeb`, `dolphin.sh` rewrites a user's `ALSA`. Our four patches apply as they are; a new profile (same three games) | both with sound, after a warm-up (`oe/smg2/dmp-series.sh`, `oe/dpgo/check-m.sh`): Galaxy 2 25.80 fps against 25.93, Soulcalibur II (SyncGPU) 27.97 against 27.70, Metroid Prime 27.3 against 27.2, the ND Demo 50.2 / 50.1 against 50.1 / 50.0; the same CPU; a clean exit on SIGTERM, no GPU faults. (A first build without cubeb was silent, and looked 4% faster in Soulcalibur II for it) |
 
 Readahead (cino893's christianhaitian/dArkOS#38): 512 KB in place of 128 on the cards and
 the eMMC (`scripts/rk3562/60-darkos-readahead.rules`, the owner, 2026-12-17). On the console
@@ -338,7 +339,7 @@ Not taken (built and measured, 2026-12-17):
 | arqPSX 1.2.1 (ebd76f3) | SwanStation (bound over it), PCSX-ReARMed 32-bit | Double Dragon 60 / 60 fps, CPU 10-11% against 11-12%; Final Fantasy IX 59.5 against 60.07, CPU 16% against 14-15%; Hover Racing (PAL) ran at 56 (50 the first 5 s, then 59) against 50.5: not the PAL speed. PCSX-ReARMed: 60 / 50 at 6-10% |
 | arqSAT 1.0 (f41cfd4), open BIOS | YabaSanshiro libretro (bound over it), YabaSanshiro standalone | Bulk Slash 43-44 fps, one thread at 100%, against 49.9 (libretro) and 60 at 25% (standalone); Resident Evil (Europe) 49.3-49.7 against 56.2-56.5 (libretro) and 60 (standalone) |
 
-Left from the owner's list: ARMSX2 3.0.3 and Dolphin master (measure, take if not worse).
+Left from the owner's list: ARMSX2 3.0.3 (measure, take if not worse).
 PPSSPP 2.0 needs SDL3; the owner (2026-12-17): port SDL3 itself, with our SDL2 patches,
 after the current work.
 
