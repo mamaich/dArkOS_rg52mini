@@ -84,6 +84,8 @@ sudo cp audio/99-hdmi-audio.rules Arkbuild/etc/udev/rules.d/99-hdmi-audio.rules
 # output. This re-evaluates drmConn on every DRM connector change.
 sudo install -m 755 scripts/rk3562/hdmi-hotplug.sh Arkbuild/usr/local/bin/hdmi-hotplug.sh
 sudo install -m 644 scripts/rk3562/99-hdmi-hotplug.rules Arkbuild/etc/udev/rules.d/99-hdmi-hotplug.rules
+# Read-ahead 512 KB on the cards and the eMMC (1.14; the rule says why)
+sudo install -m 644 scripts/rk3562/60-darkos-readahead.rules Arkbuild/etc/udev/rules.d/60-darkos-readahead.rules
 # Headphones: the RK817's playback path follows the jack, HP with headphones in and SPK
 # without. On SPK the sound came out of the headphones and the speaker at once (the
 # speaker's amplifier is fed from the headphone output). spktoggle.sh runs it at boot too.
@@ -958,6 +960,11 @@ sudo cp -r themes/es-theme-nes-box/3ds themes/es-theme-nes-box/ps2 Arkbuild/temp
 sudo bash ota/hooks/1.5-nesbox-marquee.sh Arkbuild/tempthemes/es-theme-nes-box
 sudo mkdir -p Arkbuild/usr/share/darkos/themes/es-theme-nes-box
 sudo cp -r themes/es-theme-nes-box/3ds themes/es-theme-nes-box/ps2 Arkbuild/usr/share/darkos/themes/es-theme-nes-box/
+# Gamate (1.14): nes-box has its folder since 2026-11-23; a card written before that has a copy of
+# the theme without it, which ota/hooks/1.14-gamate.sh completes from this one
+if [ -d Arkbuild/tempthemes/es-theme-nes-box/gamate ]; then
+  sudo cp -r Arkbuild/tempthemes/es-theme-nes-box/gamate Arkbuild/usr/share/darkos/themes/es-theme-nes-box/
+fi
 sudo git clone --depth=1 https://github.com/Jetup13/es-theme-switch.git Arkbuild/tempthemes/es-theme-switch
 sudo git clone --depth=1 https://github.com/dani7959/es-theme-replica.git Arkbuild/tempthemes/es-theme-replica
 

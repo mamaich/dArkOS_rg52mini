@@ -304,6 +304,44 @@ the parts that did not change.
     gets each press of the console's controls from both the new Wiimote and the
     GameCube pad; not seen in a game yet.
 
+## Upstream updates for 1.14 (2026-12-17, the owner: the light ones and the arq cores; Gamate if ES has a picture for it and a free ROM can be found; arqPSX and arqSAT, and the heavy ones, if not slower)
+
+From the check of 2026-12-16 (`~/.cache/darkos-upstream/report-20261216-1858.txt`). Built
+in the test chroot (`~/rg52/cb.sh`, `~/rg52/sess19/oe/build-light114.sh`), each tried on
+the console bound over the image's file (`oe/light114-test.sh`, `oe/ab-core.sh`, `up14/smoke.sh`).
+
+| Component | Pin | What changed | On the console |
+|---|---|---|---|
+| DSperate | 70af4fc -> 6e87946 (v4.6.0) | 116 commits: save types, microphone, ROM read-ahead, Vulkan present fixes, PGO profiles refreshed | Diddy Kong Racing DS: 59.9 / 59.9 fps, CPU 28% of the four cores, as before (59.9 / 59.9, 28%) |
+| Opera | e01f1dc -> ad9d717 | MADAM timing (44 ticks per CCoB), a system and CEL engine overclock option, back-facing texels culled | no 3DO game on the card: with a blank disc image both show the Opera Boot screen, at other moments (the boot's timing changed), 60 fps |
+| SwanStation | 631f0fb -> c79458a | poly-line checks in the GPU | Hover Racing (PAL): 50.5 / 50.4 fps, as before (50.1 / 50.5) |
+| GameTank | 6ac0c0a -> fe1fff3 | DAC centre at start, softer audio ramps, text inputs | the emulator's own test ROMs (Cubicle Knight, Tetris): the same screens, 60 fps |
+| zeebx | v0.6.0 -> v0.8.0 | patch 0001 ported (`gpu()` read once, `on_gpu`/`through_bridge`), 0002 applies | Action Hero 3D: 21.3 fps against 21.2, the 2D opening drawn |
+| gl4es | 8b1a3da -> 806c808 | libhybris X11, a NULL check (neither is our path) | openMSX (its GL through /usr/lib/gl4es) on C-BIOS: the same screen, 59.9 fps, CPU 6%, as before; Don't Starve is not on the test card |
+| pcsx2_patches | 1fd9810 -> 835dc05 | 15 games' patches extended | (data) |
+| arqGBA (was armGBA) | a250366 -> 57068b1 (v2.4) | renamed: the core arq_gba, options arq_gba_* (the defaults unchanged); `ota/hooks/1.14-arq-cores.sh` moves a user's settings over | Apotris: 60 / 60 fps, CPU 8-9%, as before |
+| Azahar | 2127.0.1 -> 2127.1.1 | our series ported (000 keeps 2127.0.1's right eye disabler; 034 also keeps VK_EXT_robustness2 off the libretro device on Arm's driver: 2127.1.1's aee5fcfcf gave it null descriptors and every game crashed in libmali at its start, found by turning each new extension off in turn); 036 (rfandango's shader JIT stack fix) on top; a new profile | fps of 2127.1.1 with the new profile / 2127.0.1 with 036 / 2127.1.1 with 2127's profile (`gos151/ab21271c.sh`): Castlevania 58.7 / 55.1 (its first 5 s at 48) / 59.5, Luigi's Mansion 59.8 / 59.7 / 59.8, Super Mario 3D Land 60.0 / 60.0 / 60.1, Sonic Generations 60 / 60 / 60, the same CPU; no new crash lines (the one at a game's exit is Azahar's known one) |
+| Gamate (new) | superwhizkid v0.8.0 (2d3672a) | a libretro core with an open BIOS of its own (built with cc65); nes-box has a `gamate` folder | Cross Snake (Fabrizio Caruso's free homebrew) runs to its title, 60 fps, CPU 6%, no crash lines; the smoke test's kmsgrab frame is black for this core, RetroArch's own screenshot has the picture |
+| mupen64plus-core | follows its branch | nothing to do | |
+
+Readahead (cino893's christianhaitian/dArkOS#38): 512 KB in place of 128 on the cards and
+the eMMC (`scripts/rk3562/60-darkos-readahead.rules`, the owner, 2026-12-17). On the console
+(`oe/readahead-ab.sh`, three rounds alternating, the page cache dropped before each): 2 KB
+reads one after another, as emulators read disc sectors, 81 MB/s against 65; 1 MB reads 83
+against 83; 64 KB every 4 MB 12.1 against 12.1.
+
+Not taken (built and measured, 2026-12-17):
+
+| Core | Against | Result |
+|---|---|---|
+| arqN64 1.8.1 (d8cd35e; armN64 renamed) | armN64 2c1889c, the image's | the renderer draws through Arqulators' gfx now. Its picture in RetroArch's gl driver was noise around a corner: gfx's GL forget leaves the scissor test on, and RetroArch 1.22's `gl2_frame` doesn't turn it off (its master does, 25a1ee8); our 0003 hands every frame over with it off, and the picture is whole. Even so it is slower: Zelda 46.5 fps (58.3), AeroGauge 42.3 (59.9), Air Boarder 43.5 (50.4) with its new Edge Coverage on, the default; 56.5, 55.9, 45.2 with it off. The owner: armN64 stays. The recipe and the three patches are kept in `~/rg52/sess19/oe/arqn64-parked` |
+| arqPSX 1.2.1 (ebd76f3) | SwanStation (bound over it), PCSX-ReARMed 32-bit | Double Dragon 60 / 60 fps, CPU 10-11% against 11-12%; Final Fantasy IX 59.5 against 60.07, CPU 16% against 14-15%; Hover Racing (PAL) ran at 56 (50 the first 5 s, then 59) against 50.5: not the PAL speed. PCSX-ReARMed: 60 / 50 at 6-10% |
+| arqSAT 1.0 (f41cfd4), open BIOS | YabaSanshiro libretro (bound over it), YabaSanshiro standalone | Bulk Slash 43-44 fps, one thread at 100%, against 49.9 (libretro) and 60 at 25% (standalone); Resident Evil (Europe) 49.3-49.7 against 56.2-56.5 (libretro) and 60 (standalone) |
+
+Left from the owner's list: ARMSX2 3.0.3 and Dolphin master (measure, take if not worse).
+PPSSPP 2.0 needs SDL3; the owner (2026-12-17): port SDL3 itself, with our SDL2 patches,
+after the current work.
+
 ## For 1.13 (the owner, 2026-11-22: not into the 1.12 build, which was released that day; released 2026-11-27)
 
 **Released as 1.13 on 2026-11-27**: build 20261127135106, from 1d3f6b2 (tag

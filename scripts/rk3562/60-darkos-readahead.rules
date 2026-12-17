@@ -1,0 +1,5 @@
+# Read-ahead of 512 KB, not the kernel's 128, on the SD cards and the eMMC (from cino893's
+# christianhaitian/dArkOS#38). Emulators read disc images (.iso, .bin, .chd) a sector of 2 KB
+# at a time; on the RG52 Mini (2026-12-17) such reads ran at 81 MB/s against 65, while reads of
+# 1 MB and 64 KB reads 4 MB apart were as fast either way. 60- puts it after 10-standard.rules.
+ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/read_ahead_kb}="512"

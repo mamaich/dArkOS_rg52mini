@@ -5237,6 +5237,18 @@ the GPU is the limit, so the image starts the core at `armn64_resolution =
 RetroArch's vulkan driver and the core's standalone app were tried and left.
 TODO.md, "Upstream updates for 1.9", has the table and what was tried.
 
+1.14 keeps armN64 2c1889c. Its author renamed it arqN64 (with armGBA, which
+1.14 takes as arqGBA), and arqN64 1.8.1 draws through his shared gfx library.
+In RetroArch 1.22's gl driver its picture was noise around a corner: gfx leaves
+the GL scissor test on with its own box, and RetroArch 1.22 draws its frame
+without turning it off (its master does). A patch of ours (`arqn64-patch-0003`,
+kept with the recipe in the build host's `~/rg52/sess19/oe/arqn64-parked`)
+turns it off for every frame handed over, and the picture is whole; but the core
+is slower: Zelda 46.5 fps against 58.3, AeroGauge 42.3 against 59.9, Air Boarder
+43.5 against 50.4, with its new Edge Coverage on, as it comes; with it off 56.5,
+55.9 and 45.2. The owner (2026-12-17): armN64 stays (TODO.md, "Upstream
+updates for 1.14").
+
 ## Options -> Update passed over a damaged package without a word — fixed in 1.9
 
 A user's report of 2026-11-09: a 1.7 -> 1.8 package put into `update/` was not

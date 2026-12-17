@@ -756,6 +756,24 @@ In master for 1.14, not released yet (VERSION says 1.14):
   model (Arch R's fix; our models are x3 and x4, so nothing changes on the
   RG52 Mini today).
 
+- Upstream updates (TODO.md, "Upstream updates for 1.14"): DSperate 4.6.0,
+  SwanStation, Opera, GameTank, zeebx 0.8.0, gl4es, the PS2 patch database;
+  Azahar 2127.1.1 with our series ported, rfandango's shader JIT stack fix
+  (036) and a profile trained on it: the same speed on four games.
+- armGBA is arqGBA 2.4 (its author renamed the project): the core `arq_gba`,
+  its options `arq_gba_*`. On an updated card `ota/hooks/1.14-arq-cores.sh`
+  moves what pointed at armgba over: a kept es_systems.cfg, a system or game
+  set to it in ES, its options and RetroArch's per-core folders. armN64 stays:
+  its renamed successor arqN64 was slower here (KNOWN-ISSUES.md, the armN64
+  section).
+- Gamate: a new ES system, `/roms/gamate`, on the superwhizkid core, which
+  carries an open BIOS of its own (no BIOS file needed); nes-box shows it, and
+  `ota/hooks/1.14-gamate.sh` adds the system, the folder and the theme's art
+  on an updated card.
+- Read-ahead of 512 KB on the cards and the eMMC (from christianhaitian/dArkOS#38):
+  disc images read a sector at a time come in a quarter faster
+  (`60-darkos-readahead.rules`).
+
 See TODO.md, "For 1.14", for what else is planned.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on

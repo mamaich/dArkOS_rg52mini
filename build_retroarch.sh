@@ -343,18 +343,34 @@ if [ "$CHIPSET" == "rk3562" ]; then
   build_a53_core onscripter https://github.com/iyzsong/onscripter-libretro.git onscripter
   # armGBA, a GBA core written for ARM (christianhaitian's recipe, pinned in ours): a choice
   # beside mGBA, which stays the default; 1-2 points of CPU less in our tries (docs/TODO.md)
-  build_a53_core armgba pinned armgba
+  # arqGBA since 1.14 (the project renamed; the core arq_gba, ota/hooks/1.14-arq-cores.sh)
+  build_a53_core arqgba pinned arq_gba
   # armN64, the same author's low-level N64 core (christianhaitian's recipe of 2026-11-11, pinned
   # in ours and built for the Cortex-A53): a choice in EMULATOR SETTINGS, last in the list;
   # parallel_n64 stays the default. As fast here as the cores the image has with our two
   # patches, which let its GL renderer draw in RetroArch's gl driver; unpatched it draws on the
   # CPU at two thirds of the speed (docs/TODO.md, "Upstream updates for 1.9")
+  # armN64 2c1889c stays in 1.14: arqN64 1.8.1 (its renamed successor) was slower here
   build_a53_core armn64 pinned armn64
   # Nintendo 3DS: not in rg503's set at all, built here from a pinned release
   build_a53_core azahar pinned azahar
   # Zeebo: zeebx (ZeebxTeam/zeebx-emu), a Rust core, not in rg503's set; its recipe fetches a
   # pinned official Rust toolchain into the core builds directory (~50 min under qemu, cached)
   build_a53_core zeebx-lr pinned zeebx
+  # Gamate (1.14): superwhizkid (ryanmsartor/superwhizkid), pinned in gamate.sh; it runs games on
+  # its own clean-room BIOS, assembled with cc65 at build time: installed for the build when the
+  # cache is stale, and purged after it
+  gamate_key=$(cat ${CHIPSET}_core_builds/scripts/gamate.sh ${CHIPSET}_core_builds/patches/gamate-patch* 2>/dev/null | sha1sum | cut -c1-12)
+  gamate_cc65=""
+  if { [ ! -f Arkbuild_package_cache/${CHIPSET}/gamate-a53.tar.gz ] || \
+       [ "$(cat Arkbuild_package_cache/${CHIPSET}/gamate-a53.commit 2>/dev/null)" != "$gamate_key" ]; } && \
+     ! call_chroot "dpkg -s cc65 >/dev/null 2>&1"; then
+    call_chroot "apt-get -y update && eatmydata apt-get -y install cc65" && gamate_cc65=1
+  fi
+  build_a53_core gamate pinned superwhizkid
+  if [ -n "$gamate_cc65" ]; then
+    call_chroot "apt-get -y purge cc65"
+  fi
   # and its cheat database: GammaOS's cheats3ds.zip (CTRPF, 60FPS and Sharkive Action Replay
   # codes, one <title id>.txt per game, 752 games), which the core merges into the cheats folder
   # shared with GammaOS when a game starts (azahar-patch-017)
