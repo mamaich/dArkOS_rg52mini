@@ -1,0 +1,34 @@
+From: dArkOS RG52 Mini port
+Subject: The SDL frontend shuts the VM down when a signal stops it
+
+On SIGTERM (killer_daemon's hotkey exit sends it first, then SIGKILL if
+the process is still there; a test harness) the handler sets the VM to
+Stopping and asks the CPU thread to end. Its loop then ends at once, and the
+teardown after it shut the VM down only if VMManager::HasValidVM(), which is
+false for Stopping: VMManager::Shutdown() never ran on this path. Up to 2.9.5
+nothing showed it. 3.0's ThreadObserver keeps a sampler thread in a static
+std::thread that only Shutdown() joins, so at exit its destructor found it
+joinable and called std::terminate: "terminate called without an active
+exception", SIGABRT, at every exit by signal, and an instrumented build wrote
+an empty profile. Found on an RG52 Mini (2026-12-17) with a SIGABRT handler
+preloaded: std::thread::~thread from __run_exit_handlers on the main thread.
+
+The teardown now shuts down a VM that is Stopping too, as Qt's frontend does
+(VMManager::Shutdown() is made to be called in that state).
+
+diff --git a/pcsx2-sdl/Main.cpp b/pcsx2-sdl/Main.cpp
+index 4543475..f5400f1 100644
+--- a/pcsx2-sdl/Main.cpp
++++ b/pcsx2-sdl/Main.cpp
+@@ -1231,7 +1231,10 @@ void Pcsx2SDL::CPUThreadMain(VMBootParameters initial_params, bool start_in_fsui
+ 	// Tear down in reverse order of setup. MTGS may already have been closed
+ 	// by VMManager::Shutdown if VMManager opened it; if opened for FSUI
+ 	// directly it will still be open here.
+-	if (VMManager::HasValidVM())
++	// dArkOS: a VM the signal handler set Stopping (SIGTERM: killer_daemon, a test harness) is shut down
++	// too. HasValidVM() is false for Stopping, so it was left as it was, and the ThreadObserver's sampler
++	// thread with it: still joinable at exit, its std::thread's destructor called std::terminate.
++	if (VMManager::HasValidVM() || VMManager::GetState() == VMState::Stopping)
+ 		VMManager::Shutdown(false);
+ 	if (MTGS::IsOpen())
+ 	{

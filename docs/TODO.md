@@ -339,7 +339,19 @@ Not taken (built and measured, 2026-12-17):
 | arqPSX 1.2.1 (ebd76f3) | SwanStation (bound over it), PCSX-ReARMed 32-bit | Double Dragon 60 / 60 fps, CPU 10-11% against 11-12%; Final Fantasy IX 59.5 against 60.07, CPU 16% against 14-15%; Hover Racing (PAL) ran at 56 (50 the first 5 s, then 59) against 50.5: not the PAL speed. PCSX-ReARMed: 60 / 50 at 6-10% |
 | arqSAT 1.0 (f41cfd4), open BIOS | YabaSanshiro libretro (bound over it), YabaSanshiro standalone | Bulk Slash 43-44 fps, one thread at 100%, against 49.9 (libretro) and 60 at 25% (standalone); Resident Evil (Europe) 49.3-49.7 against 56.2-56.5 (libretro) and 60 (standalone) |
 
-Left from the owner's list: ARMSX2 3.0.3 (measure, take if not worse).
+ARMSX2 3.0.3 (3df0d59, 2026-12-10; `build_pcsx2sa.sh`): our series ported (`oe/armsx2-303/patches-new`):
+0001 and 0004 dropped (upstream keeps the game behind the pause menu now, and its new
+thread placement puts the limiter to sleep at full speed), 0007's settings entry moved,
+the rest as they were; new 0009: 3.0.3 aborted at every exit by SIGTERM ("terminate
+called without an active exception": the SDL frontend left a Stopping VM as it was, and
+the placement's sampler thread was still joinable at exit), so the frontend shuts the VM
+down now; found with a SIGABRT handler preloaded (`oe/armsx2-303/abrt`). On malisx2
+0.7.1 (3.0.3 draws runs of rows through its vkCmdDrawRunARMSX2) with a profile retrained
+on it, the owner's settings, 3 rounds after a warm-up against 2.9.5 on the same driver
+(`oe/armsx2-night303.sh`): God of War 48.4 vsyncs a second against 38.8 (+25%), Jak
+27.9 against 25.1 (+11%), the same picture, no GPU faults. 3.0.3 places the VU1, IOP
+and GS threads per game itself (cache/placement); the old on/off keys of a user's
+PCSX2.ini are deleted at its first start (Auto), the template has no vuThread now.
 PPSSPP 2.0 needs SDL3; the owner (2026-12-17): port SDL3 itself, with our SDL2 patches,
 after the current work.
 

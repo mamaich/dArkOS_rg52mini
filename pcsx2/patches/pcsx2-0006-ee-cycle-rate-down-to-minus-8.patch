@@ -11,10 +11,11 @@ recompiler's charge is the same formula, (5 - 2 * (rate + 1)) / 32 of a
 block's cycles, and VU0's micro programs are charged the same ratio,
 (5 - 2 * (rate + 1)) / 4. The governor still stops at -3.
 
-diff -ru a/pcsx2/Config.h b/pcsx2/Config.h
+diff --git a/pcsx2/Config.h b/pcsx2/Config.h
+index 40aa741..677a78c 100644
 --- a/pcsx2/Config.h
 +++ b/pcsx2/Config.h
-@@ -1403,7 +1403,7 @@
+@@ -1428,7 +1428,7 @@ struct Pcsx2Config
  	{
  		// dArkOS: down to -6 (the EE at 36%, 31%, 27% for -4, -5, -6), for the user to choose.
  		// The governor still lowers the rate to -3 at most, as before.
@@ -23,10 +24,11 @@ diff -ru a/pcsx2/Config.h b/pcsx2/Config.h
  		static constexpr s8 MIN_EE_CYCLE_RATE_GOVERNOR = -3;
  		static constexpr s8 MAX_EE_CYCLE_RATE = 3;
  		static constexpr u8 MAX_EE_CYCLE_SKIP = 3;
-diff -ru a/pcsx2/EECycleRateController.cpp b/pcsx2/EECycleRateController.cpp
+diff --git a/pcsx2/EECycleRateController.cpp b/pcsx2/EECycleRateController.cpp
+index afd4c0f..e289f0e 100644
 --- a/pcsx2/EECycleRateController.cpp
 +++ b/pcsx2/EECycleRateController.cpp
-@@ -9,7 +9,7 @@
+@@ -10,7 +10,7 @@
  namespace
  {
  	// The selector range the speedhack has always had, and dArkOS's -4..-6 below it.
@@ -35,10 +37,11 @@ diff -ru a/pcsx2/EECycleRateController.cpp b/pcsx2/EECycleRateController.cpp
  	constexpr int kMaxSelector = 3;
  
  	// dArkOS: the governor still lowers the rate to -3 at most, as before -4..-6 were allowed.
-diff -ru a/pcsx2/ImGui/FullscreenUI_Settings.cpp b/pcsx2/ImGui/FullscreenUI_Settings.cpp
+diff --git a/pcsx2/ImGui/FullscreenUI_Settings.cpp b/pcsx2/ImGui/FullscreenUI_Settings.cpp
+index 9c1b06b..55df9d7 100644
 --- a/pcsx2/ImGui/FullscreenUI_Settings.cpp
 +++ b/pcsx2/ImGui/FullscreenUI_Settings.cpp
-@@ -2646,6 +2646,8 @@
+@@ -2667,6 +2667,8 @@ void FullscreenUI::DrawEmulationSettingsPage()
  		10.00f,
  	};
  	static constexpr const char* ee_cycle_rate_settings[] = {
@@ -47,7 +50,7 @@ diff -ru a/pcsx2/ImGui/FullscreenUI_Settings.cpp b/pcsx2/ImGui/FullscreenUI_Sett
  		FSUI_NSTR("27% Speed"), // dArkOS: -6..-4
  		FSUI_NSTR("31% Speed"),
  		FSUI_NSTR("36% Speed"),
-@@ -2699,7 +2701,7 @@
+@@ -2720,7 +2722,7 @@ void FullscreenUI::DrawEmulationSettingsPage()
  	MenuHeading(FSUI_CSTR("System Settings"));
  
  	DrawIntListSetting(bsi, FSUI_ICONSTR(ICON_FA_GAUGE_HIGH, "EE Cycle Rate"), FSUI_CSTR("Underclocks or overclocks the emulated Emotion Engine CPU."),
@@ -56,10 +59,11 @@ diff -ru a/pcsx2/ImGui/FullscreenUI_Settings.cpp b/pcsx2/ImGui/FullscreenUI_Sett
  	DrawIntListSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROW_TREND_DOWN, "EE Cycle Skipping"),
  		FSUI_CSTR("Makes the emulated Emotion Engine skip cycles. Helps a small subset of games like SOTC. Most of the time it's harmful to performance."), "EmuCore/Speedhacks", "EECycleSkip", 0,
  		ee_cycle_skip_settings, std::size(ee_cycle_skip_settings), true);
-diff -ru a/pcsx2/VU0microInterp.cpp b/pcsx2/VU0microInterp.cpp
+diff --git a/pcsx2/VU0microInterp.cpp b/pcsx2/VU0microInterp.cpp
+index a56ecf7..53e432f 100644
 --- a/pcsx2/VU0microInterp.cpp
 +++ b/pcsx2/VU0microInterp.cpp
-@@ -328,6 +328,12 @@
+@@ -328,6 +328,12 @@ void InterpVU0::Execute(u32 cycles)
  		switch (std::min(static_cast<int>(ee_cycle_rate), static_cast<int>(cycle_change)))
  		{
  			// dArkOS: -4..-6 charge as the EE's own blocks do at them, (5 - 2 * (rate + 1)) / 4.
@@ -72,10 +76,11 @@ diff -ru a/pcsx2/VU0microInterp.cpp b/pcsx2/VU0microInterp.cpp
  			case -6: // 27%
  				cycle_change *= 3.75f;
  				break;
-diff -ru a/pcsx2/arm64/microVU_Compile-arm64.inl b/pcsx2/arm64/microVU_Compile-arm64.inl
+diff --git a/pcsx2/arm64/microVU_Compile-arm64.inl b/pcsx2/arm64/microVU_Compile-arm64.inl
+index e341460..20bdde7 100644
 --- a/pcsx2/arm64/microVU_Compile-arm64.inl
 +++ b/pcsx2/arm64/microVU_Compile-arm64.inl
-@@ -510,6 +510,8 @@
+@@ -539,6 +539,8 @@ static void mVUtestCycles(mV, microFlagCycles& mFC, u32 blockSlot)
  		switch (std::min(static_cast<int>(mVUeeCycleRate), static_cast<int>(mVUcycles)))
  		{
  			// dArkOS: -4..-6 charge as the EE's own blocks do at them, (5 - 2 * (rate + 1)) / 4.

@@ -23,7 +23,24 @@ fi
 ARMSX2_REMOTE="https://github.com/ARMSX2/ARMSX2"
 # Pinned: upstream moves every day; a newer commit is a deliberate update
 # (patches checked, profile retrained).
-# 2.9.5 (378e6bc, 2026-11-21), for 1.12 (the owner's word of 2026-11-21:
+# 3.0.3 (3df0d59, 2026-12-10), for 1.14 (the owner's word of 2026-12-17: take if
+# not slower). On malisx2 0.7.1, which 3.0.3 draws runs of rows through
+# (vkCmdDrawRunARMSX2), with its profile (below) and the owner's settings, 3
+# rounds after a warm-up, the order turned each round, against 2.9.5 on the
+# same driver: God of War 49.07 / 48.27 / 47.73 vsyncs a second against 38.73 /
+# 38.87 / 38.73 (+25%), Jak 28.00 / 27.85 / 27.75 against 24.80 / 25.25 /
+# 25.30 (+11%; frames shown 15.7 against 13.6); the same picture, no GPU
+# faults. Its adaptive thread placement (cache/placement/<serial>_<crc>.ini)
+# chooses the VU1, IOP and GS threads per game: the keys vuThread, iopThread
+# and GSBackThreadMode are replaced by VU1ThreadChoice, IOPThreadChoice and
+# GSSplitChoice (Auto), and 3.0.3 deletes the old ones from a user's PCSX2.ini
+# at its first start (game files: an old on becomes On). Savestates are the
+# same version as 2.9.5's. Our patches: 0001 dropped (upstream keeps the game
+# behind the pause menu now), 0004 dropped (upstream's placement puts the
+# limiter to sleep at full speed), 0007's settings entry moved, the others
+# ported; new 0009: the SDL frontend shuts the VM down on SIGTERM (3.0.3
+# aborted at every exit by signal without it, killer_daemon's too).
+# Before: 2.9.5 (378e6bc, 2026-11-21), for 1.12 (the owner's word of 2026-11-21:
 # retrain the profile and compare again). With its profile (below), the image's
 # template settings, 3 rounds in play from the owner's savestates, the order
 # turned each round, against 2.9.2: God of War 51.20 / 51.07 / 51.20 against
@@ -41,10 +58,16 @@ ARMSX2_REMOTE="https://github.com/ARMSX2/ARMSX2"
 # same keys as 1049db37. Before: master of 2026-11-04 (1049db37, 1.7), from
 # the owner's savestates against 1.6's f6df1e69: God of War within the
 # spread, Jak +7%, Guitar Hero +1%, Burnout 3 +0.5%.
-ARMSX2_COMMIT="378e6bce00345886eb3f42851f8d8c8e7c29a99f"
+ARMSX2_COMMIT="3df0d59f0d7d6efe66521c7c2b9ff9b10fc96a15"
 PCSX2_SRC="Arkbuild/home/ark/armsx2"
 PCSX2_BUILD="/home/ark/armsx2/build-${UNIT}"
-# Profile for clang's profile-guided optimisation: 2.9.2's (below) merged, at
+# Profile for clang's profile-guided optimisation: 2.9.5's (below) merged with
+# the commit above, instrumented with our patches, on an RG52 Mini (2026-12-17):
+# the same three runs (Jak 200 s, God of War 120 s, Burnout 3 120 s), on malisx2
+# 0.7.1, the new runs weighted 1653 to about the old total count. Made with
+# ~/rg52/sess19/oe/armsx2-train303.sh and armsx2-merge303.sh; llvm-profdata
+# warns "invalid profile created" on the merge, as before.
+# 2.9.5's (2026-11-21): 2.9.2's (below) merged, at
 # about the same total count (the new runs weighted 799), with the commit
 # above, instrumented with our patches, on an RG52 Mini (2026-11-21): Jak (200
 # s) and the God of War demo (120 s) from the owner's savestates, the Burnout 3
@@ -60,8 +83,8 @@ PCSX2_BUILD="/home/ark/armsx2/build-${UNIT}"
 # with 1.6's profile alone 1049db37 was 2% slower in God of War and 1.5% in
 # Burnout 3.  Its file-local functions are named by the path of their source,
 # so it is made for this tree at /home/ark/armsx2, where the chroot builds it.
-PGO="pcsx2/pgo/armsx2-20261121.profdata.gz"
-PGO_SHA256="e48c6de30beab0b93cb1d82b217875f12b612f9388c85e72f90864eb4efd67bb"
+PGO="pcsx2/pgo/armsx2-20261217.profdata.gz"
+PGO_SHA256="056d3b0362f4e175c970bbdc9641989fd30dbf65f6d77418fee91224e62b12a8"
 
 if [ ! -d "Arkbuild_package_cache/${CHIPSET}" ]; then
   mkdir -p "Arkbuild_package_cache/${CHIPSET}"

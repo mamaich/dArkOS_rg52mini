@@ -11,10 +11,10 @@ core alike. Without the extension all 72 convert pipelines build and games
 run. Ask for it only while LSFG is on, as the fp16 extension next to it is.
 
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
-index 60a219f..755e587 100644
+index a556da2..f068f81 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
-@@ -615,7 +615,11 @@ bool GSDeviceVK::SelectDeviceExtensions(ExtensionList* extension_list, bool enab
+@@ -643,7 +643,11 @@ bool GSDeviceVK::SelectDeviceExtensions(ExtensionList* extension_list)
  	// LSFG frame generation only. PCSX2 targets Vulkan 1.1, where neither is core — the memory
  	// model is 1.2 and nullDescriptor never became core at all — so both come in as extensions.
  	m_optional_extensions.vk_khr_vulkan_memory_model = SupportsExtension(VK_KHR_VULKAN_MEMORY_MODEL_EXTENSION_NAME, false);

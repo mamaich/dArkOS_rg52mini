@@ -763,6 +763,10 @@ In master for 1.14, not released yet (VERSION says 1.14):
   master of 2026-12-14 with a new profile, the same speed on four games. Its
   sound goes through cubeb now (master has no ALSA backend any more), and
   `dolphin.sh` turns a user's `Backend = ALSA` into `Cubeb`.
+- ARMSX2 3.0.3 with a new profile: God of War's demo a quarter faster and Jak
+  a tenth faster than 2.9.5 in our test scenes. It chooses the VU1, IOP and GS
+  threads per game itself; the old on/off settings are cleared at its first
+  start, savestates load as before.
 - armGBA is arqGBA 2.4 (its author renamed the project): the core `arq_gba`,
   its options `arq_gba_*`. On an updated card `ota/hooks/1.14-arq-cores.sh`
   moves what pointed at armgba over: a kept es_systems.cfg, a system or game
