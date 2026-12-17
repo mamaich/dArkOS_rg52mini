@@ -92,6 +92,11 @@ Looked at on the console on 2026-12-17 and not taken without the owner:
     game's code into a helper process (25-60% of a core). Our test games are
     at 60 already, so nothing shows; it would pay only in CPU-bound games, and
     only by rebasing our 000 onto azahar-nano 1.0.9: the owner's decision.
+    At 2x (`citra_resolution_factor = "2"`, Super Mario 3D Land; the
+    owner asked, 2026-12-17) the GPU is the limit and NCE does not change
+    that: their tree 25.3 and 27.1 fps with NCE, 24.0 and 24.0 without,
+    ours 46.0 and 48.1 at less CPU (17-18% of the four cores against
+    20-28%); their GPU thread is twice as busy as ours.
 
 **To do for the release**, in this order (the build only on the owner's word):
 
