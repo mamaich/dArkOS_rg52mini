@@ -31,6 +31,8 @@ install_lib() {
     local url="$1"
     local lib_name="$2"
     local wildcard="$3"
+    # optional: the armhf .deb's own URL, where it is not the arm64 one with _armhf
+    local url_armhf_given="$4"
 
     echo "Processing $lib_name..."
 
@@ -56,7 +58,7 @@ install_lib() {
 
     # --- ARMHF ---
     if [[ "${BUILD_ARMHF}" == "y" ]]; then
-        local url_armhf="${url//_arm64/_armhf}"
+        local url_armhf="${url_armhf_given:-${url//_arm64/_armhf}}"
         local deb_armhf=$(basename "$url_armhf")
         fetch_deb "$url_armhf"
         #verify_action
@@ -73,10 +75,15 @@ install_lib() {
     fi
 }
 
-# libjpeg8 (Debian snapshot, 2014) - PortMaster compatibility
+# libjpeg8 (Debian snapshot, 2014) - PortMaster compatibility. arm64 was a
+# debian-ports architecture then; that pool has no armhf .deb, so every build
+# logged "could not fetch libjpeg.so.8 (armhf)" and the 32-bit library was
+# missing. armhf comes from the main archive's snapshot of the same day
+# (from spruceUI/dArkMoss adbe6c8aaa).
 install_lib \
     "https://snapshot.debian.org/archive/debian-ports/20141009T073751Z/pool-arm64/main/libj/libjpeg8/libjpeg8_8d1-2_arm64.deb" \
-    "libjpeg.so.8" "libjpeg.so.8"
+    "libjpeg.so.8" "libjpeg.so.8" \
+    "https://snapshot.debian.org/archive/debian/20141009T042436Z/pool/main/libj/libjpeg8/libjpeg8_8d1-2_armhf.deb"
 
 # libavcodec58 (FFmpeg 4.3.9, Debian 11 security)
 install_lib \

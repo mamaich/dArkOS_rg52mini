@@ -743,6 +743,13 @@ In master for 1.14, not released yet (VERSION says 1.14):
   more after the update.
 - Mupen64Plus-Next no longer freezes on the save after a load of a state that
   is not its own (GammaOS's fix of `savestates.c`: the state lock was kept).
+- 32-bit programs get `libjpeg.so.8` (PortMaster's compatibility libraries):
+  every image up to 1.13 had only the 64-bit one, the armhf `.deb` being
+  looked for where the 2014 snapshot has none (KNOWN-ISSUES.md, "PortMaster
+  compatibility libraries").
+- NPU UPSCALE for GLES programs checks the right pixel of a block with a x2
+  model (Arch R's fix; our models are x3 and x4, so nothing changes on the
+  RG52 Mini today).
 
 See TODO.md, "For 1.14", for what else is planned.
 

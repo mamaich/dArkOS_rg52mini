@@ -180,6 +180,15 @@ the old libvpx6 URL, since the intermediate upstream commit that moved it was
 never pulled. All twenty-one now answer 200 and serve a real `.deb`; checked,
 not assumed.
 
+One was still missing on the 32-bit side: libjpeg8 for armhf. The script made
+the armhf URL from the arm64 one, and the 2014 debian-ports pool has arm64
+only, so every build logged "could not fetch libjpeg.so.8 (armhf)" and the
+images up to 1.13 have no `/usr/lib/arm-linux-gnueabihf/libjpeg.so.8` (seen on
+1.13). Since 2026-12-17 (for 1.14) `install_lib` takes the armhf URL as a
+fourth argument, and libjpeg8's comes from the main archive's snapshot of the
+same day (spruceUI/dArkMoss adbe6c8aaa); the URL serves libjpeg8 8d1-2 armhf
+with `libjpeg.so.8` in it.
+
 The build still treats a failed fetch as a warning rather than a fatal error,
 which is our change and independent of this: a dead mirror should not take down
 a run that is nine hours in. Upstream reached the same conclusion separately in

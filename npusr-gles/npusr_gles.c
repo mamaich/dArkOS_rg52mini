@@ -1038,6 +1038,12 @@ static void frame(EGLDisplay dpy, EGLSurface surf)
          * in one enlarged kk/2 times - a 640x480 frame x2 has the 320x240 x4's viewport (1280x960), and only this
          * tells them apart (with the right neighbour both pixels fell in one source pixel: never counted, 2026-11-28) */
         int rx = (fx + fw2 < fw) ? 1 : -1;
+        /* An even S (a x2 model): the sampled pixel x0 + (i + 0.5) * 2 is the block's right column, so its right
+         * neighbour is the next block's and a nearest x2 frame counted most blocks as "not one colour" (never
+         * upscaled); the left neighbour is inside the block (with fx = 0 only the blit's bounds start at -1, every
+         * pixel it samples is in the window). S = 4 is fine either way. From Arch R's npu-upscale patch 001
+         * (2026-12; our models are x3 and x4, so it did not show here). */
+        if (!kkp && !(S & 1)) rx = -1;
         if (kkp && !(G.kk & 1) && fx > 0) rx = -1;
         p_glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         p_glReadBuffer(GL_BACK);
