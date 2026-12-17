@@ -75,7 +75,8 @@ Looked at on the console on 2026-12-17 and not taken without the owner:
     its helper built with glibc): runs Super Mario 3D Land, Castlevania and
     Luigi's Mansion 2; Luigi's Mansion (2018, 00040000001D1A00) writes through
     a null pointer 3 s in (not on the recompiler; none of the `nce_*` switches
-    changes it). Their tree is slower here than ours: Castlevania 54 fps with
+    changes it; GammaOS 1.5.1 itself does the same, 2356 writes at the same
+    PCs: NCE's own bug, not the port's). Their tree is slower here than ours: Castlevania 54 fps with
     NCE, 50-52 without, ours 60; Mario 60 in all three, ours with about 40%
     less CPU. NCE takes about a third off the emulator's thread and puts the
     game's code into a helper process (25-60% of a core). Our test games are
