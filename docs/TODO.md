@@ -50,6 +50,38 @@ change was checked on the console; the rest was checked on the console on
 Left for the test update (step 6): once to the end, the real power-off (it
 needs someone to switch the console on again).
 
+**Added 2026-12-17** (the owner's word of 2026-12-16: take from GammaOS 1.5.1's
+sources what makes sense, after checks): Azahar's patches 037-048
+(rk3562_core_builds 47e4145; eleven fixes of azahar-nano 1.0.9 and our 040,
+the recipe's note lists them), built with 1.13's profile: the same fps as 1.13
+on Castlevania, Luigi's Mansion, Super Mario 3D Land and Sonic Generations, no
+new crash lines. A 1.13 card's JIT warm-up lists are learned once more (046).
+Mupen64Plus-Next's save state lock (42c7d46): a state with a wrong signature
+left the lock held and the next save froze the game; on the console 8623e49 as
+shipped hangs, with the patch the next state is written. (The core crashes at
+"Init new dynarec" when RetroArch loads it from outside its cores folder, the
+shipped file too: bind it over the shipped one to test.)
+
+Looked at on the console on 2026-12-17 and not taken without the owner:
+  - EasyCast 0.3.2 (flycast): the same fps as ours (kov7 46.3, Crazy Taxi 60;
+    the quick test's +6.5% was our first, cold run). Less CPU, nearly all of
+    it from `EASYCAST_IDLE` (it fast-forwards one Dreamcast SDK wait loop,
+    matched by its code): the emulator's thread 37% of a core against 62-66%
+    in kov7, 21% against 48% in Crazy Taxi, 1-2 °C cooler. Taking it means a
+    patch on our flycast and more games tried: the owner's decision;
+  - Peel-3DS r21's core (azahar-rf 249b6c5 with its patches): not faster
+    (Castlevania 51.5 fps against 59, Luigi's Mansion the same);
+  - NCE, as a prototype (GammaOS 1.5.1's whole Azahar tree as a libretro core,
+    its helper built with glibc): runs Super Mario 3D Land, Castlevania and
+    Luigi's Mansion 2; Luigi's Mansion (2018, 00040000001D1A00) writes through
+    a null pointer 3 s in (not on the recompiler; none of the `nce_*` switches
+    changes it). Their tree is slower here than ours: Castlevania 54 fps with
+    NCE, 50-52 without, ours 60; Mario 60 in all three, ours with about 40%
+    less CPU. NCE takes about a third off the emulator's thread and puts the
+    game's code into a helper process (25-60% of a core). Our test games are
+    at 60 already, so nothing shows; it would pay only in CPU-bound games, and
+    only by rebasing our 000 onto azahar-nano 1.0.9: the owner's decision.
+
 **To do for the release**, in this order (the build only on the owner's word):
 
 1. The upstream check (`tools/upstream/check.py`, at most once a day); what is
