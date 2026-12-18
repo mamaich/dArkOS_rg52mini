@@ -140,7 +140,8 @@ d2c382c93) and `abi.cp15_barrier = 2`; the Luigi's Mansion remake runs
 without the asynchronous GPU, which was the cause of its black screen
 (KNOWN-ISSUES.md, "3DS: the game's code on the CPU itself (NCE)"). Checked
 on the console with a test build of the kernel and the core bound over the
-system's. Left: the owner plays it; a new Castlevania state to measure it on.
+system's. The owner played the Luigi's Mansion remake with NCE on the console
+(2026-12-18): it works. Left: a new Castlevania state to measure it on.
 
 **To do for the release**, in this order (the build only on the owner's word):
 
