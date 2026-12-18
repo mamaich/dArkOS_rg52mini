@@ -747,6 +747,16 @@ In master for 1.14, not released yet (VERSION says 1.14):
   updated card `ota/hooks/1.14-loading-picture.sh` replaces the old picture
   (and Loading Picker's `loading.jpg.original` of it); one the user chose
   stays.
+- 3DS games run their own code on the CPU itself (NCE) instead of through
+  Azahar's recompiler: gammaosnext's in-process mode of GammaOS's
+  azahar-nano, with the kernel's help (kernel_rk3562 d2c382c93; the owner,
+  2026-12-18). Super Mario 3D Land with the frame limit off is a few percent
+  faster, and at 60 fps RetroArch takes about a seventh less CPU. Quick Menu
+  → Core Options → CPU → Native CPU Execution (NCE) turns it off. The Luigi's
+  Mansion remake runs without the asynchronous GPU, which left its screen
+  black once the game ran ahead of the GPU's thread. 32-bit programs' CP15
+  barriers run in hardware (`abi.cp15_barrier = 2`). KNOWN-ISSUES.md, "3DS:
+  the game's code on the CPU itself (NCE)".
 - Revision B takes the factory's battery and charger values (its v14 device
   tree): `bat_res` 69, `power_off_thresd` 3400, charging to 4.25 V and ending
   at 150 mA. Revision A keeps ours (HARDWARE.md, "The battery's values by

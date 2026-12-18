@@ -364,6 +364,15 @@ SYSCTLEOF
 
 call_chroot "systemctl enable zram-swap"
 
+# CP15 barriers (MCR p15 c7 c10, the ARMv6/v7 DMB/DSB/ISB) run in hardware, not emulated: the
+# kernel's default (1) traps each into the kernel and logs it. 32-bit ARM code that uses them -
+# the 3DS games Azahar runs natively since 1.14 (NCE), 32-bit programs and ports - runs them at
+# full speed (GammaOS measured +6% for NCE). ARMv8 still has them for AArch32.
+sudo tee Arkbuild/etc/sysctl.d/99-cp15-barrier.conf > /dev/null <<SYSCTLEOF
+# CP15 barrier instructions of 32-bit ARM code run in hardware (0 undefined, 1 emulated, 2 hardware).
+abi.cp15_barrier = 2
+SYSCTLEOF
+
 # Sleep script, and deep sleep: upstream's freeze (s2idle) keeps the SoC and the
 # PMIC awake, ~185 mA against ~42 mA (KNOWN-ISSUES).
 sudo mkdir -p Arkbuild/usr/lib/systemd/system-sleep

@@ -1096,6 +1096,91 @@ from 1.9 to 1.12 installs is a beta.
   Any other installer is left alone. A PortMaster installed already keeps its
   channel: the way back is above.
 
+## 3DS: the game's code on the CPU itself (NCE); the Luigi's Mansion remake's black screen (2026-12-18) — in 1.14
+
+**What it is.** Azahar translates a 3DS game's ARM11 code with its recompiler
+(dynarmic). The RG52 Mini's Cortex-A53 runs 32-bit ARM code itself, and from
+1.14 the kernel lets the emulator's thread do so: the prctl `PR_RG52_NCE`
+(kernel_rk3562 71bd6f158 and d2c382c93; option `0x52474e00` returns the
+interface, 2) switches the thread into AArch32 user mode on the guest's code,
+whose memory is a view of the guest's RAM in the low 4 GiB of the process. A
+system call, an undefined instruction, a fault, a signal or the instruction
+budget brings the thread back to Azahar. It is gammaosnext's in-process mode
+of GammaOS's azahar-nano, ported as recipe patches 049-053 (the owner,
+2026-12-18: NCE goes in):
+- 049: the native execution; the game's reads of the system tick answered in
+  the guest (a trampoline per call site and a routine at 0x10000) — without
+  that Sonic Generations ran at 40 fps;
+- 050: the kernel's config and shared pages in the guest's RAM;
+- 051: system calls that change nothing (an ArbitrateAddress signal nobody
+  waits for, a WaitSynchronization already met) answered without leaving the
+  guest's run;
+- 052: the core option (below);
+- 053: the Luigi's Mansion remake without the asynchronous GPU (below).
+
+On a kernel without the prctl (1.13's) the recompiler runs as before.
+
+**What it gives** (malisx2, in the game from a save state, measured from 25 s
+after its load, cooled below 62 C):
+- Super Mario 3D Land with the frame limit off (RetroArch's fast-forward):
+  122-125 core frames a second against 116-118 on the recompiler; about five
+  of them are 051's (124.7 against 118.1 with `_nce_answer=0`).
+- At 60 fps every variant holds a flat 60; RetroArch at 70% of a core with NCE
+  against 81% on the recompiler (95% on Arm's driver).
+- For 11-14 s after a state is loaded every variant runs at 20-50 fps while
+  the code is compiled or mapped again; that is not NCE's.
+
+Checked on the console: Super Mario 3D Land, Sonic Generations, the Luigi's
+Mansion remake. Castlevania was not: its save state no longer loads in any
+core.
+
+**The option.** Quick Menu → Core Options → CPU → Native CPU Execution (NCE):
+Enabled (the default) or Disabled, from the game's next start. For tests the
+environment comes first: `sys_gammaos_azahar_nano_nce=0` or `1`, and
+`persist_gammaos_azahar_nano_nce=0` turns it off under Enabled (the Linux
+build reads GammaOS's properties from the environment, dots as
+underscores). The port's other switches, for tests only, are
+`sys_gammaos_azahar_nano_nce_clock=0` (the tick through Azahar),
+`_nce_answer=0` (051 off), `_nce_count=0`, `_nce_ticks_per_kiloinstr=N` and
+`_jit_warm_nce=1`. NCE runs when the log has "native: in-process, the guest
+runs on the emulation thread", and the process has maps of the guest's RAM
+below 4 GiB and a perf_event file (the instruction counter).
+
+**CP15 barriers.** 32-bit ARM code written for ARMv6/v7 (a game's, or any
+armhf program's) uses `MCR p15, 0, Rt, c7, c10, 4/5` and `c7, c5, 4` as its
+barriers. The kernel emulated them, and logged each one. The image's
+`/etc/sysctl.d/99-cp15-barrier.conf` (from `finishing_touches-rk3562.sh`)
+sets `abi.cp15_barrier = 2`, so the A53 runs them itself: gammaosnext
+measured 6% with NCE.
+
+**The Luigi's Mansion remake's black screen** (00040000001D1900, 1D1A00,
+1D1800, 1D4F00). Under NCE its screen stayed black, with RetroArch at 17% of a
+core and unmapped reads at 0x4-0x48 from PC 0x002CE634 a second after the
+start. It is not NCE's bug. gammaosnext traced it on 2026-12-18 to
+azahar-nano's asynchronous GPU in mode 3, the default on Mali, where
+interrupts are raised at submit:
+- The game reads memory whose content depends on how far the GPU's worker
+  thread has got in host time.
+- When the guest runs ahead of the worker (under NCE, or with GammaOS's JIT
+  warm-up), it takes another path and submits a null command list.
+- Deterministic file system replies (`deterministic_async_operations`) made
+  the good and bad traces identical up to call 39870, and the screen still
+  went black.
+
+On the console, 40 s a run:
+| run | result |
+|---|---|
+| NCE, async GPU 3 | black |
+| NCE, async GPU 0 | plays (RetroArch at 82-84% of a core) |
+| recompiler, async GPU 3 or 0 | plays |
+
+053 sets the asynchronous GPU to 0 for these four titles:
+`core_settings.cpp`'s per-title table fills `Settings::values.gammaos_async_gpu`,
+and the log shows `title 00040000001D1A00: ... async_gpu 0`.
+`sys_gammaos_azahar_nano_async_gpu=N` (or the persist one) still wins: `=3`
+brings the black screen back. GammaOS does the same in its frontend. Every
+other game keeps mode 3.
+
 ## Ports: a generic pad was no controller on cards written from 1.13 (2026-11-28) — fixed for 1.14
 
 The stable PortMaster 2026.06.23, which images up to 1.8 and from 1.13 install,

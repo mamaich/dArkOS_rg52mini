@@ -120,7 +120,8 @@ Looked at on the console on 2026-12-17 and not taken without the owner:
     Luigi's Mansion 2; Luigi's Mansion (2018, 00040000001D1A00) writes through
     a null pointer 3 s in (not on the recompiler; none of the `nce_*` switches
     changes it; GammaOS 1.5.1 itself does the same, 2356 writes at the same
-    PCs: NCE's own bug, not the port's). Their tree is slower here than ours: Castlevania 54 fps with
+    PCs: NCE's own bug, not the port's; 2026-12-18: neither, the asynchronous
+    GPU's, below). Their tree is slower here than ours: Castlevania 54 fps with
     NCE, 50-52 without, ours 60; Mario 60 in all three, ours with about 40%
     less CPU. NCE takes about a third off the emulator's thread and puts the
     game's code into a helper process (25-60% of a core). Our test games are
@@ -131,6 +132,15 @@ Looked at on the console on 2026-12-17 and not taken without the owner:
     that: their tree 25.3 and 27.1 fps with NCE, 24.0 and 24.0 without,
     ours 46.0 and 48.1 at less CPU (17-18% of the four cores against
     20-28%); their GPU thread is twice as busy as ours.
+
+**Added 2026-12-18** (the owner: NCE goes in): the in-process NCE of
+gammaosnext for GammaOS's azahar-nano, ported into our Azahar as patches
+049-053 (rk3562_core_builds), with the kernel's prctl (kernel_rk3562
+d2c382c93) and `abi.cp15_barrier = 2`; the Luigi's Mansion remake runs
+without the asynchronous GPU, which was the cause of its black screen
+(KNOWN-ISSUES.md, "3DS: the game's code on the CPU itself (NCE)"). Checked
+on the console with a test build of the kernel and the core bound over the
+system's. Left: the owner plays it; a new Castlevania state to measure it on.
 
 **To do for the release**, in this order (the build only on the owner's word):
 
