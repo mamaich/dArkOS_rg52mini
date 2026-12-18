@@ -782,6 +782,10 @@ In master for 1.14, not released yet (VERSION says 1.14):
 - Read-ahead of 512 KB on the cards and the eMMC (from christianhaitian/dArkOS#38):
   disc images read a sector at a time come in a quarter faster
   (`60-darkos-readahead.rules`).
+- SDL3 itself in the image, for the ports and programs that want it: release
+  3.4.22 with our SDL2 changes (the picture turned onto the panel, the scaled
+  modes, vsync, HDMI chosen as for SDL2). ARMSX2 keeps the SDL3 shim it is
+  built against (TODO.md, "SDL3 itself").
 
 See TODO.md, "For 1.14", for what else is planned.
 

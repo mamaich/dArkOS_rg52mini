@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dArkOS <dArkOS@localhost>
+Date: Fri, 18 Dec 2026 09:11:07 +0300
+Subject: [PATCH] KMSDRM: atomic commits off unless SDL_KMSDRM_ATOMIC=1
+
+The RGA rotation for the portrait DSI panel and the scaled modes live in the
+legacy page flip path, as they did in SDL2.
+---
+ src/video/kmsdrm/SDL_kmsdrmvideo.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/video/kmsdrm/SDL_kmsdrmvideo.c b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+index 5cdb4db46..cd2d64257 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.c
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+@@ -1419,7 +1419,10 @@ static void KMSDRM_SortDisplays(SDL_VideoDevice *_this)
+ 
+ static bool set_client_atomic_caps(int fd)
+ {
+-    if (!SDL_GetHintBoolean(SDL_HINT_KMSDRM_ATOMIC, true)) {
++    /* dArkOS: off unless SDL_KMSDRM_ATOMIC=1. The RGA pass that rotates every
++       frame onto a portrait DSI panel (and scales the scaled modes) is in the
++       legacy page flip path, as it was in SDL2. */
++    if (!SDL_GetHintBoolean(SDL_HINT_KMSDRM_ATOMIC, false)) {
+         return false;  // emergency escape hatch.
+     } else if (KMSDRM_drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1)) {
+         return false;  // no atomic modesetting support.

@@ -3108,8 +3108,14 @@ library and with the new one, and the same after EmulationStation is stopped,
 so it does not come from this patch.
 
 Programs that bundle their own libSDL2 still need the variable, and so do
-images up to v10062026. Upstream SDL2 (release-2.32.x) and SDL3 (main) still
-have the re-raising handler.
+images up to v10062026. Upstream SDL2 (release-2.32.x) and SDL3 (release-3.4.22)
+still have the re-raising handler.
+
+The SDL3 in the image (1.14 on, `build_sdl3.sh`) carries the same change,
+`sdl3/sdl3-patch-0005-evdev-kbd-chain-signals.patch`, checked with the same
+kind of program (TODO.md, "SDL3 itself"). SDL3 mutes the console keyboard, and
+installs these handlers, only while it sees a keyboard; on the RG52 Mini with
+none plugged in it touches neither.
 
 ## Build flags targeted the wrong CPU
 

@@ -252,7 +252,8 @@ PERFORMANCE.md, TODO.md). These are not:
 | `retroarch-patch-0008-norotation-rga` | 0000 turned back to unrotated, for a second RetroArch build; the RK3562 never installs that build (TODO.md, "Left by the patch audit after 1.3") |
 | `retroarch-patch-0016-rk3562-oga-rotation-90` | the oga video driver turned by another 180 degrees: with `video_driver = "oga"` everything was upside down |
 | `retroarch-patches/retroarch-patch-0020-libgo2-rgba-format` | libgo2 maps XRGB8888 to `RK_FORMAT_RGBA_8888`, not BGRA: red and blue were swapped in the oga driver's RGA blits |
-| `sdl2-patch-0004-odroidgoa-kmsdrm`, `sdl2-patch-0005-odroidgoa-rotate-cursor` (this repo) | SDL2 makes landscape GBM surfaces and RGA turns each frame onto the portrait panel, and the cursor with it; `build_sdl2.sh` copies them in as 0005 and 0006 for the RG52 Mini |
+| `sdl2-patch-0004-odroidgoa-kmsdrm`, `sdl2-patch-0005-odroidgoa-rotate-cursor` (this repo) | SDL2 makes landscape GBM surfaces and RGA turns each frame onto the portrait panel, and the cursor with it; `build_sdl2.sh` copies them in as 0005 and 0006 for the RG52 Mini. The RK3562 has no cursor plane on the panel's port, so the cursor part does nothing here |
+| `sdl3/sdl3-patch-0001` to `0008` (this repo) | our SDL2 changes ported to SDL3, applied by `build_sdl3.sh`, whose header says which is which; the cursor rotation is not among them |
 
 Dropped from upstream in the merge of 2026-10-05 (core builds' c82b722),
 because every patch that matches a recipe's glob applies on every device:

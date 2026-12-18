@@ -327,6 +327,61 @@ the parts that did not change.
   - Dolphin: a Wii game that takes a GameCube pad too (Mario Kart Wii, Brawl)
     gets each press of the console's controls from both the new Wiimote and the
     GameCube pad; not seen in a game yet.
+* **SDL3 itself** (the owner, 2026-12-17: "more and more programs want it";
+  carry our SDL2 changes: the rotation, the non-native modes, the mouse and
+  the buttons). `build_sdl3.sh` builds libsdl-org/SDL release-3.4.22 with
+  `sdl3/sdl3-patch-0001` to `0008` and installs it into /usr; its header says
+  which SDL2 change each patch carries. It runs after the emulators, so that
+  no recipe before it finds an SDL3 it was not built against. The shim in
+  /opt/sdl3-shim stays: ARMSX2 is built against it and finds it through its
+  RPATH. The patches were written on a branch of SDL (`~/rg52/sess19/sdl3/SDL3`,
+  branch rg52) and checked on the console with nothing installed
+  (LD_LIBRARY_PATH; `rgtest.c`, `sigtest.c` and SDL's own test programs,
+  `~/rg52/sess19/sdl3/PLAN.md`), 2026-12-18. The recipe itself ran as the
+  build sources it, on an overlay of the ES sysroot
+  (`~/rg52/sess19/sdl3/recipe-test.sh`): the eight patches apply to the tag,
+  `libSDL3.so.0.4.22` (revision `SDL-release-3.4.22-darkos-<recipe sha>`,
+  needing only libc, libm and librga.so.2), headers, cmake and pkg-config files
+  in the cache tarball, nothing left in /home/ark. On the console:
+  - the desktop 1280x720 on the whole panel, the right way round (kmsgrab and
+    the camera), 59.7 fps; an exclusive 640x480 as 4:3 with bars, 59.9 fps;
+    testdisplayinfo lists 1280x720 and the five scaled modes;
+  - testgles2 windowed and fullscreen 59.9 fps; testvulkan's 640x480 window
+    4:3 with bars, 60.4 fps (VK_LAYER_DARKOS_rotate turns Vulkan, not SDL);
+    testaudioinfo finds the rk817, HDMI and the default device;
+  - HDMI (the owner's cable into a capture card; drmConn 1): one display,
+    HDMI-A-1 at 1920x1080, nothing turned, the corners in place, 60 fps; a
+    640x480 request gets 1920x1080, there being no scaled modes on HDMI, as
+    with SDL2; testgles2 60 fps;
+  - the built-in pad gets the same mapping as from our SDL2, button for
+    button, with no SDL_GAMECONTROLLERCONFIG;
+  - the crash handler of the console keyboard: with a keyboard plugged in
+    (a uinput one) SDL3 installs it, and 1000 faults of a write-watch page
+    reach the program's own handler with their address; a crash with and
+    without a handler of the program's ends the process with signal 11, and
+    the console is K_UNICODE afterwards. With no keyboard, as on the bare RG52
+    Mini, SDL3 leaves the console keyboard alone and installs nothing (SDL2
+    muted it in any case).
+
+  Not carried: the cursor rotation of `sdl2-patch-0005-odroidgoa-rotate-cursor`.
+  The VOP2 gives the panel's video port no cursor plane, so
+  `drmModeSetCursor` fails with ENXIO in SDL2 and SDL3 alike and there is no
+  hardware cursor to turn (KNOWN-ISSUES.md, OpenEnroth). Nor `sdl2.sh`'s older
+  `SDL_gamecontroller.c`, which matched a mapping with a `crc:` to a pad with
+  another CRC: SDL3 maps the built-in pad by itself as our SDL2 does; an
+  external pad with such a mapping is not tried.
+  Open:
+  - nothing in the image uses it yet. PPSSPP 2.0 and Hypseus 3 need SDL3_ttf
+    (and _image, _mixer) as well; ARMSX2 on the real SDL3 instead of the shim
+    is a change of its own, to be measured;
+  - Vulkan on HDMI: SDL's own testvulkan gives a black picture there, with our
+    SDL2 as well (built against it) and on libmali and malisx2 alike, though
+    the HDMI plane scans out its swapchain image. testvulkan fills the image
+    with a transfer clear, not a draw; the shipped flycast (SDL2, Vulkan) shows
+    on HDMI. Not looked into; a real SDL3 Vulkan program is still to be tried;
+  - only 64-bit; no 32-bit SDL3;
+  - `SDL_KMSDRM_ATOMIC=1` turns SDL3's atomic page flips back on where nothing
+    is turned (HDMI); not tried.
 
 ## Upstream updates for 1.14 (2026-12-17, the owner: the light ones and the arq cores; Gamate if ES has a picture for it and a free ROM can be found; arqPSX and arqSAT, and the heavy ones, if not slower)
 
@@ -377,7 +432,7 @@ on it, the owner's settings, 3 rounds after a warm-up against 2.9.5 on the same 
 and GS threads per game itself (cache/placement); the old on/off keys of a user's
 PCSX2.ini are deleted at its first start (Auto), the template has no vuThread now.
 PPSSPP 2.0 needs SDL3; the owner (2026-12-17): port SDL3 itself, with our SDL2 patches,
-after the current work.
+after the current work (below, "SDL3 itself").
 
 ## For 1.13 (the owner, 2026-11-22: not into the 1.12 build, which was released that day; released 2026-11-27)
 

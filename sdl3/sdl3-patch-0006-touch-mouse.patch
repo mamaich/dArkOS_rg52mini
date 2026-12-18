@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dArkOS <dArkOS@localhost>
+Date: Fri, 18 Dec 2026 09:13:29 +0300
+Subject: [PATCH] Touch: synthesized mouse events as an ordinary mouse, a
+ window to send to
+
+SDL2's sdl2-patch-0004-touch-mouse, in part: the mouse events made from a
+touch carry the default mouse's ID rather than SDL_TOUCH_MOUSEID, so programs
+that skip touch-made mouse events still react to a touchscreen; a touch that
+comes with no window goes to the window with the mouse or keyboard focus
+(SDL2's patch took window ID 1, which SDL3 does not give to the first window).
+Its first-touch hack (the first touch put at 0,0) is left out.
+---
+ src/events/SDL_touch.c | 26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
+
+diff --git a/src/events/SDL_touch.c b/src/events/SDL_touch.c
+index b8ebb78ae..606fd1e93 100644
+--- a/src/events/SDL_touch.c
++++ b/src/events/SDL_touch.c
+@@ -354,6 +354,15 @@ void SDL_SendTouch(Uint64 timestamp, SDL_TouchID id, SDL_FingerID fingerid, SDL_
+ 
+         SDL_Mouse *mouse = SDL_GetMouse();
+ 
++        /* dArkOS (SDL2's sdl2-patch-0004-touch-mouse): a touch with no window
++           goes to the window that has the mouse or the keyboard. */
++        if (!window) {
++            window = SDL_GetMouseFocus();
++            if (!window) {
++                window = SDL_GetKeyboardFocus();
++            }
++        }
++
+         // SDL_HINT_TOUCH_MOUSE_EVENTS: controlling whether touch events should generate synthetic mouse events
+         // SDL_HINT_VITA_TOUCH_MOUSE_DEVICE: controlling which touchpad should generate synthetic mouse events, PSVita-only
+         {
+@@ -381,12 +390,12 @@ void SDL_SendTouch(Uint64 timestamp, SDL_TouchID id, SDL_FingerID fingerid, SDL_
+                                 if (pos_y > (float)(window->h - 1)) {
+                                     pos_y = (float)(window->h - 1);
+                                 }
+-                                SDL_SendMouseMotion(timestamp, window, SDL_TOUCH_MOUSEID, false, pos_x, pos_y);
+-                                SDL_SendMouseButton(timestamp, window, SDL_TOUCH_MOUSEID, SDL_BUTTON_LEFT, true);
++                                SDL_SendMouseMotion(timestamp, window, SDL_DEFAULT_MOUSE_ID, false, pos_x, pos_y); // dArkOS: as a mouse
++                                SDL_SendMouseButton(timestamp, window, SDL_DEFAULT_MOUSE_ID, SDL_BUTTON_LEFT, true);
+                             }
+                         } else {
+                             if (finger_touching == true && track_touchid == id && track_fingerid == fingerid) {
+-                                SDL_SendMouseButton(timestamp, window, SDL_TOUCH_MOUSEID, SDL_BUTTON_LEFT, false);
++                                SDL_SendMouseButton(timestamp, window, SDL_DEFAULT_MOUSE_ID, SDL_BUTTON_LEFT, false);
+                             }
+                         }
+                     }
+@@ -487,6 +496,15 @@ void SDL_SendTouchMotion(Uint64 timestamp, SDL_TouchID id, SDL_FingerID fingerid
+ 
+         SDL_Mouse *mouse = SDL_GetMouse();
+ 
++        /* dArkOS (SDL2's sdl2-patch-0004-touch-mouse): a touch with no window
++           goes to the window that has the mouse or the keyboard. */
++        if (!window) {
++            window = SDL_GetMouseFocus();
++            if (!window) {
++                window = SDL_GetKeyboardFocus();
++            }
++        }
++
+         // SDL_HINT_TOUCH_MOUSE_EVENTS: controlling whether touch events should generate synthetic mouse events
+         {
+             if ((id != SDL_MOUSE_TOUCHID) && (id != SDL_PEN_TOUCHID)) {
+@@ -507,7 +525,7 @@ void SDL_SendTouchMotion(Uint64 timestamp, SDL_TouchID id, SDL_FingerID fingerid
+                             if (pos_y > (float)(window->h - 1)) {
+                                 pos_y = (float)(window->h - 1);
+                             }
+-                            SDL_SendMouseMotion(timestamp, window, SDL_TOUCH_MOUSEID, false, pos_x, pos_y);
++                            SDL_SendMouseMotion(timestamp, window, SDL_DEFAULT_MOUSE_ID, false, pos_x, pos_y); // dArkOS: as a mouse
+                         }
+                     }
+                 }

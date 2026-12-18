@@ -9,6 +9,7 @@
     {"name": "malisx2 vs bmdhacks", "mode": "fork", "repo": "mamaich/malisx2-rg52mini", "branch": "main", "upstream": "bmdhacks:main", "note": "the malisx2 session takes these"},
     {"name": "U-Boot fork vs the shipped binary", "mode": "commit", "repo": "mamaich/u-boot-rk3562-rg52mini", "branch": "next-dev", "pin": {"file": "BSP/uboot-rg52mini.img", "regex": "next-dev-g([0-9a-f]{7,})"}, "note": "BSP/uboot-rg52mini.img is a committed build of our fork; the dual-boot card has its own"},
     {"name": "SDL2", "mode": "commit", "repo": "libsdl-org/SDL", "branch": "release-2.32.x", "pin": {"file": "rk3562_core_builds/scripts/sdl2.sh", "regex": "^commit=\"([0-9a-f]+)\""}, "tag_regex": "^release-2\\.\\d+\\.\\d+$"},
+    {"name": "SDL3", "mode": "tag", "repo": "libsdl-org/SDL", "pin": {"file": "build_sdl3.sh", "regex": "^SDL3_TAG=\"([^\"]+)\""}, "tag_regex": "^release-3\\.\\d+\\.\\d+$", "note": "our sdl3/sdl3-patch-* must still apply; check the rotation and scaled modes on the console (rgtest, testgles2, testvulkan)"},
     {"name": "SDL3 shim (bmdhacks)", "mode": "follow", "repo": "bmdhacks/SDL", "branch": "sdl2-backend", "cache": {"file": "Arkbuild_package_cache/rk3562/sdl3-shim.commit", "regex": "^([0-9a-f]{40})"}},
     {"name": "PPSSPP", "mode": "tag", "repo": "hrydgard/ppsspp", "pin": {"file": "rk3562_core_builds/scripts/ppsspp.sh", "regex": "^TAG=\"([^\"]+)\""}, "tag_regex": "^v\\d+\\.\\d+(\\.\\d+)?$"},
     {"name": "PPSSPP-2021", "mode": "frozen", "repo": "hrydgard/ppsspp", "note": "v1.12.3 kept on purpose as the second, older PPSSPP"},

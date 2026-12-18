@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dArkOS <dArkOS@localhost>
+Date: Fri, 18 Dec 2026 09:12:00 +0300
+Subject: [PATCH] KMSDRM: connector and mode from /var/run/drmConn and
+ /var/run/drmMode
+
+SDL2's sdl2-patch-0003-drm-resolution and 0005-drm-connector (Batocera's):
+dArkOS switches between the handheld's panel and HDMI by writing the
+connector's index to /var/run/drmConn and the mode's to /var/run/drmMode.
+Only that connector becomes a display, its CRTC gets that mode, and the
+display lists only that mode (the connector's first without the file).
+---
+ src/video/kmsdrm/SDL_kmsdrmvideo.c | 59 ++++++++++++++++++++++++++++--
+ 1 file changed, 55 insertions(+), 4 deletions(-)
+
+diff --git a/src/video/kmsdrm/SDL_kmsdrmvideo.c b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+index cd2d64257..bcace39eb 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.c
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+@@ -53,6 +53,7 @@
+ #include <sys/param.h>
+ #include <sys/stat.h>
+ #include <sys/utsname.h>
++#include <stdio.h> // dArkOS: fopen for /var/run/drmConn, drmMode
+ 
+ #ifdef SDL_PLATFORM_OPENBSD
+ static bool moderndri = false;
+@@ -1104,6 +1105,25 @@ static int KMSDRM_CrtcGetOrientation(uint32_t drm_fd, uint32_t crtc_id)
+ 
+ /* Gets a DRM connector, builds an SDL_Display with it, and adds it to the
+    list of SDL Displays in _this->displays[]  */
++/* dArkOS (SDL2's sdl2-patch-0003 and 0005, from Batocera): the system picks
++   the connector and its mode by writing their indexes to /var/run/drmConn and
++   /var/run/drmMode (HDMI/DSI switching on the handheld). -1: no file, or an
++   index not below limit. */
++static int KMSDRM_ReadRunIndex(const char *path, int limit)
++{
++    FILE *f;
++    int val, ret = -1;
++
++    f = fopen(path, "r");
++    if (f) {
++        if (fscanf(f, "%i", &val) == 1 && val >= 0 && val < limit) {
++            ret = val;
++        }
++        fclose(f);
++    }
++    return ret;
++}
++
+ static void KMSDRM_AddDisplay(SDL_VideoDevice *_this, drmModeConnector *conn, drmModeRes *resources)
+ {
+     SDL_VideoData *viddata = _this->internal;
+@@ -1188,6 +1208,19 @@ static void KMSDRM_AddDisplay(SDL_VideoDevice *_this, drmModeConnector *conn, dr
+         goto cleanup;
+     }
+ 
++    // dArkOS: the mode /var/run/drmMode asks for, set on the CRTC now.
++    {
++        const int drm_mode = KMSDRM_ReadRunIndex("/var/run/drmMode", conn->count_modes);
++        if (drm_mode >= 0) {
++            drmModeCrtc *pcrtc = KMSDRM_drmModeGetCrtc(viddata->drm_fd, encoder->crtc_id);
++            if (pcrtc) {
++                KMSDRM_drmModeSetCrtc(viddata->drm_fd, pcrtc->crtc_id, pcrtc->buffer_id, 0, 0,
++                                      &conn->connector_id, 1, &conn->modes[drm_mode]);
++                KMSDRM_drmModeFreeCrtc(pcrtc);
++            }
++        }
++    }
++
+     // Try to find a CRTC connected to this encoder
+     crtc = KMSDRM_drmModeGetCrtc(viddata->drm_fd, encoder->crtc_id);
+ 
+@@ -1442,7 +1475,7 @@ static bool KMSDRM_InitDisplays(SDL_VideoDevice *_this)
+     SDL_VideoData *viddata = _this->internal;
+     drmModeRes *resources = NULL;
+     uint64_t async_pageflip = 0;
+-    int i;
++    int i, drm_conn;
+     bool result = true;
+ 
+     // Open /dev/dri/cardNN (/dev/drmN if on OpenBSD version less than 6.9)
+@@ -1471,10 +1504,17 @@ static bool KMSDRM_InitDisplays(SDL_VideoDevice *_this)
+         goto cleanup;
+     }
+ 
++    // dArkOS: only the connector /var/run/drmConn names, if it is there.
++    drm_conn = KMSDRM_ReadRunIndex("/var/run/drmConn", resources->count_connectors);
++
+     /* Iterate on the available connectors. For every connected connector,
+        we create an SDL_Display and add it to the list of SDL Displays. */
+     for (i = 0; i < resources->count_connectors; i++) {
+-        drmModeConnector *conn = KMSDRM_drmModeGetConnector(viddata->drm_fd, resources->connectors[i]);
++        drmModeConnector *conn;
++        if (drm_conn >= 0 && i != drm_conn) {
++            continue;
++        }
++        conn = KMSDRM_drmModeGetConnector(viddata->drm_fd, resources->connectors[i]);
+         if (!conn) {
+             continue;
+         }
+@@ -1994,10 +2034,21 @@ bool KMSDRM_GetDisplayModes(SDL_VideoDevice *_this, SDL_VideoDisplay *display)
+     SDL_DisplayData *dispdata = display->internal;
+     drmModeConnector *conn = dispdata->connector.connector;
+     SDL_DisplayMode mode;
+-    int i;
++    int i, wanted_mode;
++
++    // dArkOS: only the mode /var/run/drmMode names, else the connector's first.
++    wanted_mode = KMSDRM_ReadRunIndex("/var/run/drmMode", conn->count_modes);
++    if (wanted_mode < 0) {
++        wanted_mode = 0;
++    }
+ 
+     for (i = 0; i < conn->count_modes; i++) {
+-        SDL_DisplayModeData *modedata = SDL_calloc(1, sizeof(SDL_DisplayModeData));
++        SDL_DisplayModeData *modedata;
++
++        if (i != wanted_mode) {
++            continue;
++        }
++        modedata = SDL_calloc(1, sizeof(SDL_DisplayModeData));
+ 
+         if (modedata) {
+             modedata->mode_index = i;

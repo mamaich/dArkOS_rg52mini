@@ -57,6 +57,7 @@ source ./build_dsperate.sh
 source ./build_vkrotate.sh
 source ./build_npusr.sh
 source ./build_gl4esfix.sh
+source ./build_sdl3.sh
 if [[ "${BUILD_RKMPP_FFMPEG}" == "y" ]]; then
   source ./build_ffmpeg.sh
 fi
