@@ -1119,6 +1119,11 @@ if [ -f "launchimages/loading.jpg.${UNIT}" ]; then
 else
   sudo cp launchimages/loading.jpg.353m ${fat32_mountpoint}/launchimages/loading.jpg
 fi
+# A copy on the root: ota/hooks/1.14-loading-picture.sh puts it on a card updated from an older
+# image, which still has the RG503's 960x544 picture (1.14 draws it for 1280x720).
+sudo mkdir -p Arkbuild/usr/local/share/darkos/launchimages
+sudo cp ${fat32_mountpoint}/launchimages/loading.jpg Arkbuild/usr/local/share/darkos/launchimages/loading.jpg
+verify_action
 
 # Copy various tools to roms folders
 sudo cp -a ecwolf/Scan* ${fat32_mountpoint}/wolf/

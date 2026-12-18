@@ -740,6 +740,13 @@ In master for 1.14, not released yet (VERSION says 1.14):
   `/usr/local/share/darkos/tools`, from which `ota/hooks/1.14-doster00-tools.sh`
   adds them to `roms/tools` on an updated card (a tool already there, by
   launcher or folder, is left as it is).
+- The picture shown while a game starts (`roms/launchimages/loading.jpg`) is
+  drawn for the screen's 1280x720: up to 1.13 it was the RG503's 960x544
+  JPEG, enlarged with its compression artifacts. Flat tones, smoothed edges
+  and the pixel font redrawn 5x5 (`tools/launchimage-rg52mini.py`). On an
+  updated card `ota/hooks/1.14-loading-picture.sh` replaces the old picture
+  (and Loading Picker's `loading.jpg.original` of it); one the user chose
+  stays.
 - Revision B takes the factory's battery and charger values (its v14 device
   tree): `bat_res` 69, `power_off_thresd` 3400, charging to 4.25 V and ending
   at 150 mA. Revision A keeps ours (HARDWARE.md, "The battery's values by
