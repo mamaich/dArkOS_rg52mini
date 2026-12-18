@@ -78,6 +78,30 @@ together 32% against 36%. HFF3 (no SDK loop, CPU-bound) and the 240p Test
 Suite skip nothing. No crash lines. The libretro flycast (pinned at 4c293f3)
 has not got it: low priority, it is not the default.
 
+EasyCast 0.3.3 (5b5982c1) has the same fps again and less CPU still. On the
+console, two rounds each with the same harness (`~/rg52/sess19/ec/ec3ab.sh`),
+most of the saving comes from its SH4 recompiler: in Hyper Final Fight 3 the
+four cores at 28% with ours, 25% with 0.3.2 or with 0.3.3 on 0.3.2's
+recompiler, 19% with 0.3.3; in Crazy Taxi 31%, 28-29%, 25-26%. The rest of
+EasyCast (AICA in a thread of its own, sh4_sched) gives the other 2-3 points.
+Its "-5%" in Knights of Valour 7 was a boot that takes about 4 s longer,
+which moves a fixed window into another scene: aligned on the same scene the
+fps are equal (46.15). The owner took the recompiler (2026-12-18):
+`flycastsa-patch-010-easycast-recompiler.patch` (rk3562_core_builds e1de4fb),
+the files of its recompiler side as they are (rec_arm64, the register
+allocators, FTRV with NEON, the 4 GiB window over guest RAM with the fault
+handler mapping it back, the cached Full MMU page, sh4_sched_request's early
+return), its time-slice stub calling our idle_skip. Against 1.14's build,
+two rounds each, `~/rg52/sess19/ec/ec3-port.sh`: the same fps (HFF3 58.67,
+Crazy Taxi 59.5, kov7 46.15 aligned, the 240p Test Suite 59.82 with the same
+picture to the pixel); the four cores 22% instead of 30% in HFF3 (the SH4
+thread 61% of a core instead of 94%), 29% instead of 33% in Crazy Taxi (54%
+instead of 70%). A game's first picture comes about 4 s later (kov7 18.0 s
+instead of 14.0, HFF3 and Crazy Taxi about 3 s), as with EasyCast itself;
+why is not known yet. No crash lines, every run exited cleanly. No Windows
+CE game was at hand to try the Full MMU path. The upstream check follows
+artmanul7/easycast from now on.
+
 Looked at on the console on 2026-12-17 and not taken without the owner:
   - Peel-3DS r21's core (azahar-rf 249b6c5 with its patches): not faster
     (Castlevania 51.5 fps against 59, Luigi's Mansion the same);
