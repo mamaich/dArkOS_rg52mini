@@ -669,6 +669,13 @@ and not installed.
 
 In master for 1.14, not released yet (VERSION says 1.14):
 
+- The 3DS draws with malisx2 instead of Arm's driver: the same fps in
+  Castlevania, Luigi's Mansion, Super Mario 3D Land and Sonic Generations, at
+  2-6 points less CPU of the four cores (Arm's driver keeps a thread of its own
+  busy). MALI in the 3DS system's EMULATOR SETTINGS > VULKAN DRIVER takes Arm's
+  driver back. After the update a game may be slower for its first seconds
+  once while malisx2 builds its own pipeline caches (KNOWN-ISSUES.md, "One
+  driver per process").
 - Dreamcast (the standalone flycast): the wait loops of the Dreamcast SDK
   (Crazy Taxi, Sonic Adventure 2, Jet Set Radio, Shenmue, Dead or Alive 2,
   GTA 2) are fast-forwarded instead of run, from EasyCast 0.3.2: the same fps,

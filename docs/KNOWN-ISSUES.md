@@ -2491,10 +2491,28 @@ driver for it; MALI in a PS2 game's EMULATOR SETTINGS still takes Arm's). 1.4
 ships d398141, and ARMSX2's launcher sets `MALISX2_V7_FP16=1` (fragment shader
 arithmetic in FP16 where nothing needs 32 bits): God of War another 5-8%, Jak
 level (TODO.md, "malisx2 for 1.4").
-Azahar and Dolphin stay on libmali: Castlevania 13-20% slower on malisx2, the
-ND Demo 41.4 fps against 45.7 (figures of 1.3 and 1.4; on 0.5.0, in 1.9, the
-smoke set's scenes are level on the two drivers, and libmali stays ahead at
-2x-3x resolution in Azahar, below).
+Dolphin stays on libmali: the ND Demo 41.4 fps against 45.7 (figures of 1.3
+and 1.4). Azahar stayed on it up to 1.13 (Castlevania 13-20% slower on malisx2
+in 1.3 and 1.4; on 0.5.0, in 1.9, the smoke set's scenes level on the two
+drivers, and libmali ahead at 2x-3x resolution, below). **Since 1.14 the 3DS
+core draws with malisx2** (0.7.1; the owner, 2026-12-18): the same fps with
+less CPU, as Arm's driver keeps a thread of its own busy (`mali-cmar-backend`,
+8-15% of a core). RetroArch's start script (`/usr/local/bin/retroarch`) sets
+`DARKOS_VULKAN=malisx2` for `azahar_libretro.so` when it is not set, since a
+vulkan.conf line names a program and would move every RetroArch core; MALI in
+the 3DS system's VULKAN DRIVER takes Arm's driver back. Measured on 2026-12-18
+(1.14's core, the panel, as ES starts a game, 3 rounds each after a warm-up;
+CPU as a share of the four cores): Castlevania 59.1-60.0 fps on both, CPU
+31-34% on libmali against 26-27%; Super Mario 3D Land 60 on both, 18-20%
+against 15-18%; Sonic Generations 60 on both, 15-16% against 12-13%; Luigi's
+Mansion 59.8 on both, 19% against 15-19%. The stutter seen there on 2026-12-17
+(47-53 fps in two malisx2 runs) did not come back in four runs in a row, the
+first one cold. NPU UPSCALE on malisx2: 60 fps, the NPU at 60 jobs a second, as
+on libmali. Quitting by the hotkey ends the game cleanly on both drivers. Left
+open: the first malisx2 run of Castlevania in a series (the warm-up, after
+another game) was slow in its first seconds on both days (31-43-57 fps over
+15 s; 39 fps on 2026-12-17), the runs after it were not; malisx2 keeps pipeline
+caches of its own, so after the update every game builds them once.
 
 The choice below replaces the old "Vulkan Driver Toggle" tool, which is no
 longer in the image.

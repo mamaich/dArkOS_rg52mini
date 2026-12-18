@@ -50,6 +50,16 @@ change was checked on the console; the rest was checked on the console on
 Left for the test update (step 6): once to the end, the real power-off (it
 needs someone to switch the console on again).
 
+**Added 2026-12-18** (the owner: "включаем malisx2 по умолчанию для 3ds"):
+the 3DS core on malisx2 0.7.1 by default (RetroArch's start script sets
+`DARKOS_VULKAN=malisx2` for the Azahar core unless ES set a driver), after an
+A/B with 1.14's core (`~/rg52/sess19/gos151/azmx2.sh`, its log azmx2.log): the
+same fps, 2-6 points less CPU of the four cores, NPU UPSCALE working, Luigi's
+Mansion's 2026-12-17 stutter not seen again; the figures are in KNOWN-ISSUES.md,
+"One driver per process". Checked with the script bound over the console's
+(`gos151/ra14/check.sh`): AUTO maps malisx2, MALI libmali, the hotkey quit is
+clean on both.
+
 **Added 2026-12-17** (the owner's word of 2026-12-16: take from GammaOS 1.5.1's
 sources what makes sense, after checks): Azahar's patches 037-048
 (rk3562_core_builds 47e4145; eleven fixes of azahar-nano 1.0.9 and our 040,
@@ -3215,7 +3225,7 @@ in all four, in both orders). So the count takes FP16 for shaders the two
 compiles kept at 32 bits, and loses where ce57011 did not; told to the
 malisx2 session. To take either: the commit pushed to the fork,
 `MALISX2_COMMIT` moved, and the variable exported for ARMSX2 only (its
-launcher); Azahar and Dolphin are on libmali.
+launcher); Azahar and Dolphin are on libmali (Azahar on malisx2 since 1.14).
 The fork's main is d398141 since 2026-10-29 (pushed by the malisx2 session
 with the owner's leave): `=1` is the new rule (2c219dc; its four rounds
 against off: God of War +2.0-3.6%, Jak 0, level with `=3`; Castlevania's
