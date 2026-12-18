@@ -757,6 +757,12 @@ In master for 1.14, not released yet (VERSION says 1.14):
   black once the game ran ahead of the GPU's thread. 32-bit programs' CP15
   barriers run in hardware (`abi.cp15_barrier = 2`). KNOWN-ISSUES.md, "3DS:
   the game's code on the CPU itself (NCE)".
+- RetroArch's XMB menu shows Russian (and any other language that is not
+  plain ASCII) instead of question marks: its font setting named a file no
+  image had, and RetroArch fell back to a bitmap font with ASCII only. RGUI,
+  the default menu, was right. On an updated card
+  `ota/hooks/1.14-retroarch-xmb-font.sh` clears that setting (KNOWN-ISSUES.md,
+  "RetroArch's XMB menu: question marks instead of Russian").
 - Revision B takes the factory's battery and charger values (its v14 device
   tree): `bat_res` 69, `power_off_thresd` 3400, charging to 4.25 V and ending
   at 150 mA. Revision A keeps ours (HARDWARE.md, "The battery's values by

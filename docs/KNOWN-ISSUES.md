@@ -1096,6 +1096,33 @@ from 1.9 to 1.12 installs is a beta.
   Any other installer is left alone. A PortMaster installed already keeps its
   channel: the way back is above.
 
+## RetroArch's XMB menu: question marks instead of Russian (2026-12-18) — fixed for 1.14
+
+A user's report, via the owner: with RetroArch's language set to Russian, the
+menu showed question marks for every letter. Checked on the console (1.13,
+both `retroarch` and `retroarch32`, language 9):
+- RGUI, the image's menu, is right. That covers the main menu, the Quick Menu
+  over a game and the core options. It draws with its own bitmap fonts,
+  `assets/rgui/font/bitmap10x10_rus.bin` for Russian.
+- The messages over a game (RetroArch's widgets) are right.
+- XMB showed `????`. `retroarch.cfg` (and its `.bak`, 64- and 32-bit) has
+  `xmb_font = "~/Cabin-Bold.ttf"`, from ArkOS's config, and no image of ours
+  has had that file. The font fails to load, and FreeType and stb fail on
+  the missing path. RetroArch then draws with its built-in bitmap font,
+  which has ASCII only, and puts `?` for every other character. In English
+  the bitmap font is merely plain, so nobody noticed.
+
+With `xmb_font = ""` XMB takes its theme's font, `assets/xmb/monochrome/font.ttf`
+(M+ 1p, with Cyrillic), or the `pkg` fallback fonts for Chinese, Korean,
+Arabic and Persian. Checked on the console: the main menu in Russian.
+Ozone's Inter UI has Cyrillic too.
+
+The fix:
+- the image's four configs have `xmb_font = ""`;
+- `ota/hooks/1.14-retroarch-xmb-font.sh` empties that line on an updated
+  card, in `retroarch*/retroarch.cfg` and `.bak`. It does so only while
+  `/home/ark/Cabin-Bold.ttf` is missing; a font the user chose stays.
+
 ## 3DS: the game's code on the CPU itself (NCE); the Luigi's Mansion remake's black screen (2026-12-18) — in 1.14
 
 **What it is.** Azahar translates a 3DS game's ARM11 code with its recompiler
