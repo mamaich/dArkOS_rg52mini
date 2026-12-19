@@ -135,14 +135,16 @@ Looked at on the console on 2026-12-17 and not taken without the owner:
 
 **Added 2026-12-18** (the owner: NCE goes in): the in-process NCE of
 gammaosnext for GammaOS's azahar-nano, ported into our Azahar as patches
-049-053 (rk3562_core_builds), with the kernel's prctl (kernel_rk3562
-d2c382c93) and `abi.cp15_barrier = 2`; the Luigi's Mansion remake runs
-without the asynchronous GPU, which was the cause of its black screen
-(KNOWN-ISSUES.md, "3DS: the game's code on the CPU itself (NCE)"). Checked
+049-052 and 054 (rk3562_core_builds), with the kernel's prctl (kernel_rk3562
+d2c382c93) and `abi.cp15_barrier = 2`; the Luigi's Mansion remake's black
+screen (the asynchronous GPU) is fixed by gammaosnext's holds, 054, which
+replaced the per-title 053 on 2026-12-19 (the owner) (KNOWN-ISSUES.md, "3DS:
+the game's code on the CPU itself (NCE)"). Checked
 on the console with a test build of the kernel and the core bound over the
 system's. The owner played the Luigi's Mansion remake with NCE on the console
-(2026-12-18): it works, and the option shows in Core Options → CPU. Left: a
-new Castlevania state to measure it on.
+(2026-12-18): it works, and the option shows in Core Options → CPU.
+Castlevania is slower with NCE (15.4 against 20.4 core frames a second): the
+charge of one cycle an instruction; asked gammaosnext (2026-12-19).
 
 **To do for the release**, in this order (the build only on the owner's word):
 

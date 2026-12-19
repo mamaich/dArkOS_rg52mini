@@ -1129,12 +1129,13 @@ The fix:
 (dynarmic). The RG52 Mini's Cortex-A53 runs 32-bit ARM code itself, and from
 1.14 the kernel lets the emulator's thread do so: the prctl `PR_RG52_NCE`
 (kernel_rk3562 71bd6f158 and d2c382c93; option `0x52474e00` returns the
-interface, 2) switches the thread into AArch32 user mode on the guest's code,
+interface, 2; how to carry it to another kernel:
+`tools/testing/rg52_nce/PORTING.md` there, dcec254ea, gammaosnext's) switches the thread into AArch32 user mode on the guest's code,
 whose memory is a view of the guest's RAM in the low 4 GiB of the process. A
 system call, an undefined instruction, a fault, a signal or the instruction
 budget brings the thread back to Azahar. It is gammaosnext's in-process mode
-of GammaOS's azahar-nano, ported as recipe patches 049-053 (the owner,
-2026-12-18: NCE goes in):
+of GammaOS's azahar-nano, ported as recipe patches 049-052 and 054 (the
+owner, 2026-12-18: NCE goes in):
 - 049: the native execution; the game's reads of the system tick answered in
   the guest (a trampoline per call site and a routine at 0x10000) — without
   that Sonic Generations ran at 40 fps;
@@ -1143,7 +1144,11 @@ of GammaOS's azahar-nano, ported as recipe patches 049-053 (the owner,
   waits for, a WaitSynchronization already met) answered without leaving the
   guest's run;
 - 052: the core option (below);
-- 053: the Luigi's Mansion remake without the asynchronous GPU (below).
+- 054: gammaosnext's fix for the asynchronous GPU: what a queued transfer
+  writes to the guest's RAM is held until the GPU's thread has run it
+  (below). A first fix, 053 (the Luigi's Mansion remake without the
+  asynchronous GPU), was dropped for it on 2026-12-19, as GammaOS dropped
+  its own.
 
 On a kernel without the prctl (1.13's) the recompiler runs as before.
 
@@ -1158,8 +1163,28 @@ after its load, cooled below 62 C):
   the code is compiled or mapped again; that is not NCE's.
 
 Checked on the console: Super Mario 3D Land, Sonic Generations, the Luigi's
-Mansion remake. Castlevania was not: its save state no longer loads in any
-core.
+Mansion remake, Castlevania.
+
+**Castlevania: Lords of Shadow – Mirror of Fate is slower with NCE**
+(2026-12-19, the owner's save state, 60 fps limit, malisx2): 15.4 core frames
+a second against 20.4 on the recompiler, the GPU at 98-99% in both. It is
+how NCE charges the guest's time: one cycle for each instruction it ran
+(`_nce_ticks_per_kiloinstr`, default 1000), where the recompiler's table
+charges this game two to three on average. The guest's CPU looks faster, the
+game does more work, the GPU's too, in each emulated frame, and the frames
+come slower:
+| run | core frames/s |
+|---|---|
+| recompiler | 20.4 |
+| NCE (as shipped) | 15.4 |
+| NCE, `_nce_ticks_per_kiloinstr=2000` | 18.5 |
+| NCE, `_nce_ticks_per_kiloinstr=3000` | 19.7 |
+| NCE, `_nce_count=0` (host time) | 22.7 |
+The holds (054) and the clock reads in the guest change nothing here (15.8
+and 15.5). Counting instructions was gammaosnext's choice for Donkey Kong
+Country Returns 3D, whose threads wait on each other in loops; the question
+is with gammaosnext. Until then, Core Options → CPU → Native CPU Execution
+→ Disabled gives this game its recompiler speed.
 
 **The option.** Quick Menu → Core Options → CPU → Native CPU Execution (NCE):
 Enabled (the default) or Disabled, from the game's next start. For tests the
@@ -1181,7 +1206,7 @@ sets `abi.cp15_barrier = 2`, so the A53 runs them itself: gammaosnext
 measured 6% with NCE.
 
 **The Luigi's Mansion remake's black screen** (00040000001D1900, 1D1A00,
-1D1800, 1D4F00). Under NCE its screen stayed black, with RetroArch at 17% of a
+1D1800, 1D4F00), fixed by 054. Under NCE its screen stayed black, with RetroArch at 17% of a
 core and unmapped reads at 0x4-0x48 from PC 0x002CE634 a second after the
 start. It is not NCE's bug. gammaosnext traced it on 2026-12-18 to
 azahar-nano's asynchronous GPU in mode 3, the default on Mali, where
@@ -1201,12 +1226,35 @@ On the console, 40 s a run:
 | NCE, async GPU 0 | plays (RetroArch at 82-84% of a core) |
 | recompiler, async GPU 3 or 0 | plays |
 
-053 sets the asynchronous GPU to 0 for these four titles:
-`core_settings.cpp`'s per-title table fills `Settings::values.gammaos_async_gpu`,
-and the log shows `title 00040000001D1A00: ... async_gpu 0`.
-`sys_gammaos_azahar_nano_async_gpu=N` (or the persist one) still wins: `=3`
-brings the black screen back. GammaOS does the same in its frontend. Every
-other game keeps mode 3.
+The first fix, 053, set the asynchronous GPU to 0 for these four titles.
+054 is gammaosnext's general one (their azahar-gpu-hold.diff and its review
+delta; four points of our review went into both trees):
+- When a fill, a display transfer or a texture copy whose output is in the
+  guest's RAM is queued, its output pages are held: the page table sends
+  every access of the guest to them through the slow path, which waits for
+  the GPU's thread first. A page is let go once the job that held it has run
+  (the queue's jobs are numbered).
+- While a page is held, the rasterizer's own changes to its page table entry
+  are only recorded, and applied when it is let go.
+- A transfer whose output format is above RGBA4 is not held: it runs on the
+  emulation thread after a wait, as before.
+- The held-page map starts empty with each game (a libretro core loads the
+  next game in the same process).
+- `sys_gammaos_azahar_nano_gpu_hold=0` turns it off, for tests. The log
+  counts it: `gpu holds: N so far (...), P pages held now, W CPU accesses
+  waited`.
+
+On the console (nce8-nce10, NCE, malisx2):
+| run | result |
+|---|---|
+| the remake, mode 3 with the holds | plays (RetroArch at 96% of a core; 1024 holds, 211 waits in 30 s) |
+| the remake, mode 3, `_gpu_hold=0` | black, the same unmapped reads |
+| Super Mario 3D Land, frame limit off, holds on / off | 122.6 / 121.1 core frames/s |
+| Sonic Generations, frame limit off, holds on / off | 89.6 / 89.1 |
+| nce10 (the series as committed): the remake / Super Mario 3D Land / Sonic Generations | plays (95%) / 119.6 / 89.2 |
+GammaOS measured the same (Super Mario 3D Land 61.8 against 60.8, Luigi's
+Mansion 2 32.8 against 29.9). Every game keeps mode 3;
+`sys_gammaos_azahar_nano_async_gpu=N` still sets another for tests.
 
 ## Ports: a generic pad was no controller on cards written from 1.13 (2026-11-28) — fixed for 1.14
 

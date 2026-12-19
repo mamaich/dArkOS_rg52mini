@@ -752,9 +752,10 @@ In master for 1.14, not released yet (VERSION says 1.14):
   azahar-nano, with the kernel's help (kernel_rk3562 d2c382c93; the owner,
   2026-12-18). Super Mario 3D Land with the frame limit off is a few percent
   faster, and at 60 fps RetroArch takes about a seventh less CPU. Quick Menu
-  → Core Options → CPU → Native CPU Execution (NCE) turns it off. The Luigi's
-  Mansion remake runs without the asynchronous GPU, which left its screen
-  black once the game ran ahead of the GPU's thread. 32-bit programs' CP15
+  → Core Options → CPU → Native CPU Execution (NCE) turns it off; Castlevania:
+  Mirror of Fate is faster without it for now. The Luigi's Mansion remake
+  no longer stays black: a game that reads what the GPU's thread has yet to
+  write now waits for it (gammaosnext's fix). 32-bit programs' CP15
   barriers run in hardware (`abi.cp15_barrier = 2`). KNOWN-ISSUES.md, "3DS:
   the game's code on the CPU itself (NCE)".
 - RetroArch's XMB menu shows Russian (and any other language that is not
