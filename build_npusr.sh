@@ -24,6 +24,7 @@ sudo mkdir -p Arkbuild/usr/share/doc/librknnrt Arkbuild/usr/share/doc/darkos-npu
   Arkbuild/usr/share/darkos/npusr Arkbuild/etc/darkos Arkbuild/etc/modprobe.d
 sudo install -m 644 npusr/LICENSE.rknn Arkbuild/usr/share/doc/librknnrt/LICENSE
 sudo install -m 644 npusr/NOTICE npusr/models/LICENSE-TF-ESPCN Arkbuild/usr/share/doc/darkos-npusr/
+sudo install -m 644 npusr/models/LICENSE Arkbuild/usr/share/doc/darkos-npusr/LICENSE-models
 sudo install -m 644 npusr/models/espcn_x3_400x240.rknn npusr/models/espcn_x3_480x272.rknn \
   npusr/models/espcn_x2_480x272.rknn Arkbuild/usr/share/darkos/npusr/
 sudo install -m 755 npusr/darkos-npusr Arkbuild/usr/local/bin/darkos-npusr

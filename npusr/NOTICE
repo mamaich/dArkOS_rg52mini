@@ -1,6 +1,11 @@
 dArkOS RG52 Mini - NPU UPSCALE: third-party components
 =======================================================
 
+dArkOS's own NPU UPSCALE models (items 4 and 5) and the scripts that make them are under the MIT
+License, for any project: /usr/share/doc/darkos-npusr/LICENSE-models (npusr/models/LICENSE in
+the dArkOS sources). The rest of this file is what they and NPU UPSCALE use and how they were
+made.
+
 NPU UPSCALE enlarges an emulator's native frame with a small neural network on the RK3562's
 NPU, inside dArkOS's Vulkan rotate layer (VK_LAYER_DARKOS_rotate), and for PS1 and the 16-bit
 consoles (Mega Drive, SNES, NES, PC Engine, Neo Geo) in RetroArch (32-bit and 64-bit), which

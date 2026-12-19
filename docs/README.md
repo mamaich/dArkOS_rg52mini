@@ -799,6 +799,10 @@ In master for 1.14, not released yet (VERSION says 1.14):
   with a fixed bicubic branch; +1.3 dB against an honest 2x render of Super
   Mario 3D Land, 8.2 ms on the NPU instead of 7.4. With it no model in the
   image comes from ESPCN (npusr/NOTICE).
+- dArkOS's NPU UPSCALE models (x2, x3, x4: the weights, the `.rknn` files and
+  the scripts that make them) are under the MIT License, for any project, not
+  only dArkOS-based ones (the owner, 2026-12-19): `npusr/models/LICENSE`,
+  installed as `/usr/share/doc/darkos-npusr/LICENSE-models`.
 
 - Upstream updates (TODO.md, "Upstream updates for 1.14"): DSperate 4.6.0,
   SwanStation, Opera, GameTank, zeebx 0.8.0, gl4es, the PS2 patch database;

@@ -1,0 +1,55 @@
+dArkOS RG52 Mini - NPU UPSCALE models: license
+==============================================
+
+The networks dArkOS trained for NPU UPSCALE, and the scripts that make them, may be used in any
+project, dArkOS-based or not, under the MIT License below (the owner's decision, 2026-12-19).
+
+Covered (npusr/models/ in the dArkOS sources; the .rknn files installed in
+/usr/share/darkos/npusr/):
+- the weights: x3_b7_gtr_last.pt, x4_b9_gtr_last.pt, x2_a5_q_last.pt;
+- the models made from them: espcn_x3_400x240.rknn, espcn_x3_480x272.rknn,
+  espcn_x4_400x240.rknn, espcn_x2_480x272.rknn and x3_256x224.rknn, x3_256x240.rknn,
+  x3_304x224.rknn, x3_320x224.rknn, x3_320x240.rknn, x3_368x224.rknn, x3_368x240.rknn
+  (their sha256 are in npusr/NOTICE, items 4 and 5; the "espcn_" in the names is only the file
+  name the layer looks for, the networks are not ESPCN);
+- the scripts and lists: s2d_rknn.py, gt/s2d_gt.py, gt/sr_data.py, gt/mk_calib_mix.py,
+  gt/fetch_flathub.py, gt/fetch_freeshots.py, gt/freeshots-manifest.json,
+  gt/calib-mix.SHA256SUMS; also s2d_distill.py and make_espcn.py, the scripts themselves (what
+  they make is ESPCN's or learned from it: see below).
+
+Not covered:
+- ESPCN_x2.pb, ESPCN_x3.pb: TF-ESPCN, Apache License 2.0 (LICENSE-TF-ESPCN);
+- s2d_x2_v7.pt and s2d_x3_b7.pt, the earlier networks trained to give what ESPCN gives (not
+  installed since 2026-12-19 and 2026-11-25): as they learned from TF-ESPCN, take them under
+  its Apache License 2.0;
+- the screenshots of free games the scripts fetch: each under its game's own licence, listed in
+  gt/freeshots-manifest.json; they are not in the sources;
+- Rockchip's runtime (librknnrt.so) and toolkit: their own license (npusr/LICENSE.rknn). A
+  .rknn file runs only with that runtime, on Rockchip's NPUs; for anything else, make a model
+  from the .pt weights (s2d_rknn.py's "onnx" step gives an ONNX file).
+
+How they were trained: npusr/NOTICE, items 4 and 5. In short, they started from a bicubic
+interpolation and no other network's weights, with no teacher, on drawn pictures, screenshots of
+free games, frames of the owner's own games and scikit-image's sample photographs; no picture is
+in the sources or in the model files. Whether a network's weights are bound by the licences of
+the pictures it was trained on is not settled law; dArkOS does not claim more than its own
+rights in them.
+
+MIT License
+
+Copyright (c) 2026 mamaich and the dArkOS RG52 Mini contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
