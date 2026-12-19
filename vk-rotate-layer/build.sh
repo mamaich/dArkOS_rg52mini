@@ -10,7 +10,9 @@ cat rotate_vert.h rotate_frag.h > rotate_spv.h
 SR=""
 for f in sr_prep.comp:sr_prep_spv sr_prep_cell.comp:sr_prep_cell_spv sr_nat.vert:sr_nat_vert_spv sr_nat.frag:sr_nat_frag_spv \
          sr_nin_s2d.comp:sr_nin_s2d_spv sr_rotate.frag:sr_rotate_frag_spv sr_decode.frag:sr_decode_frag_spv \
-         sr_frame.frag:sr_frame_frag_spv sr_rect.frag:sr_rect_frag_spv sr_ring.frag:sr_ring_frag_spv; do
+         sr_frame.frag:sr_frame_frag_spv sr_frame_osd.frag:sr_frame_osd_frag_spv sr_rect.frag:sr_rect_frag_spv \
+         sr_rect_osd.frag:sr_rect_osd_frag_spv \
+         sr_ring.frag:sr_ring_frag_spv; do
     glslangValidator -V --target-env vulkan1.1 --vn ${f#*:} -o ${f#*:}.h ${f%%:*} > /dev/null
     SR="$SR ${f#*:}.h"
 done

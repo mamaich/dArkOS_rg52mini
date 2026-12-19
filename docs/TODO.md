@@ -219,6 +219,13 @@ controls second and writes its RetroArch profile from ES's mapping,
 in and not otherwise. A real pad's own path (xpad, the Bluetooth stack) is in
 the parts that did not change.
 
+* **NPU UPSCALE: the notifications shown as drawn, on a TV and in PPSSPP.**
+  In master and checked on the panel with the 3DS (KNOWN-ISSUES.md, "NPU
+  UPSCALE: ragged letters in RetroArch's notifications"). Left: a TV
+  (`x3:400x240:a4:fit`, the notification across the frame's edge), with the
+  AI-SR session when the owner has plugged HDMI in; and PPSSPP's own messages
+  over the frame (in the run of 2026-12-20 its FPS counter did not show with
+  either layer, `ShowFPSCounter` 2 or 3 in `ppsspp.ini.sdl`).
 * **NPU UPSCALE for the PSP: the fixed launcher on a TV.** The fix is in
   master (KNOWN-ISSUES.md, "NPU UPSCALE did nothing for the PSP in 1.13") and
   checked on a card written from the 1.13 image, on the panel: the option OFF

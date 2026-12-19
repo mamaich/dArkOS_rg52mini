@@ -802,6 +802,13 @@ In master for 1.14, not released yet (VERSION says 1.14):
   NPU runs 24 times a second instead of 60, Mali 2 points lower, the battery
   drain 1752 -> 1522 mW; Daxter (PSP): Mali 41% -> 33%, 1740 -> 1427 mW.
   `DARKOS_NPU_SR_SKIP=0` runs it for every frame, as before.
+- NPU UPSCALE shows RetroArch's notifications and FPS counter as RetroArch
+  drew them, and the game enlarged around them (the owner, 2026-12-19: the
+  letters were ragged, and a longer notification took the upscale off the
+  whole picture while it showed). Mali 6 points higher while a notification
+  is on the screen, nothing otherwise; `DARKOS_NPU_SR_OSD=0` for the old way
+  (KNOWN-ISSUES.md, "NPU UPSCALE: ragged letters in RetroArch's
+  notifications").
 - NPU UPSCALE for the PSP with integer scale has a new x2 model (the owner,
   2026-12-19): trained with no teacher on true 2x targets like the x3 and x4,
   with a fixed bicubic branch; +1.3 dB against an honest 2x render of Super

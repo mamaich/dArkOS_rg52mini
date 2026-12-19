@@ -15,6 +15,8 @@
  *   DARKOS_NPU_SR_SKIP=0       run the NPU for every frame, a repeated one too (see below; =0 and
  *                              DARKOS_NPU_SR_DIFF=1: repeated frames only counted, in the stats)
  *   DARKOS_NPU_SR_CLAMP=1      a test switch: the upscaled luma kept within the native pixels around it
+ *   DARKOS_NPU_SR_OSD=0        what the program drew over the frame at its own resolution (a notification) is
+ *                              upscaled with the frame, as it was, not shown as drawn (see below)
  *
  * How (first written for ESPCN's "row5" models; the image now has space-to-depth ones, see below): at present a
  * compute pass, in a submission of its own, takes every S-th pixel of the area from the program's picture and
@@ -39,13 +41,23 @@
  * under a moved frame by sr_ring.frag: no pixel tests the rectangle's bounds, and the fetches take their
  * coordinates straight from the varyings. The layer's passes a frame: 3DS x3 on the panel 4.8 -> 3.9 ms, PSP fit
  * 8.3 -> 5.9 ms, 3DS x3 fitted to a 1080p TV 8.4 -> 6.6 ms.
+ * The AI-SR session, 2026-12-19 (the owner: the letters of RetroArch's notifications come out broken in Super Mario
+ * 3D Land): RetroArch draws its widgets into its whole picture (1280x720), in fine letters, and the native frame keeps
+ * one pixel in nine of them, which the network then enlarged. Where the upscaled frame is the program's native frame
+ * pixel for pixel (in place, the step the model's scale), a frame that has blocks not one colour is drawn by
+ * sr_frame_osd.frag: those blocks and the ones beside them as the program drew them, the network's output
+ * everywhere else. The limit above which the whole picture is shown as drawn is then a twelfth of the blocks, not a
+ * hundredth: a notification of some length was over the old one, and the game lost its upscale while it showed.
+ * Where the frame is resampled (fit, fill, a TV) the decode pass marks those blocks in the decoded frame's alpha
+ * and sr_rect_osd.frag shows the program's picture there, sampled bilinearly; the limit stays a hundredth (a menu
+ * shown in places would be in two sizes, inside the frame and in the bars).
  */
 #include <dlfcn.h>
 #include <time.h>
 #include <unistd.h>
 #include "rknn_api.h"
 #include "sr_spv.h"   /* sr_prep_spv[], sr_prep_cell_spv[], sr_nat_vert_spv[], sr_nat_frag_spv[], sr_nin_s2d_spv[], sr_rotate_frag_spv[],
-                         sr_decode_frag_spv[], sr_frame_frag_spv[], sr_rect_frag_spv[], sr_ring_frag_spv[] */
+                         sr_decode_frag_spv[], sr_frame_frag_spv[], sr_frame_osd_frag_spv[], sr_rect_frag_spv[], sr_rect_osd_frag_spv[], sr_ring_frag_spv[] */
 
 #define SR_SLOTS 3
 #define SRLOG(...) do { fprintf(stderr, "darkos_npusr: " __VA_ARGS__); fputc('\n', stderr); } while (0)
@@ -57,6 +69,7 @@ typedef struct {
     int A;                  /* the step at which the program shows the native frame (its integer scale) */
     int fit;                /* 0: the upscaled frame where the program's is; 1: fit (the frame's shape); 2: fill */
     int clamp, diff, skip;  /* DARKOS_NPU_SR_CLAMP (a test switch), _DIFF, _SKIP (see the frame shaders, sr_nin_s2d.comp) */
+    int osd;                /* what the program drew at its own resolution is shown as drawn (sr_frame_osd.frag); _OSD=0: not */
     char model[512], lib[512];
 } SRCfg;
 static SRCfg g_sr;
@@ -108,13 +121,15 @@ static void sr_cfg(void)
     g_sr.clamp = tc && *tc && *tc != '0';
     g_sr.skip = !(tk && *tk == '0');
     g_sr.diff = g_sr.skip || (td && *td && *td != '0');
+    const char *to = getenv("DARKOS_NPU_SR_OSD");
+    g_sr.osd = !(to && *to == '0');
     g_sr.on = 1;
     char sd[16] = "";
     if (Sd > 1) snprintf(sd, sizeof sd, "/%d", Sd);
     SRLOG("on: x%d%s, %dx%d, shown x%d, %s, model %s", S, sd, W, H, g_sr.A,
           fit == 2 ? "fill" : fit ? "fit" : "in place", g_sr.model);
-    if (g_sr.clamp || !g_sr.skip)
-        SRLOG("switches: clamp %d, diff %d, skip %d", g_sr.clamp, g_sr.diff, g_sr.skip);
+    if (g_sr.clamp || !g_sr.skip || !g_sr.osd)
+        SRLOG("switches: clamp %d, diff %d, skip %d, osd %d", g_sr.clamp, g_sr.diff, g_sr.skip, g_sr.osd);
 }
 
 typedef struct {
@@ -184,6 +199,7 @@ typedef struct SRDev {
     VkDescriptorSetLayout rgb_dsl;
     VkPipelineLayout rgb_pl;
     VkPipeline dec_pipe;
+    VkPipeline dec_osd_pipe;   /* sr_decode.frag with OSD: the alpha marks what the program drew at its own resolution */
     VkDescriptorPool rgb_pool;
     VkDescriptorSet rgb_ds[SR_SLOTS];
     unsigned gen_seq;
@@ -194,6 +210,7 @@ typedef struct SRDev {
     int quit, pending, busy, ready;
     /* counters */
     unsigned long n_present, n_prep, n_npu, n_skip, n_fail, n_dec;
+    unsigned long n_osd, n_whole;   /* presents with the program's own drawing shown in places (sr_frame_osd.frag); as it is, whole */
     /* DIFF: frames compared with the one before; the same; the same in the luma only; under 1% of the cells changed;
      * SKIP: NPU runs spared */
     unsigned long n_cmp, n_same, n_samey, n_few, n_spared;
@@ -215,6 +232,10 @@ typedef struct SRSwap {
     VkPipelineLayout pl;    /* sr_rotate.frag's (old) */
     VkPipeline pipe;        /* the frame: sr_frame.frag, sr_rect.frag, or the whole picture by sr_rotate.frag (old) */
     VkPipeline bars_pipe, ring_pipe;
+    VkPipelineLayout osd_pl;   /* sr_frame_osd.frag's: set0 = the slot's NPU output and colour, set1 = the program's picture;
+                                * resampled, sr_rect_osd.frag's: set0 = the slot's RGBA image, set1 = the program's picture */
+    VkPipeline osd_pipe;       /* the frame with what the program drew at its own resolution shown as drawn */
+    VkDescriptorSet lin_ds[MAX_IMAGES];   /* sr_rect_osd.frag's set1: the program's picture, bilinear */
     VkDescriptorPool dp;
     VkDescriptorSet prep_ds[MAX_IMAGES][SR_SLOTS];   /* the compute prep's */
     VkDescriptorSet nat_ds[MAX_IMAGES];              /* sr_nat's: the program's picture */
@@ -373,6 +394,7 @@ static void sr_device_free(Dev *d)
         if (s->grgb) d->FreeMemory(dv, s->grgb, NULL);
     }
     if (sr->dec_pipe) d->DestroyPipeline(dv, sr->dec_pipe, NULL);
+    if (sr->dec_osd_pipe) d->DestroyPipeline(dv, sr->dec_osd_pipe, NULL);
     if (sr->rgb_pl) d->DestroyPipelineLayout(dv, sr->rgb_pl, NULL);
     if (sr->rgb_pool) d->DestroyDescriptorPool(dv, sr->rgb_pool, NULL);
     if (sr->rgb_dsl) d->DestroyDescriptorSetLayout(dv, sr->rgb_dsl, NULL);
@@ -639,7 +661,7 @@ static SRDev *sr_device_get(Dev *d)
         VkDescriptorSetLayoutBinding tb = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &sr->nearest };
         dli.bindingCount = 1; dli.pBindings = &tb;
         SRVK(d->CreateDescriptorSetLayout(dv, &dli, NULL, &sr->tex_dsl));
-        VkPushConstantRange npc = { VK_SHADER_STAGE_VERTEX_BIT, 0, 7 * sizeof(int32_t) };
+        VkPushConstantRange npc = { VK_SHADER_STAGE_VERTEX_BIT, 0, 8 * sizeof(int32_t) };
         pli.pSetLayouts = &sr->tex_dsl; pli.pPushConstantRanges = &npc;
         SRVK(d->CreatePipelineLayout(dv, &pli, NULL, &sr->nat_pl));
         int32_t step = g_sr.A;   /* sr_nat.frag's S: the step the program shows the native frame at */
@@ -795,16 +817,21 @@ static int sr_rgb_init(SRDev *sr)
     VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &sr->rgb_dsl,
         .pushConstantRangeCount = 1, .pPushConstantRanges = &rpc };
     SRVK(d->CreatePipelineLayout(dv, &pli, NULL, &sr->rgb_pl));
-    struct { int32_t B, GH, wstride, zp; float scale; VkBool32 clamp; } spc = {
+    struct { int32_t B, GH, wstride, zp; float scale; VkBool32 clamp, osd; } spc = {
         sr->B, sr->GH, (int32_t)(sr->nout.w_stride ? sr->nout.w_stride : (uint32_t)sr->GW), sr->nout.zp, sr->nout.scale,
-        (VkBool32)(g_sr.clamp && sr->nat) };
-    _Static_assert(sizeof spc == 6 * 4, "sr_decode.frag's constants are six 4-byte values");
-    VkSpecializationMapEntry sme[6];
-    for (uint32_t k = 0; k < 6; k++) sme[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
-    VkSpecializationInfo spi = { 6, sme, sizeof spc, &spc };
+        (VkBool32)(g_sr.clamp && sr->nat), VK_FALSE };
+    _Static_assert(sizeof spc == 7 * 4, "sr_decode.frag's constants are seven 4-byte values");
+    VkSpecializationMapEntry sme[7];
+    for (uint32_t k = 0; k < 7; k++) sme[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
+    VkSpecializationInfo spi = { 7, sme, sizeof spc, &spc };
     VkViewport dvp = { 0, 0, (float)sr->OW, (float)sr->OH, 0, 1 };
     SRVK(sr_gfx_pipe(d, sr->rp_off, sr->comp_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_decode_frag_spv, sizeof(sr_decode_frag_spv),
                      &spi, dvp, 0, &sr->dec_pipe));
+    if (g_sr.osd && sr->nat && sr->cnt_host) {   /* the flags are sr_nat's, in the native frame's blue */
+        spc.osd = VK_TRUE;
+        SRVK(sr_gfx_pipe(d, sr->rp_off, sr->comp_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_decode_frag_spv, sizeof(sr_decode_frag_spv),
+                         &spi, dvp, 0, &sr->dec_osd_pipe));
+    }
     VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SR_SLOTS };
     VkDescriptorPoolCreateInfo dpi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = SR_SLOTS, .poolSizeCount = 1, .pPoolSizes = &ps };
     SRVK(d->CreateDescriptorPool(dv, &dpi, NULL, &sr->rgb_pool));
@@ -840,6 +867,8 @@ static void sr_swap_free(Swap *s)
     if (x->pipe) d->DestroyPipeline(dv, x->pipe, NULL);
     if (x->bars_pipe) d->DestroyPipeline(dv, x->bars_pipe, NULL);
     if (x->ring_pipe) d->DestroyPipeline(dv, x->ring_pipe, NULL);
+    if (x->osd_pipe) d->DestroyPipeline(dv, x->osd_pipe, NULL);
+    if (x->osd_pl) d->DestroyPipelineLayout(dv, x->osd_pl, NULL);
     if (x->pl) d->DestroyPipelineLayout(dv, x->pl, NULL);
     if (x->dp) d->DestroyDescriptorPool(dv, x->dp, NULL);
     free(x);
@@ -928,10 +957,27 @@ static void sr_swap_build(Swap *s, VkViewport vp, int scaled)
             SRVK(sr_gfx_pipe(d, s->rp, s->pl, rotate_vert_spv, sizeof(rotate_vert_spv), rotate_frag_spv, sizeof(rotate_frag_spv),
                              NULL, vp, 1, &x->bars_pipe));
         /* the frame, a rectangle of its own: the decoded image sampled, or built in each pixel where it is its own size */
-        if (x->resample)
+        if (x->resample) {
             SRVK(sr_gfx_pipe(d, s->rp, sr->rgb_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_rect_frag_spv, sizeof(sr_rect_frag_spv),
                              NULL, rvp, 0, &x->pipe));
-        else {
+            /* The same for a frame the program drew over at its own resolution: where the decoded frame's alpha says
+             * so (dec_osd_pipe), the program's picture, sampled bilinearly (sr_rect_osd.frag). The limit for the
+             * whole picture as drawn stays as it is, and the blocks are checked at the points they always were. */
+            if (sr->dec_osd_pipe) {
+                VkDescriptorSetLayout sets[2] = { sr->rgb_dsl, sr->rgb_dsl };
+                VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(int32_t) };   /* rotate.vert's rot */
+                VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                    .setLayoutCount = 2, .pSetLayouts = sets, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
+                SRVK(d->CreatePipelineLayout(dv, &pli, NULL, &x->osd_pl));
+                float rc[4] = { (float)x->ox / (float)AW, (float)x->oy / (float)AH,
+                                (float)(g_sr.W * g_sr.A) / (float)AW, (float)(g_sr.H * g_sr.A) / (float)AH };
+                VkSpecializationMapEntry rme[4];
+                for (uint32_t k = 0; k < 4; k++) rme[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
+                VkSpecializationInfo rsi = { 4, rme, sizeof rc, rc };
+                SRVK(sr_gfx_pipe(d, s->rp, x->osd_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_rect_osd_frag_spv,
+                                 sizeof(sr_rect_osd_frag_spv), &rsi, rvp, 0, &x->osd_pipe));
+            }
+        } else {
             /* sr_frame.frag's: the first seven and the clamp (id 9); 7 and 8 are sr_rotate.frag's */
             VkSpecializationMapEntry fme[8];
             for (uint32_t k = 0; k < 7; k++) fme[k] = sme[k];
@@ -939,6 +985,34 @@ static void sr_swap_build(Swap *s, VkViewport vp, int scaled)
             VkSpecializationInfo spi = { 8, fme, sizeof spc, &spc };
             SRVK(sr_gfx_pipe(d, s->rp, sr->comp_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_frame_frag_spv, sizeof(sr_frame_frag_spv),
                              &spi, rvp, 0, &x->pipe));
+            /* The same for a frame the program drew over at its own resolution (a notification): those pixels as
+             * drawn, sr_frame_osd.frag. Only where a pixel of the upscaled frame is a pixel of the program's native
+             * frame (in place, the step the model's scale), and with the native frame drawn by sr_nat (its set for
+             * the program's picture is this pass's set1, its three-point flags the ones the shader reads). */
+            if (g_sr.osd && sr->nat && !x->moved && g_sr.A == g_sr.S && sr->cnt_host) {
+                VkDescriptorSetLayout sets[2] = { sr->comp_dsl, sr->tex_dsl };
+                VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(int32_t) };   /* rotate.vert's rot */
+                VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                    .setLayoutCount = 2, .pSetLayouts = sets, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
+                SRVK(d->CreatePipelineLayout(dv, &pli, NULL, &x->osd_pl));
+                /* sr_frame.frag's (ids 0..6 and 9), the native frame's corner in the program's picture (11, 12) and half
+                 * a native pixel as a part of the native frame (13, 14) */
+                struct { int32_t B, GH, wstride, zp; float scale; int32_t OW, OH; VkBool32 clamp; int32_t ox, oy; float hx, hy; } osc = {
+                    spc.B, spc.GH, spc.wstride, spc.zp, spc.scale, spc.OW, spc.OH, spc.clamp, x->ox, x->oy,
+                    0.5f / (float)g_sr.W, 0.5f / (float)g_sr.H };
+                _Static_assert(sizeof osc == 12 * 4, "sr_frame_osd.frag's constants are twelve 4-byte values");
+                VkSpecializationMapEntry ome[12];
+                for (uint32_t k = 0; k < 7; k++) ome[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
+                ome[7] = (VkSpecializationMapEntry){ 9, 7 * 4, 4 };
+                for (uint32_t k = 8; k < 12; k++) ome[k] = (VkSpecializationMapEntry){ k + 3, k * 4, 4 };   /* ids 11..14 */
+                VkSpecializationInfo osi = { 12, ome, sizeof osc, &osc };
+                SRVK(sr_gfx_pipe(d, s->rp, x->osd_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_frame_osd_frag_spv,
+                                 sizeof(sr_frame_osd_frag_spv), &osi, rvp, 0, &x->osd_pipe));
+                /* Shown in places, the limit for the whole picture as drawn is a twelfth of the blocks: a line of
+                 * RetroArch's letters is 500 to 1800 of the 96000 (three points a block), four notifications at once
+                 * some 7000; a menu or a frame not enlarged as expected is most of them. */
+                if (g_sr.over < 0) x->over = g_sr.W * g_sr.H / 12;
+            }
         }
         /* the program's bars under a moved frame: what is not black there, over the frame */
         if (x->nring)
@@ -948,9 +1022,18 @@ static void sr_swap_build(Swap *s, VkViewport vp, int scaled)
 
     if (sr->nat) {
         /* sr_nat's set for each of the program's images */
-        VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s->n };
-        VkDescriptorPoolCreateInfo dpi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = s->n, .poolSizeCount = 1, .pPoolSizes = &ps };
+        VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * s->n };   /* and sr_rect_osd.frag's */
+        VkDescriptorPoolCreateInfo dpi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 2 * s->n, .poolSizeCount = 1, .pPoolSizes = &ps };
         SRVK(d->CreateDescriptorPool(dv, &dpi, NULL, &x->dp));
+        for (uint32_t k = 0; x->osd_pipe && x->resample && k < s->n; k++) {
+            VkDescriptorSetAllocateInfo dai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                .descriptorPool = x->dp, .descriptorSetCount = 1, .pSetLayouts = &sr->rgb_dsl };
+            SRVK(d->AllocateDescriptorSets(dv, &dai, &x->lin_ds[k]));
+            VkDescriptorImageInfo ai = { sr->linear, s->app_view[k], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+            VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = x->lin_ds[k], .dstBinding = 0, .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ai };
+            d->UpdateDescriptorSets(dv, 1, &w, 0, NULL);
+        }
         for (uint32_t k = 0; k < s->n; k++) {
             VkDescriptorSetAllocateInfo dai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
                 .descriptorPool = x->dp, .descriptorSetCount = 1, .pSetLayouts = &sr->tex_dsl };
@@ -997,9 +1080,10 @@ static void sr_swap_build(Swap *s, VkViewport vp, int scaled)
     for (uint32_t k = 0; k < s->n; k++)
         if (d->SetLoaderData) { d->SetLoaderData(dv, x->cb_prep[k]); d->SetLoaderData(dv, x->cb_pres[k]); }
     s->srs = x;
-    SRLOG("swapchain %dx%d: SR region %dx%d at (%d,%d), shown %dx%d at (%d,%d)%s, as drawn over %d blocks not one colour",
+    SRLOG("swapchain %dx%d: SR region %dx%d at (%d,%d), shown %dx%d at (%d,%d)%s, as drawn over %d blocks not one colour%s",
           AW, AH, g_sr.W * g_sr.A, g_sr.H * g_sr.A, x->ox, x->oy, x->dw, x->dh, x->dx, x->dy,
-          x->resample ? " (decoded once, resampled)" : x->old ? " (resampled in each pixel)" : "", x->over);
+          x->resample ? " (decoded once, resampled)" : x->old ? " (resampled in each pixel)" : "", x->over,
+          x->osd_pipe ? ", under that in places" : "");
     return;
 fail:
     s->srs = x;
@@ -1020,6 +1104,8 @@ static void sr_stats(SRDev *sr)
     if (g_sr.diff)   /* totals since the start, as the line above has them */
         SRLOG("   frames compared with the one before %lu: the same %lu, the same in the luma only %lu, under 1%% of the cells changed %lu; "
               "NPU runs spared %lu", sr->n_cmp, sr->n_same, sr->n_samey, sr->n_few, sr->n_spared);
+    if (g_sr.osd)   /* totals since the start */
+        SRLOG("   presents with the program's own drawing shown: in places %lu, the whole picture %lu", sr->n_osd, sr->n_whole);
     sr->last_present = sr->n_present; sr->last_npu = sr->n_npu; sr->t_last = t;
     pthread_mutex_unlock(&sr->m);
 }
@@ -1074,7 +1160,9 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
             d->CmdBeginRenderPass(cb, &nbi, VK_SUBPASS_CONTENTS_INLINE);
             d->CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sr->nat_pipe);
             d->CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sr->nat_pl, 0, 1, &x->nat_ds[idx], 0, NULL);
-            int32_t np[7] = { x->ox, x->oy, g_sr.W, g_sr.H, g_sr.A, (int32_t)s->app_ext.width, (int32_t)s->app_ext.height };
+            /* the last: three points a block, not two, where the blocks decide what is shown as drawn (sr_frame_osd.frag) */
+            int32_t np[8] = { x->ox, x->oy, g_sr.W, g_sr.H, g_sr.A, (int32_t)s->app_ext.width, (int32_t)s->app_ext.height,
+                              x->osd_pipe != VK_NULL_HANDLE && !x->resample };
             d->CmdPushConstants(cb, sr->nat_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof np, np);
             d->CmdDraw(cb, 3, 1, 0, 0);
             d->CmdEndRenderPass(cb);
@@ -1150,6 +1238,10 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
      * badly either way). Decided here once a frame rather than in each of the panel's pixels. */
     long nflat = ready >= 0 && sr->cnt_host ? (long)sr->slot[ready].mcnt[0] : -1;
     int use_sr = ready >= 0 && pno - rpno <= SR_MAXAGE && !(nflat >= 0 && x->over > 0 && nflat > x->over);
+    /* blocks not one colour, under the limit: a notification over the frame - those pixels as the program drew them */
+    int use_osd = use_sr && x->osd_pipe && nflat > 0;
+    if (use_osd) sr->n_osd++;
+    else if (ready >= 0 && !use_sr && nflat > x->over && x->over > 0) sr->n_whole++;
     int32_t rot = s->rot;
     if (use_sr && x->resample && sr->slot[ready].dec_gen != rgen) {
         /* a new NPU output: the upscaled frame into the slot's RGBA image, once (a pass of its own) */
@@ -1157,7 +1249,7 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
         VkRenderPassBeginInfo dbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = sr->rp_off,
             .framebuffer = sl->fb_rgb, .renderArea = { { 0, 0 }, { (uint32_t)sr->OW, (uint32_t)sr->OH } } };
         d->CmdBeginRenderPass(cb, &dbi, VK_SUBPASS_CONTENTS_INLINE);
-        d->CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sr->dec_pipe);
+        d->CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, use_osd ? sr->dec_osd_pipe : sr->dec_pipe);
         d->CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sr->comp_pl, 0, 1, &sr->comp_ds[ready], 0, NULL);
         int32_t rot0 = 0;   /* rotate.vert: uv 0..1 over the image, not turned */
         d->CmdPushConstants(cb, sr->comp_pl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof rot0, &rot0);
@@ -1190,8 +1282,12 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
             }
         }
         /* the frame: a rectangle of its own */
-        VkPipelineLayout fpl = x->resample ? sr->rgb_pl : sr->comp_pl;
-        d->CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, x->pipe);
+        VkPipelineLayout fpl = use_osd ? x->osd_pl : x->resample ? sr->rgb_pl : sr->comp_pl;
+        d->CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, use_osd ? x->osd_pipe : x->pipe);
+        if (use_osd) {
+            VkDescriptorSet ds2[2] = { x->resample ? sr->rgb_ds[ready] : sr->comp_ds[ready], x->resample ? x->lin_ds[idx] : x->nat_ds[idx] };
+            d->CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, fpl, 0, 2, ds2, 0, NULL);
+        } else
         d->CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, fpl, 0, 1, x->resample ? &sr->rgb_ds[ready] : &sr->comp_ds[ready], 0, NULL);
         d->CmdPushConstants(cb, fpl, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof rot, &rot);
         d->CmdDraw(cb, 3, 1, 0, 0);

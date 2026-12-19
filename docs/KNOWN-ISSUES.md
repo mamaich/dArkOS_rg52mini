@@ -1400,6 +1400,63 @@ beats an upscale of the 1x frame (as for the PSP), and DSperate presents
 through its own KMS output, past the Vulkan layer, so the layer could not
 upscale it anyway.
 
+## NPU UPSCALE: ragged letters in RetroArch's notifications (2026-12-20) — in 1.14
+
+With NPU UPSCALE on, the letters of RetroArch's notifications ("State
+loaded" and the like) and of its FPS counter came out ragged in a 3DS game
+on the panel (the owner, 2026-12-19, Super Mario 3D Land), and a longer
+notification turned the whole picture into the game's own, not enlarged, for
+as long as it showed.
+
+RetroArch draws its widgets at the window's resolution (1280x720) over the
+game's picture. The layer gives the network the first pixel of every 3x3
+block, so the network got a ninth of each letter and enlarged that; above 1%
+of the blocks not one colour the layer showed the whole picture as drawn
+instead. A model cannot mend it: retraining on such pairs was tried first, as
+the owner asked (22.4 -> 25.1 dB on the letters, still ragged, the game
+0.1-0.2 dB worse). The information is not in the frame the network gets.
+
+Now (the AI-SR session's change to `vk-rotate-layer`, seven files; no model
+or weights are involved): where the program drew at its own resolution over
+the frame, those pixels are shown as the program drew them, and the
+network's output everywhere else.
+- In place (the 3DS on the panel, `x3:400x240`): a frame with blocks not one
+  colour, under the limit, is drawn by a second pipeline (`sr_frame_osd.frag`)
+  that takes the program's own pixel wherever the pixel's block or one beside
+  it is not one colour. The block test has a third point from a step of 3 up;
+  the limit above which the whole picture is shown as drawn is a twelfth of
+  the blocks (8000 of 96000) instead of 1%: a line of RetroArch's letters is
+  500-1800 blocks, four notifications at once about 7000, RetroArch's menu
+  95456.
+- Resampled (fit, fill, a TV; the PSP's `x3:480x272:a2:fit`): the decode pass
+  marks such blocks in the decoded frame's alpha and `sr_rect_osd.frag` shows
+  the program's picture there. The limit stays 1%.
+- A frame with no such block goes through the pipelines it always did.
+- `DARKOS_NPU_SR_OSD=0` turns it off. With `DARKOS_NPU_SR_STATS=1` one more
+  line every 5 s: "presents with the program's own drawing shown: in places
+  N, the whole picture M".
+- While a notification slides in, its edge can be a frame or two late (the
+  marks are the ones of the frame the network saw).
+
+Measured on the console (Super Mario 3D Land, the panel, Mali at 900 MHz, 60
+fps in every window, one run each):
+| Mali load | before | now |
+|---|---|---|
+| the game alone | 41.8% | 43.2% (the spread of runs) |
+| a notification every 2.5 s | 46.4% | 52.7% |
+| RetroArch's FPS counter on | 47.2% | 51.1% |
+The notification's box on the screen against what RetroArch drew: 1.4 levels
+on average and 0.3-0.5% of the pixels over 8 levels, where it was 7.8 levels
+and 10.3%. The owner watched the run: the emulator's text very good, the game
+enlarged as before; the cost while a notification shows is accepted
+(2026-12-20). Daxter in PPSSPP, started as from ES: 60 fps and Mali 32.3%
+against 33.1%, the frames through the old pipelines (PPSSPP drew nothing of
+its own over them in the run, its FPS counter did not show with either
+layer).
+
+Not checked: a TV (there a notification lies across the frame's edge), and
+PPSSPP's own messages over the frame (TODO.md).
+
 ## NPU UPSCALE did nothing for the PSP in 1.13 (2026-11-28) — fixed for 1.14
 
 In 1.13's image the PSP's launcher has no NPU part: with NPU UPSCALE ON for
