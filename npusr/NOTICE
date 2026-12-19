@@ -41,8 +41,9 @@ draws with GLES, in libnpusr_gles.so (dArkOS's own, npusr-gles/ in the dArkOS so
    dArkOS by its AI-SR session (2026-12-19). A space-to-depth network like item 5's: 4 luma
    channels of a 2x2 cell in, a 3x3 convolution 4 -> 32 channels, 5 of 32 -> 32 with ReLU,
    one 32 -> 16; a fixed 3x3 convolution from the input to the same 16 outputs holds a
-   bicubic interpolation and is added before the clip to [0,1]. Its weights started from that
-   bicubic interpolation - no other network's weights, no teacher - and were trained as item
+   bicubic interpolation and is added before the clip to [0,1]. It started as that bicubic
+   interpolation alone - the trained convolutions near zero (small random numbers) - with no
+   other network's weights and no teacher, and was trained as item
    5's, on the same pictures, with true 2x targets (Super Mario 3D Land rendered at 1x and 2x,
    and 4x brought down to 2x, among the owner's frames): 60000 steps, then 45000 with
    quantisation noise; quantised to INT8 with rknn-toolkit2 2.5.0, calibrated on item 5's
