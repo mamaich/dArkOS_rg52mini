@@ -1123,6 +1123,59 @@ The fix:
   card, in `retroarch*/retroarch.cfg` and `.bak`. It does so only while
   `/home/ark/Cabin-Bold.ttf` is missing; a font the user chose stays.
 
+## 3DS: a blue top screen after a state load; old states; cheat events (2026-12-19) — in 1.14
+
+**A blue top screen for a few frames** after a state is loaded, found by the
+owner in Super Mario 3D Land (world 3-4, whose clear colour is a flat blue),
+seen before NCE and more often with it. Fixed by azahar-patch-055
+(rk3562_core_builds 3fc0c7a). With "disable right eye render" on (the
+libretro default), two mechanisms of azahar-nano leave the right eye out,
+and both guess which passes are the right eye's before the transfer that
+would show them: the command list disabler (after the top screen was drawn
+and transferred, it cuts the next lists that draw only top-screen-sized
+passes until the frame ends) and the rasterizer's skip (it learns the
+pattern "left transfer, draws, transfer to the right framebuffer"). When the
+guess fails, a left-eye pass is left out and its target, holding only the
+clear colour, is shown. The disabler's rule ended at the buffer swap, which
+applies at a vblank, so a game that submits the next frame's left eye before
+that vblank had it cut, more often with NCE, which runs ahead; and neither
+mechanism was reset at a state load. Now:
+- a transfer of a target whose passes were left out goes only to a right-eye
+  framebuffer; anywhere else it is dropped and the screen keeps its last
+  image for a frame;
+- the disabler cuts nothing between a right transfer and the next left one;
+- while the rasterizer skips, another screen's pass in the eye target is
+  drawn;
+- both reset at a state load, and the rasterizer's skip waits for the
+  left/right pair in 8 frames in a row (`sys_gammaos_azahar_nano_eye_confirm=N`).
+
+Checked on the console: the owner's state, 25 loads each, the panel grabbed at
+60 fps for 7 s after each load. Before: 112 blue frames in 18 of the 25 loads,
+in runs of 2 to 11, 0.3 to 2 s after the game went on. After: none, the drops
+about twice a load. The owner saw none on malisx2 or Arm's driver. Super
+Mario 3D Land stays at 60 fps (the GPU at 45% against 40%); Castlevania
+15.5 against 15.6 frames a second. GammaOS's azahar-nano showed the same
+flash (from the rasterizer's skip, never reset at a load) and none with the
+change. Not this bug: on GammaOS the first one or two frames after a load
+have red and blue swapped on malisx2 (an RGB565 upload into an AFBC image;
+the malisx2 session has a fix, not pinned yet).
+
+**Old save states** (azahar-patch-056). Azahar adds members to saved
+classes without versions, and 2127.0 added many; a state from 2126.2 (dArkOS
+before 1.13) or older was read misaligned and RetroArch aborted a moment after
+the load. Now such a state is refused at the load with an error in the log
+("which saves other data than this core"), RetroArch says the load failed and
+the game goes on. States of 2127.0.1 (1.13) and 2127.1.1 load. When Azahar
+moves to a new release, compare the serialization code and keep the old
+revisions in the list only if nothing saved changed.
+
+**Cheat run events** (azahar-patch-057). Each state load added one more
+"CheatCore::run_event" to the event queue, and a saved state carried them
+all on (the owner's Super Mario 3D Land state held 27): with cheats on, each
+code ran that many times as often. Now the cheat engine unschedules its event
+before it schedules it; a state saved after four loads holds one. Upstream
+Azahar (master 9103e90, 2026-12-11) still has it; GammaOS took the fix.
+
 ## 3DS: the game's code on the CPU itself (NCE); the Luigi's Mansion remake's black screen (2026-12-18) — in 1.14
 
 **What it is.** Azahar translates a 3DS game's ARM11 code with its recompiler

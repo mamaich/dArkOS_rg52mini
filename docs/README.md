@@ -772,6 +772,11 @@ In master for 1.14, not released yet (VERSION says 1.14):
   the console powers off (`darkos-lowbat`), instead of running on until the
   power is cut. On by default; Options → Advanced → Disable Low Battery
   Shutdown turns it off (HARDWARE.md, "Low battery").
+- 3DS: no blue top screen for a few frames after a state is loaded (Super
+  Mario 3D Land; azahar-patch-055, the right-eye skips), a state from 2126.2
+  (dArkOS before 1.13) or older is refused at the load instead of aborting
+  RetroArch (056), and a state load no longer adds one more cheat run event
+  (057). KNOWN-ISSUES.md, "3DS: a blue top screen after a state load".
 - Azahar takes GammaOS 1.5.1's fixes from azahar-nano 1.0.9 (the owner,
   2026-12-16; recipe patches 037-048 with one of ours, 040): a leaked image
   per moved texture handle, shadow maps of another format (Captain Toad), a
