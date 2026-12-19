@@ -13,7 +13,7 @@ for the rest):
   python s2d_rknn.py onnx --weights x2_a5_q_last.pt --scale 2 --blocks 5 --size 480x272 --calib calib-mix [--work out]
   python s2d_rknn.py rknn --weights x2_a5_q_last.pt --scale 2 --blocks 5 --size 480x272 --calib calib-mix [--work out]
   --calib  a directory of the system's frames (png, colour or Y already); other sizes are resized to WxH
-           (0-2 pixels bigger: cropped). The x2 before it: s2d_x2_v7.pt (7 blocks) with --calib calib-psp (15 PSP
+           (0-2 pixels bigger: cropped). The x2 before it: s2d_x2_v7.pt (5 blocks too) with --calib calib-psp (15 PSP
            screenshots). The x3 and x4 of 2026-11-25: --weights x3_b7_gtr_last.pt --blocks 7, or
            x4_b9_gtr_last.pt --scale 4 --blocks 9, --calib calib-mix (gt/calib-mix.SHA256SUMS; not in the sources);
            the 16-bit and PS1 sizes are installed as x3_<W>x<H>.rknn.
