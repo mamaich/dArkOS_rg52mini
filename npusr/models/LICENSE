@@ -24,13 +24,19 @@ Not covered:
   its Apache License 2.0;
 - the screenshots of free games the scripts fetch: each under its game's own licence, listed in
   gt/freeshots-manifest.json; they are not in the sources;
-- Rockchip's runtime (librknnrt.so) and toolkit: their own license (npusr/LICENSE.rknn). A
-  .rknn file runs only with that runtime, on Rockchip's NPUs; for anything else, make a model
-  from the .pt weights (s2d_rknn.py's "onnx" step gives an ONNX file).
+- Rockchip's runtime (librknnrt.so) and toolkit: their own license (npusr/LICENSE.rknn). Each
+  .rknn file is built for the RK3562 and one frame size and runs only with that runtime; for
+  another Rockchip chip redo s2d_rknn.py's "rknn" step with its target, for anything else
+  start from the .pt weights. s2d_rknn.py's "onnx" step gives the network at one fixed frame
+  size, luma only: input "x" 1 x 4 x H/2 x W/2 (the luma's 2x2 cells as 4 channels, in
+  torch's pixel_unshuffle order, values 0..1), output "y" 1 x (2S)^2 x H/2 x W/2 clipped to
+  [0,1], to be pixel-shuffled by 2S into the S-times luma; the colour is enlarged apart from
+  it (dArkOS's layer does that).
 
 How they were trained: npusr/NOTICE, items 4 and 5. In short, they started from a bicubic
 interpolation and no other network's weights, with no teacher, on drawn pictures, screenshots of
-free games, frames of the owner's own games and scikit-image's sample photographs; no picture is
+free games, frames of commercial games from the owner's own copies, taken on the console (NOTICE
+item 5 names them), and scikit-image's sample photographs; no picture is
 in the sources or in the model files. Whether a network's weights are bound by the licences of
 the pictures it was trained on is not settled law; dArkOS does not claim more than its own
 rights in them.

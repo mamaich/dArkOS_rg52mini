@@ -25,7 +25,7 @@ import numpy as np, cv2
 
 ap = argparse.ArgumentParser()
 ap.add_argument("stage", choices=("onnx", "rknn"))
-ap.add_argument("--weights", required=True, help="a .pt state dict from s2d_distill.py")
+ap.add_argument("--weights", required=True, help="a .pt state dict from gt/s2d_gt.py (or s2d_distill.py)")
 ap.add_argument("--scale", type=int, required=True)
 ap.add_argument("--ch", type=int, default=32)
 ap.add_argument("--blocks", type=int, default=5)
