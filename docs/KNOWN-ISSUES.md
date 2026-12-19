@@ -1655,15 +1655,19 @@ drawn.
   drawn shapes and text, 224 screenshots of free games (each file's game,
   licence and source in `npusr/models/gt/freeshots-manifest.json`), frames of
   the owner's games and scikit-image's sample photographs. One x3 network for
-  every size; the x4 has two blocks more. The PSP's x2 is still the earlier
-  kind: trained by `npusr/models/s2d_distill.py` from a bicubic start, with
-  ESPCN (TF-ESPCN, Apache 2.0) as the teacher, on screenshots of the owner's
-  PSP and 3DS games, scikit-image's sample photographs and drawn shapes and
-  text. No network in the image started from another network's weights or
+  every size; the x4 has two blocks more. The PSP's x2 is of the same kind
+  since 2026-12-19 (the owner's word), with a fixed bicubic branch added to
+  its output (`s2d_gt.py --anchor`; 5 blocks) and true 2x targets; until then
+  it was trained by `npusr/models/s2d_distill.py` with ESPCN (TF-ESPCN, Apache
+  2.0) as the teacher (`s2d_x2_v7.pt`, kept, not installed). Against an honest
+  2x render of Super Mario 3D Land (the scene never trained on, INT8): 32.51 dB
+  against the old x2's 31.22 and bicubic's 30.83; the NPU takes 8.2 ms instead
+  of 7.4 (480x272 at 600 MHz). Nothing installed descends from ESPCN any more.
+  No network in the image started from another network's weights or
   saw an image dataset (a first try started from weights taken out of another
   device's firmware and saw BSDS300, which is for non-commercial research
   only; it was dropped). `s2d_rknn.py` makes each .rknn from the weights kept
-  beside it (`x3_b7_gtr_last.pt`, `x4_b9_gtr_last.pt`, `s2d_x2_v7.pt`) byte for
+  beside it (`x3_b7_gtr_last.pt`, `x4_b9_gtr_last.pt`, `x2_a5_q_last.pt`) byte for
   byte; the owner's game frames (training and calibration) are not in the
   sources, the calibration frames' sha256 are
   (`npusr/models/gt/calib-mix.SHA256SUMS`), and `npusr/models/gt/` has the

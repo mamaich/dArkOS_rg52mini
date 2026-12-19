@@ -794,6 +794,11 @@ In master for 1.14, not released yet (VERSION says 1.14):
   NPU runs 24 times a second instead of 60, Mali 2 points lower, the battery
   drain 1752 -> 1522 mW; Daxter (PSP): Mali 41% -> 33%, 1740 -> 1427 mW.
   `DARKOS_NPU_SR_SKIP=0` runs it for every frame, as before.
+- NPU UPSCALE for the PSP with integer scale has a new x2 model (the owner,
+  2026-12-19): trained with no teacher on true 2x targets like the x3 and x4,
+  with a fixed bicubic branch; +1.3 dB against an honest 2x render of Super
+  Mario 3D Land, 8.2 ms on the NPU instead of 7.4. With it no model in the
+  image comes from ESPCN (npusr/NOTICE).
 
 - Upstream updates (TODO.md, "Upstream updates for 1.14"): DSperate 4.6.0,
   SwanStation, Opera, GameTank, zeebx 0.8.0, gl4es, the PS2 patch database;

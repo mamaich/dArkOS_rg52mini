@@ -4,12 +4,17 @@
 The network: the input is space-to-depth 2x2 of the luma, [1, 4, H/2, W/2] (channel dy*2+dx, 0..255, std 255);
 conv 3x3 4->C, NB x (conv 3x3 C->C, ReLU), conv 3x3 C->(2S)^2, Clip [0,1]. The output is [1, (2S)^2, H/2, W/2]
 before the pixel shuffle (channel dy*2S+dx); the layer's shaders shuffle it and add the colour.
+Weights trained with gt/s2d_gt.py --anchor carry a fixed bicubic kernel (the state dict's "A", 3x3, 4->(2S)^2):
+it becomes a second conv from the input, added to the last conv's output before the Clip (one conv and one Add
+more; the network then learns only the difference from the bicubic picture). Weights without it build as before.
 
-usage, in two steps (as the PSP's model was made: torch 2.x for the export, rknn-toolkit2 2.5.0 for the rest):
-  python s2d_rknn.py onnx --weights s2d_x2_v7.pt --scale 2 --size 480x272 --calib calib-psp [--work out]
-  python s2d_rknn.py rknn --weights s2d_x2_v7.pt --scale 2 --size 480x272 --calib calib-psp [--work out]
+usage, in two steps (as the PSP's x2 model of 2026-12-19 was made: torch 2.x for the export, rknn-toolkit2 2.5.0
+for the rest):
+  python s2d_rknn.py onnx --weights x2_a5_q_last.pt --scale 2 --blocks 5 --size 480x272 --calib calib-mix [--work out]
+  python s2d_rknn.py rknn --weights x2_a5_q_last.pt --scale 2 --blocks 5 --size 480x272 --calib calib-mix [--work out]
   --calib  a directory of the system's frames (png, colour or Y already); other sizes are resized to WxH
-           (0-2 pixels bigger: cropped). The x3 and x4 of 2026-11-25: --weights x3_b7_gtr_last.pt --blocks 7, or
+           (0-2 pixels bigger: cropped). The x2 before it: s2d_x2_v7.pt (7 blocks) with --calib calib-psp (15 PSP
+           screenshots). The x3 and x4 of 2026-11-25: --weights x3_b7_gtr_last.pt --blocks 7, or
            x4_b9_gtr_last.pt --scale 4 --blocks 9, --calib calib-mix (gt/calib-mix.SHA256SUMS; not in the sources);
            the 16-bit and PS1 sizes are installed as x3_<W>x<H>.rknn.
   Makes <work>/espcn_x<S>_<W>x<H>.rknn (the name the layer looks for in /usr/share/darkos/npusr/) and prints its
@@ -52,17 +57,26 @@ s2d = lambda y: y.reshape(H // 2, 2, W // 2, 2).transpose(1, 3, 0, 2).reshape(4,
 if a.stage == "onnx":
     import torch, torch.nn as nn, torch.nn.functional as F
 
+    sd = torch.load(a.weights, map_location="cpu")
+    A = sd.pop("A", None)
+    anchor = A is not None and float(A.abs().sum()) > 0
+
     class Core(nn.Module):
         def __init__(self):
             super().__init__()
             self.c = nn.ModuleList([nn.Conv2d(4, C, 3, padding=1)] + [nn.Conv2d(C, C, 3, padding=1) for _ in range(NB)] + [nn.Conv2d(C, R * R, 3, padding=1)])
+            if anchor: self.a = nn.Conv2d(4, R * R, 3, padding=1, bias=False)
 
         def forward(self, x):
-            x = self.c[0](x)
-            for k in range(1, NB + 1): x = F.relu(self.c[k](x))
-            return self.c[-1](x).clamp(0, 1)
+            h = self.c[0](x)
+            for k in range(1, NB + 1): h = F.relu(self.c[k](h))
+            h = self.c[-1](h)
+            if anchor: h = h + self.a(x)
+            return h.clamp(0, 1)
 
-    m = Core().eval(); m.load_state_dict(torch.load(a.weights, map_location="cpu"))
+    m = Core().eval(); m.load_state_dict(sd, strict=not anchor)
+    if anchor:
+        with torch.no_grad(): m.a.weight.copy_(A)
     torch.onnx.export(m, torch.zeros(1, 4, H // 2, W // 2), f"{D}/{name}.onnx", opset_version=12, input_names=["x"], output_names=["y"], dynamo=False)
     cal = []
     os.makedirs(f"{D}/calib-{name}", exist_ok=True)
@@ -71,7 +85,7 @@ if a.stage == "onnx":
         with torch.no_grad():   # the float model's output, to compare the INT8 one with
             np.save(f"{D}/calib-{name}/{k:03d}.float.npy", m(torch.from_numpy(s2d(y.astype(np.float32) / 255)[None])).numpy())
     open(f"{D}/calib-{name}/dataset.txt", "w").write("\n".join(cal) + "\n")
-    print("onnx ok", name, len(cal))
+    print("onnx ok", name, len(cal), "anchored" if anchor else "")
 else:
     from rknn.api import RKNN
     rk = RKNN(verbose=False)
