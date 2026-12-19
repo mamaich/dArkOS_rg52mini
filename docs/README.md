@@ -788,6 +788,12 @@ In master for 1.14, not released yet (VERSION says 1.14):
 - NPU UPSCALE for GLES programs checks the right pixel of a block with a x2
   model (Arch R's fix; our models are x3 and x4, so nothing changes on the
   RG52 Mini today).
+- NPU UPSCALE does not run the NPU for a frame the game presents again (a
+  30 fps game at 60, a pause, a menu): the last upscaled frame is shown on,
+  the same byte for byte (the owner, 2026-12-19). Super Mario 3D Land: the
+  NPU runs 24 times a second instead of 60, Mali 2 points lower, the battery
+  drain 1752 -> 1522 mW; Daxter (PSP): Mali 41% -> 33%, 1740 -> 1427 mW.
+  `DARKOS_NPU_SR_SKIP=0` runs it for every frame, as before.
 
 - Upstream updates (TODO.md, "Upstream updates for 1.14"): DSperate 4.6.0,
   SwanStation, Opera, GameTank, zeebx 0.8.0, gl4es, the PS2 patch database;

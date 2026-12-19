@@ -12,6 +12,9 @@
  *   DARKOS_NPU_SR_MODEL=...    the .rknn model (default /usr/share/darkos/npusr/espcn_x<S>_<W>x<H>.rknn)
  *   DARKOS_NPU_SR_LIB=...      librknnrt.so (default: found by dlopen)
  *   DARKOS_NPU_SR_STATS=1      counters on stderr every 5 s
+ *   DARKOS_NPU_SR_SKIP=0       run the NPU for every frame, a repeated one too (see below; =0 and
+ *                              DARKOS_NPU_SR_DIFF=1: repeated frames only counted, in the stats)
+ *   DARKOS_NPU_SR_CLAMP=1      a test switch: the upscaled luma kept within the native pixels around it
  *
  * How (first written for ESPCN's "row5" models; the image now has space-to-depth ones, see below): at present a
  * compute pass, in a submission of its own, takes every S-th pixel of the area from the program's picture and
@@ -53,6 +56,7 @@ typedef struct {
     int over;               /* -1: DARKOS_NPU_SR_OVER not given */
     int A;                  /* the step at which the program shows the native frame (its integer scale) */
     int fit;                /* 0: the upscaled frame where the program's is; 1: fit (the frame's shape); 2: fill */
+    int clamp, diff, skip;  /* DARKOS_NPU_SR_CLAMP (a test switch), _DIFF, _SKIP (see the frame shaders, sr_nin_s2d.comp) */
     char model[512], lib[512];
 } SRCfg;
 static SRCfg g_sr;
@@ -93,11 +97,24 @@ static void sr_cfg(void)
     snprintf(g_sr.lib, sizeof g_sr.lib, "%s", (l && *l) ? l : "librknnrt.so");
     const char *st = getenv("DARKOS_NPU_SR_STATS");
     g_sr.stats = st && *st && *st != '0';
+    /* A frame the program presents again (a 30 fps game at 60 presents, a pause, a menu: 61% of the frames in
+     * Super Mario 3D Land, half of Daxter's, 2026-12-19): the prep compares each frame with the one before, and
+     * for the same one the NPU is not run, its last output shown on - the picture is the same byte for byte, the
+     * NPU runs 24-30 times a second instead of 60, and where the output is decoded first (fit, fill) that pass is
+     * spared too (Daxter: Mali 41% -> 33%). On unless DARKOS_NPU_SR_SKIP=0 (the owner, 2026-12-19); DIFF alone
+     * only counts them, in the stats line. CLAMP is a test switch, off unless asked: the upscaled luma kept
+     * within the native pixels around it. All three with the space-to-depth models only. */
+    const char *tc = getenv("DARKOS_NPU_SR_CLAMP"), *td = getenv("DARKOS_NPU_SR_DIFF"), *tk = getenv("DARKOS_NPU_SR_SKIP");
+    g_sr.clamp = tc && *tc && *tc != '0';
+    g_sr.skip = !(tk && *tk == '0');
+    g_sr.diff = g_sr.skip || (td && *td && *td != '0');
     g_sr.on = 1;
     char sd[16] = "";
     if (Sd > 1) snprintf(sd, sizeof sd, "/%d", Sd);
     SRLOG("on: x%d%s, %dx%d, shown x%d, %s, model %s", S, sd, W, H, g_sr.A,
           fit == 2 ? "fill" : fit ? "fit" : "in place", g_sr.model);
+    if (g_sr.clamp || !g_sr.skip)
+        SRLOG("switches: clamp %d, diff %d, skip %d", g_sr.clamp, g_sr.diff, g_sr.skip);
 }
 
 typedef struct {
@@ -129,6 +146,7 @@ typedef struct {
     VkFramebuffer fb_rgb;
     unsigned gen, dec_gen;  /* this slot's NPU output (the worker counts them) and the one decoded into rgb */
     unsigned long pno;      /* the present that prepped it: its output is shown only while it is young (SR_MAXAGE) */
+    int cmp;                /* its prep compared it with the frame prepped before: the counts at mcnt[1], mcnt[2] (DIFF) */
 } SRSlot;
 
 /* The NPU's picture is shown only for a frame at most this many presents old: when the NPU stops answering (a job
@@ -158,7 +176,9 @@ typedef struct SRDev {
     VkPipelineLayout prep_pl, nat_pl, nin_pl, comp_pl;
     VkPipeline prep_pipe, nat_pipe, nin_pipe;
     VkDescriptorPool dpool;
-    VkDescriptorSet comp_ds[SR_SLOTS], nin_ds[SR_SLOTS];
+    VkDescriptorSet comp_ds[SR_SLOTS];
+    VkDescriptorSet nin_ds[SR_SLOTS][SR_SLOTS];   /* [the slot][the slot prepped before it, to compare with; itself: none] */
+    int last_prep;          /* the slot of the latest prep (-1: none yet); the next prep takes another, so its native frame stays */
     /* the decode pass and its images, made when a swapchain first needs them (0 not yet, 1 made, -1 failed) */
     int rgb_on;
     VkDescriptorSetLayout rgb_dsl;
@@ -174,6 +194,9 @@ typedef struct SRDev {
     int quit, pending, busy, ready;
     /* counters */
     unsigned long n_present, n_prep, n_npu, n_skip, n_fail, n_dec;
+    /* DIFF: frames compared with the one before; the same; the same in the luma only; under 1% of the cells changed;
+     * SKIP: NPU runs spared */
+    unsigned long n_cmp, n_same, n_samey, n_few, n_spared;
     double npu_ms, t_last;
     unsigned long last_present, last_npu;
 } SRDev;
@@ -209,6 +232,7 @@ static void *sr_worker(void *arg)
 {
     SRDev *sr = arg;
     Dev *d = sr->d;
+    int shown = 0;   /* the frame prepped last is the picture the ready slot holds (SKIP: only then is a same frame spared) */
     for (;;) {
         pthread_mutex_lock(&sr->m);
         while (!sr->quit && sr->pending < 0)
@@ -219,7 +243,7 @@ static void *sr_worker(void *arg)
         sr->busy = k;
         pthread_mutex_unlock(&sr->m);
 
-        int ok = 0;
+        int ok = 0, same = 0, cmp = 0, c_same = 0, c_samey = 0, c_few = 0;
         double dt = 0;
         /* until the prep has run: the slot stays busy meanwhile, so a present does not take it (and reset its fence)
          * while its prep may still be on the GPU; a second at a time, to see a quit */
@@ -227,7 +251,17 @@ static void *sr_worker(void *arg)
         while ((wr = d->WaitForFences(d->device, 1, &sr->slot[k].fence, VK_TRUE, 1000000000ull)) == VK_TIMEOUT &&
                !__atomic_load_n(&sr->quit, __ATOMIC_ACQUIRE))
             SRLOG("prep of slot %d not finished in 1 s, waiting on", k);
-        if (wr == VK_SUCCESS) {
+        if (wr == VK_SUCCESS && g_sr.diff && sr->slot[k].cmp && sr->slot[k].mcnt) {
+            /* what the prep counted against the frame prepped before (the prep has run: the counts are final) */
+            uint32_t dl = sr->slot[k].mcnt[1], dc = sr->slot[k].mcnt[2];
+            cmp = 1;
+            c_same = !dl && !dc;
+            c_samey = !dl && dc;
+            c_few = (dl || dc) && (unsigned long)(dl + dc) * 100 < (unsigned long)(sr->GW * sr->GH);
+            /* the same frame again, and the one before is the picture shown: its output still fits, the NPU is not run */
+            same = g_sr.skip && c_same && shown;
+        }
+        if (wr == VK_SUCCESS && !same) {
             rknn_tensor_attr in = sr->nin, out = sr->nout;
             in.pass_through = 1;
             double t0 = sr_now_ms();
@@ -239,8 +273,14 @@ static void *sr_worker(void *arg)
         }
         pthread_mutex_lock(&sr->m);
         sr->busy = -1;
-        if (ok) { sr->ready = k; sr->n_npu++; sr->npu_ms += dt; sr->slot[k].gen = ++sr->gen_seq; }
+        if (same) {
+            /* the slot shown stays: it is as young as this frame now (SR_MAXAGE) */
+            sr->n_spared++;
+            if (sr->ready >= 0) sr->slot[sr->ready].pno = sr->slot[k].pno;
+        } else if (ok) { sr->ready = k; sr->n_npu++; sr->npu_ms += dt; sr->slot[k].gen = ++sr->gen_seq; }
         else sr->n_fail++;
+        sr->n_cmp += cmp; sr->n_same += c_same; sr->n_samey += c_samey; sr->n_few += c_few;
+        shown = (same || ok) && sr->ready >= 0;
         pthread_mutex_unlock(&sr->m);
     }
     return NULL;
@@ -446,7 +486,7 @@ static SRDev *sr_device_get(Dev *d)
     if (!sr) return NULL;
     d->sr = sr;
     sr->d = d;
-    sr->pending = sr->busy = sr->ready = -1;
+    sr->pending = sr->busy = sr->ready = sr->last_prep = -1;
     pthread_mutex_init(&sr->m, NULL);
     pthread_cond_init(&sr->cv, NULL);
     VkDevice dv = d->device;
@@ -516,6 +556,7 @@ static SRDev *sr_device_get(Dev *d)
     /* An RGBA8 image written whole by a fragment pass and left for sampling: the native frame's colour and luma
      * (sr_nat) and the upscaled frame (sr_decode.frag). It waits for the passes that still sample the image. */
     sr->nat = sr->kind == 1;
+    if (!sr->nat && g_sr.clamp) SRLOG("the clamp needs a space-to-depth model: ignored");
     sr->cbcr_layout = sr->nat ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
     VkAttachmentDescription oat = { .format = VK_FORMAT_R8G8B8A8_UNORM, .samples = VK_SAMPLE_COUNT_1_BIT,
         .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
@@ -608,11 +649,13 @@ static SRDev *sr_device_get(Dev *d)
         SRVK(sr_gfx_pipe(d, sr->rp_off, sr->nat_pl, sr_nat_vert_spv, sizeof(sr_nat_vert_spv), sr_nat_frag_spv, sizeof(sr_nat_frag_spv),
                          &ssi, nvp, 0, &sr->nat_pipe));
         /* the NPU's input from it (sr_nin_s2d.comp): set0 = the slot's native frame, its NPU input, its count of blocks not one colour */
-        VkDescriptorSetLayoutBinding nb[3] = {
+        /* and (binding 3) the native frame prepped before it, compared with under the test switch DIFF */
+        VkDescriptorSetLayoutBinding nb[4] = {
             { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, &sr->nearest },
             { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL },
-            { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL } };
-        dli.bindingCount = 3; dli.pBindings = nb;
+            { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL },
+            { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, &sr->nearest } };
+        dli.bindingCount = 4; dli.pBindings = nb;
         SRVK(d->CreateDescriptorSetLayout(dv, &dli, NULL, &sr->nin_dsl));
         VkPushConstantRange cpc = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 5 * 4 };
         pli.pSetLayouts = &sr->nin_dsl; pli.pPushConstantRanges = &cpc;
@@ -620,8 +663,12 @@ static SRDev *sr_device_get(Dev *d)
         VkShaderModuleCreateInfo smi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
             .codeSize = sizeof(sr_nin_s2d_spv), .pCode = sr_nin_s2d_spv };
         SRVK(d->CreateShaderModule(dv, &smi, NULL, &cs));
-        cpi.stage.module = cs; cpi.layout = sr->nin_pl;
+        VkBool32 diff = (VkBool32)g_sr.diff;   /* sr_nin_s2d.comp's DIFF */
+        VkSpecializationMapEntry dse = { 0, 0, sizeof diff };
+        VkSpecializationInfo dsi = { 1, &dse, sizeof diff, &diff };
+        cpi.stage.module = cs; cpi.layout = sr->nin_pl; cpi.stage.pSpecializationInfo = &dsi;
         pr = d->CreateComputePipelines(dv, VK_NULL_HANDLE, 1, &cpi, NULL, &sr->nin_pipe);
+        cpi.stage.pSpecializationInfo = NULL;
     } else {
         /* prep: set0 = the program's picture, the slot's NPU input, the slot's colour, the slot's count of blocks not one colour */
         VkDescriptorSetLayoutBinding pb[4] = {
@@ -653,8 +700,11 @@ static SRDev *sr_device_get(Dev *d)
     VkPushConstantRange rpc = { VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(int32_t) };   /* rotate.vert's rot */
     pli.pSetLayouts = &sr->comp_dsl; pli.pPushConstantRanges = &rpc;
     SRVK(d->CreatePipelineLayout(dv, &pli, NULL, &sr->comp_pl));
-    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3 * SR_SLOTS }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * SR_SLOTS } };
-    VkDescriptorPoolCreateInfo dpi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 2 * SR_SLOTS, .poolSizeCount = 2, .pPoolSizes = ps };
+    /* a frame set a slot (1 buffer, 1 image) and an input set a pair of slots (2 buffers, 2 images) */
+    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, SR_SLOTS + 2 * SR_SLOTS * SR_SLOTS },
+                                   { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SR_SLOTS + 2 * SR_SLOTS * SR_SLOTS } };
+    VkDescriptorPoolCreateInfo dpi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = SR_SLOTS + SR_SLOTS * SR_SLOTS,
+        .poolSizeCount = 2, .pPoolSizes = ps };
     SRVK(d->CreateDescriptorPool(dv, &dpi, NULL, &sr->dpool));
     for (int k = 0; k < SR_SLOTS; k++) {
         VkDescriptorSetAllocateInfo dai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
@@ -668,19 +718,22 @@ static SRDev *sr_device_get(Dev *d)
             { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->comp_ds[k], .dstBinding = 1, .descriptorCount = 1,
               .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ci } };
         d->UpdateDescriptorSets(dv, 2, w, 0, NULL);
-        if (sr->nat) {
+        for (int j = 0; sr->nat && j < SR_SLOTS; j++) {   /* j: the slot prepped before (k itself: none, nothing compared) */
             dai.pSetLayouts = &sr->nin_dsl;
-            SRVK(d->AllocateDescriptorSets(dv, &dai, &sr->nin_ds[k]));
+            SRVK(d->AllocateDescriptorSets(dv, &dai, &sr->nin_ds[k][j]));
             VkDescriptorImageInfo ni = { sr->nearest, sr->slot[k].vcbcr, sr->cbcr_layout };
+            VkDescriptorImageInfo pv = { sr->nearest, sr->slot[j].vcbcr, sr->cbcr_layout };
             VkDescriptorBufferInfo ib = { sr->slot[k].bin, 0, VK_WHOLE_SIZE }, nc = { sr->slot[k].bcnt, 0, VK_WHOLE_SIZE };
-            VkWriteDescriptorSet nw[3] = {
-                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->nin_ds[k], .dstBinding = 0, .descriptorCount = 1,
+            VkWriteDescriptorSet nw[4] = {
+                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->nin_ds[k][j], .dstBinding = 0, .descriptorCount = 1,
                   .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ni },
-                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->nin_ds[k], .dstBinding = 1, .descriptorCount = 1,
+                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->nin_ds[k][j], .dstBinding = 1, .descriptorCount = 1,
                   .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &ib },
-                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->nin_ds[k], .dstBinding = 2, .descriptorCount = 1,
-                  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &nc } };
-            d->UpdateDescriptorSets(dv, 3, nw, 0, NULL);
+                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->nin_ds[k][j], .dstBinding = 2, .descriptorCount = 1,
+                  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &nc },
+                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sr->nin_ds[k][j], .dstBinding = 3, .descriptorCount = 1,
+                  .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &pv } };
+            d->UpdateDescriptorSets(dv, 4, nw, 0, NULL);
         }
     }
     SRCHK(pthread_create(&sr->th, NULL, sr_worker, sr) == 0);
@@ -742,12 +795,13 @@ static int sr_rgb_init(SRDev *sr)
     VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &sr->rgb_dsl,
         .pushConstantRangeCount = 1, .pPushConstantRanges = &rpc };
     SRVK(d->CreatePipelineLayout(dv, &pli, NULL, &sr->rgb_pl));
-    struct { int32_t B, GH, wstride, zp; float scale; } spc = {
-        sr->B, sr->GH, (int32_t)(sr->nout.w_stride ? sr->nout.w_stride : (uint32_t)sr->GW), sr->nout.zp, sr->nout.scale };
-    _Static_assert(sizeof spc == 5 * 4, "sr_decode.frag's constants are five 4-byte values");
-    VkSpecializationMapEntry sme[5];
-    for (uint32_t k = 0; k < 5; k++) sme[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
-    VkSpecializationInfo spi = { 5, sme, sizeof spc, &spc };
+    struct { int32_t B, GH, wstride, zp; float scale; VkBool32 clamp; } spc = {
+        sr->B, sr->GH, (int32_t)(sr->nout.w_stride ? sr->nout.w_stride : (uint32_t)sr->GW), sr->nout.zp, sr->nout.scale,
+        (VkBool32)(g_sr.clamp && sr->nat) };
+    _Static_assert(sizeof spc == 6 * 4, "sr_decode.frag's constants are six 4-byte values");
+    VkSpecializationMapEntry sme[6];
+    for (uint32_t k = 0; k < 6; k++) sme[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
+    VkSpecializationInfo spi = { 6, sme, sizeof spc, &spc };
     VkViewport dvp = { 0, 0, (float)sr->OW, (float)sr->OH, 0, 1 };
     SRVK(sr_gfx_pipe(d, sr->rp_off, sr->comp_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_decode_frag_spv, sizeof(sr_decode_frag_spv),
                      &spi, dvp, 0, &sr->dec_pipe));
@@ -852,12 +906,12 @@ static void sr_swap_build(Swap *s, VkViewport vp, int scaled)
     VkViewport rvp = { (float)rect.offset.x, (float)rect.offset.y, (float)rect.extent.width, (float)rect.extent.height, 0, 1 };
     /* the model's and the rectangle's values, fixed for the pipeline (as constants the divisions by B become
      * multiplies and the branches that do not apply go): sr_frame.frag takes the first seven, sr_rotate.frag all */
-    struct { int32_t B, GH, wstride, zp; float scale; int32_t OW, OH; VkBool32 direct, moved; } spc = {
+    struct { int32_t B, GH, wstride, zp; float scale; int32_t OW, OH; VkBool32 direct, moved, clamp; } spc = {
         sr->B, sr->GH, (int32_t)(sr->nout.w_stride ? sr->nout.w_stride : (uint32_t)sr->GW), sr->nout.zp, sr->nout.scale,
-        sr->OW, sr->OH, x->dw == sr->OW && x->dh == sr->OH, (VkBool32)x->moved };
-    _Static_assert(sizeof spc == 9 * 4, "the frame shaders' constants are nine 4-byte values");
-    VkSpecializationMapEntry sme[9];
-    for (uint32_t k = 0; k < 9; k++) sme[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
+        sr->OW, sr->OH, x->dw == sr->OW && x->dh == sr->OH, (VkBool32)x->moved, (VkBool32)(g_sr.clamp && sr->nat) };
+    _Static_assert(sizeof spc == 10 * 4, "the frame shaders' constants are ten 4-byte values");
+    VkSpecializationMapEntry sme[10];
+    for (uint32_t k = 0; k < 10; k++) sme[k] = (VkSpecializationMapEntry){ k, k * 4, 4 };
     if (x->old) {
         /* the whole picture by sr_rotate.frag: set0 = the program's picture, set1 = the slot's NPU output and colour */
         VkDescriptorSetLayout sets[2] = { s->dsl, sr->comp_dsl };
@@ -878,7 +932,11 @@ static void sr_swap_build(Swap *s, VkViewport vp, int scaled)
             SRVK(sr_gfx_pipe(d, s->rp, sr->rgb_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_rect_frag_spv, sizeof(sr_rect_frag_spv),
                              NULL, rvp, 0, &x->pipe));
         else {
-            VkSpecializationInfo spi = { 7, sme, sizeof spc, &spc };
+            /* sr_frame.frag's: the first seven and the clamp (id 9); 7 and 8 are sr_rotate.frag's */
+            VkSpecializationMapEntry fme[8];
+            for (uint32_t k = 0; k < 7; k++) fme[k] = sme[k];
+            fme[7] = sme[9];
+            VkSpecializationInfo spi = { 8, fme, sizeof spc, &spc };
             SRVK(sr_gfx_pipe(d, s->rp, sr->comp_pl, rotate_vert_spv, sizeof(rotate_vert_spv), sr_frame_frag_spv, sizeof(sr_frame_frag_spv),
                              &spi, rvp, 0, &x->pipe));
         }
@@ -959,6 +1017,9 @@ static void sr_stats(SRDev *sr)
     SRLOG("%.1f s: present %.1f/s, NPU %.1f/s (avg %.2f ms), prep %lu, skipped %lu, failed %lu, not one colour %ld, decoded %lu",
           (t - sr->t_last) / 1000.0, np * 1000.0 / (t - sr->t_last), nn * 1000.0 / (t - sr->t_last), avg, sr->n_prep,
           sr->n_skip, sr->n_fail, blocks, sr->n_dec);
+    if (g_sr.diff)   /* totals since the start, as the line above has them */
+        SRLOG("   frames compared with the one before %lu: the same %lu, the same in the luma only %lu, under 1%% of the cells changed %lu; "
+              "NPU runs spared %lu", sr->n_cmp, sr->n_same, sr->n_samey, sr->n_few, sr->n_spared);
     sr->last_present = sr->n_present; sr->last_npu = sr->n_npu; sr->t_last = t;
     pthread_mutex_unlock(&sr->m);
 }
@@ -974,14 +1035,20 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
     d->ResetFences(dv, 1, &s->fence[idx]);
 
     pthread_mutex_lock(&sr->m);
-    int ready = sr->ready, w = -1;
+    int ready = sr->ready, w = -1, prev = g_sr.diff ? sr->last_prep : -1;
     unsigned rgen = ready >= 0 ? sr->slot[ready].gen : 0;
     unsigned long pno = ++sr->n_present;
+    unsigned long rpno = ready >= 0 ? sr->slot[ready].pno : 0;   /* the worker makes it younger when it spares a run (SKIP) */
     if (sr->pending < 0) {
+        /* not the slot of the latest prep when another is free (it is free only after a spared run): its native
+         * frame is what this prep is compared with */
         for (int k = 0; k < SR_SLOTS; k++)
+            if (k != sr->busy && k != ready && k != prev) { w = k; break; }
+        for (int k = 0; w < 0 && k < SR_SLOTS; k++)
             if (k != sr->busy && k != ready) { w = k; break; }
     } else sr->n_skip++;
     pthread_mutex_unlock(&sr->m);
+    if (prev < 0) prev = w;   /* nothing to compare with: the slot's own frame stands in (no cell differs) */
 
     VkPipelineStageFlags stages[16];
     uint32_t nw = pi->waitSemaphoreCount < 16 ? pi->waitSemaphoreCount : 16;
@@ -1028,7 +1095,7 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
         if (sr->nat) {
             /* the NPU's input from the native frame, a 2x2 cell an invocation */
             d->CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, sr->nin_pipe);
-            d->CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, sr->nin_pl, 0, 1, &sr->nin_ds[w], 0, NULL);
+            d->CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, sr->nin_pl, 0, 1, &sr->nin_ds[w][prev], 0, NULL);
             struct { int32_t GW, GH, wstride; float iw, ih; } np = { sr->GW, sr->GH, in_stride, 1.0f / (float)g_sr.W, 1.0f / (float)g_sr.H };
             d->CmdPushConstants(cb, sr->nin_pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof np, &np);
         } else {
@@ -1046,6 +1113,7 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
         d->EndCommandBuffer(cb);
         d->ResetFences(dv, 1, &sr->slot[w].fence);
         sr->slot[w].pno = pno;
+        sr->slot[w].cmp = sr->nat && prev != w;
         VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = nw, .pWaitSemaphores = pi->pWaitSemaphores,
             .pWaitDstStageMask = stages, .commandBufferCount = 1, .pCommandBuffers = &cb };
         VkResult r = d->QueueSubmit(queue, 1, &si, sr->slot[w].fence);
@@ -1060,6 +1128,7 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
         }
         pthread_mutex_lock(&sr->m);
         sr->pending = w;
+        sr->last_prep = w;
         sr->n_prep++;
         pthread_cond_signal(&sr->cv);
         pthread_mutex_unlock(&sr->m);
@@ -1080,7 +1149,7 @@ static int sr_present(Dev *d, Swap *s, VkQueue queue, const VkPresentInfoKHR *pi
      * is, else the upscale (a notification over the frame upscaled with it: the owner, 2026-11-23, it reads
      * badly either way). Decided here once a frame rather than in each of the panel's pixels. */
     long nflat = ready >= 0 && sr->cnt_host ? (long)sr->slot[ready].mcnt[0] : -1;
-    int use_sr = ready >= 0 && pno - sr->slot[ready].pno <= SR_MAXAGE && !(nflat >= 0 && x->over > 0 && nflat > x->over);
+    int use_sr = ready >= 0 && pno - rpno <= SR_MAXAGE && !(nflat >= 0 && x->over > 0 && nflat > x->over);
     int32_t rot = s->rot;
     if (use_sr && x->resample && sr->slot[ready].dec_gen != rgen) {
         /* a new NPU output: the upscaled frame into the slot's RGBA image, once (a pass of its own) */
