@@ -234,7 +234,16 @@ the parts that did not change.
   for what it carries; the rest from the image) checked on the console after
   the update's reboot, the differences printed. The post-build check should
   also compare every launcher with the tree, `ppsspp.sh` among them.
-* **malisx2 0.7.1** (the malisx2 session's handoff of 2026-12-16; the owner:
+* **malisx2 28600a5** (2026-12-19; the owner, after the red/blue swap of 3DS
+  screens after a state load was shown on dArkOS: "делаем правку"). **In
+  master**: `MALISX2_COMMIT` 28600a5580106798c716237f00140833ab59f331 (Mesa
+  5697a07a), the same profile. The malisx2 session's LTO+PGO build of it,
+  8ef8e9b0... (`~/rg52/malisx2-work/out/libvulkan_malisx2-pgouse-rb1219.so`,
+  built against es-sysroot; the same src/ as e602b16), is what the recipe's
+  library is compared with; on the console 8 state loads of Super Mario 3D
+  Land, no swapped frame. Left for the build: the recipe's library against
+  theirs, `vulkaninfo`, a smoke run on both drivers.
+* **malisx2 0.7.1** (replaced by 28600a5 on 2026-12-19; the malisx2 session's handoff of 2026-12-16; the owner:
   "if within the noise, we update"). **In master**: `MALISX2_COMMIT`
   9e123e03595cbc9976231638f29062cb7ca2aa72 (the code is afeafe6, docs on top;
   Mesa 027bf0fc, branch rg52mini-20261216 of our Mesa fork) and its profile

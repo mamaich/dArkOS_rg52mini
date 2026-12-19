@@ -718,7 +718,10 @@ In master for 1.14, not released yet (VERSION says 1.14):
   malisx2 session, at 0.6.1's speed in its runs and the ND Demo 4% faster;
   `VK_EXT_extended_dynamic_state3` hidden on v7 (the Azahar libretro core
   crashed with it); a new shader cache ID, so each game compiles its pipelines
-  once more after the update (KNOWN-ISSUES.md, "malisx2 0.7.1").
+  once more after the update (KNOWN-ISSUES.md, "malisx2 0.7.1"). Since
+  2026-12-19 malisx2 is at 28600a5 (Mesa 5697a07a, the same profile): 3DS
+  screens no longer show red and blue exchanged for about ten frames after a
+  state load, and pipelines compile about a quarter faster.
 - The update removes the `.ota-new` files it puts beside a user's own copies
   of RetroArch's shaders (fetched with the Online Updater; from 1.12 to 1.13
   there could be thousands) and the GLSL clones' `.git` that images up to

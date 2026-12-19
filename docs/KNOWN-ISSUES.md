@@ -2985,7 +2985,28 @@ Which 1555 formats Azahar and PPSSPP now pick was not looked into; the owner
 played 3DS and PSP games on this build on 2026-11-17 and saw no change in
 their menus and 2D pictures.
 
-**malisx2 0.7.1 (9e123e0, in master for 1.14).** Upstream's 0.6.2, 0.7.0 and
+**malisx2 28600a5 (2026-12-19, in master for 1.14)**, 0.7.1 with the malisx2
+session's work of that day, the same profile (`malisx2-20261216`). Mesa
+5697a07a: one more compiler commit, the liveness pass keeps its SSA live count
+along, so Super Mario 3D Land's 855 pipelines compile cold in 7.6 s instead of
+10.2 with the same code out (3978 stages compared). e602b16: on v7 an upload
+into a sampled AFBC image of a BGR-ordered format (`R5G6B5_UNORM_PACK16`, which
+the hardware holds as B5G6R5, and `B8G8R8A8`) is a render pass whose target
+took the image's own swizzle on top of the shader's stored order, so red and
+blue came out exchanged. Azahar uploads its RGB565 screens as they are after a
+state load: in Super Mario 3D Land about ten frames with red and blue
+exchanged (blue coins, a grey-blue floor) in 12 to 18 of 25 loads on 0.7.1,
+none in 8 loads on the fix (kmsgrab at 60 fps; the owner saw it too). The
+copy pass now writes the plane in the format's RGB twin; the malisx2
+session's rbtest checks full and partial 565 and 8888 uploads bit for bit.
+Their A/B against 0.7.1 (770ef92): God of War 21.6 against 21.9 fps, Jak and Daxter
+16.78 against 16.84, Castlevania 16.84 against 16.80, Super Mario 3D Land
+uncapped 121.8 against 123.1, all within the spread (Castlevania on the
+recompiler with the frame limit on, ours: 20.9 against 20.3 on 9e123e0); fitest, bctest, ztest
+pass, no GPU fault. A new shader cache ID (driverInfo s40787f1642ab), so each
+game compiles its pipelines once more.
+
+**malisx2 0.7.1 (9e123e0, in master for 1.14 until 2026-12-19).** Upstream's 0.6.2, 0.7.0 and
 0.7.1 (11f03ca) merged by the malisx2 session (b802f9f), handed over on
 2026-12-16; the owner: "if within the noise, we update". For v7: draw jobs of
 a pass overlap (no Dependency 2 on the previous job) under a controller that

@@ -100,7 +100,18 @@
 # MALISX2_V7_EDS3=1 (afeafe6: Azahar's libretro core enables it whenever the
 # device offers it, but RetroArch creates the device without it, and the null
 # function pointers crashed Mario and Luigi's Mansion); driverInfo says 0.7.1,
-# a new shader cache ID again, c1c65322-088e-9347-a791-a9225707b6b2),
+# a new shader cache ID again, c1c65322-088e-9347-a791-a9225707b6b2);
+# 28600a5 (2026-12-19; Mesa 5697a07a, the same branch with one more compiler
+# commit, the liveness pass keeping its SSA live count): the malisx2 session's
+# changes of 2026-12-19 on 0.7.1 (cc7694f; 64d0026, a 25% faster cold compile of
+# Super Mario 3D Land's 855 pipelines, 10.2 s -> 7.6 s, the same code out on
+# 3978 stages) and e602b16, an upload into a sampled RGB565 or BGRA8 AFBC image
+# no longer swaps red and blue (Azahar's screens after a state load showed the
+# picture with red and blue exchanged for about ten frames, in about half the
+# loads); fps the same as 0.7.1 (770ef92) in their A/B (God of War 21.6 against 21.9,
+# Jak and Daxter 16.78 against 16.84, Castlevania 16.84 against 16.80, Super
+# Mario 3D Land uncapped 121.8 against 123.1, all within the spread); this
+# profile; a new shader cache ID (driverInfo s40787f1642ab).
 # and the work on the driver itself has its own notes and session
 # (T:\Dump\RG52Mini\dArkOS\malisx2\README.md on the owner's PC).
 #
@@ -126,7 +137,7 @@ fi
 MALISX2_REMOTE="https://github.com/mamaich/malisx2-rg52mini"
 # Pinned: a newer commit is a deliberate update (profile retrained, or the
 # functions it changed lose their profile data).
-MALISX2_COMMIT="9e123e03595cbc9976231638f29062cb7ca2aa72"
+MALISX2_COMMIT="28600a5580106798c716237f00140833ab59f331"
 MALISX2_SRC="Arkbuild/home/ark/malisx2"
 MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # Profile for clang's profile-guided optimisation: trained by the malisx2
