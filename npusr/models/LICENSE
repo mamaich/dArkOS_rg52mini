@@ -43,7 +43,8 @@ rights in them.
 
 MIT License
 
-Copyright (c) 2026 mamaich and the dArkOS RG52 Mini contributors
+Copyright (c) 2026 mamaich and the dArkOS RG52 Mini contributors,
+with the help of Claude (Anthropic's AI), which designed and trained the networks and wrote the scripts
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software
 and associated documentation files (the "Software"), to deal in the Software without
