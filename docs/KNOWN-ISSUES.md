@@ -3447,11 +3447,13 @@ their menus and 2D pictures.
 compiler commit (Mesa 96d7aa42, branch `rg52mini-20261220` of
 mamaich/armsx2-turnip-rg52mini): a texel buffer fetch in a fragment shader
 compiles to one LD_ATTR. The malisx2 session's A/B on the console, the rounds
-at equal clocks (CPU 1800/2016 MHz, GPU 900 MHz): Castlevania: Lords of Shadow
-- Mirror of Fate, GPU busy time 16.64 and 16.63 ms a frame before, 15.74 and
-15.71 after (-5.5%), the fragment slot -6%, the grabs match; Luigi's Mansion 2,
-18.56 and 18.57 fps before, 19.45 and 19.41 after (+4.7%), GPU busy time -4 to
--5%. Their tbtest gives the CPU's values bit for bit, out of bounds reads
+at equal clocks (CPU 1800/2016 MHz, GPU 900 MHz): Luigi's Mansion 2, 18.56 and
+18.57 fps before, 19.45 and 19.41 after (+4.7%); Castlevania: Lords of Shadow -
+Mirror of Fate, at its 60 fps cap, unchanged (GPU busy 16.31 ms a frame before
+and after), the grabs match. (A first report of -5.5% GPU time in Castlevania,
+and -4 to -5% in Luigi's Mansion 2, was a measuring error of their bench: the
+counters' 20 s window was divided by the frames of a 19.6 or 20.7 s one. They
+corrected it on 2026-12-20; the fps figures were not affected.) Their tbtest gives the CPU's values bit for bit, out of bounds reads
 included; fitest, fitest2, bctest, rbtest and ztest pass, no GPU fault.
 `BIFROST_MESA_DEBUG=nobufattr` turns the change off. The same profile
 (`malisx2-20261216`). A new shader cache ID (driverInfo s656aa265b46a), so

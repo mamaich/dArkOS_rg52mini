@@ -723,8 +723,9 @@ In master for 1.14, not released yet (VERSION says 1.14):
   screens no longer show red and blue exchanged for about ten frames after a
   state load, and pipelines compile about a quarter faster. Since 2026-12-20 it
   is at 867b5fd (Mesa 96d7aa42): texel buffer fetches in fragment shaders are
-  one instruction, about 5% less GPU time in the two 3DS games measured
-  (KNOWN-ISSUES.md, "malisx2 867b5fd"); pipelines compile once more.
+  one instruction: Luigi's Mansion 2 about 5% faster, Castlevania (at its
+  60 fps cap) unchanged (KNOWN-ISSUES.md, "malisx2 867b5fd"); pipelines
+  compile once more.
 - The update removes the `.ota-new` files it puts beside a user's own copies
   of RetroArch's shaders (fetched with the Online Updater; from 1.12 to 1.13
   there could be thousands) and the GLSL clones' `.git` that images up to
