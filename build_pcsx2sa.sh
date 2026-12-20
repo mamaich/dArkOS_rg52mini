@@ -256,7 +256,7 @@ fi
 # made here as their CI makes it (`7z a -r patches.zip ./patches/*`: the .pnach files at
 # the zip's root) from a pinned commit of PCSX2/pcsx2_patches, and kept in the package
 # cache under that commit. Outside ARMSX2's own cache, whose key it leaves alone.
-PCSX2_PATCHES_COMMIT="835dc05900b9d2360eaccda5f7d75e94ed1241a3"   # 2026-11-29, 4719 patches (Haunted Mansion: 480p, HUD, camera; 1.14: 15 games' patches extended)
+PCSX2_PATCHES_COMMIT="1b2f9080d45ea626df84b818bcedf23c6edd635b"   # 2026-12-18, 4719 patches (835dc059 of 2026-11-29 before; Midnight Club 2 NTSC: the fix for the 60 fps patch's double speed)
 PATCHES_ZIP="Arkbuild_package_cache/${CHIPSET}/pcsx2-patches-${PCSX2_PATCHES_COMMIT:0:12}.zip"
 if [ ! -s "${PATCHES_ZIP}" ]; then
     rm -rf pcsx2_patches.tmp "${PATCHES_ZIP}.new"
