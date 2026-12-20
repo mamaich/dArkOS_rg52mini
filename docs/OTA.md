@@ -55,7 +55,10 @@ Each entry in `files` carries:
 - mode and owner.
 
 `meta: true` means only the mode or owner changed. `delete` lists what the new
-build no longer has.
+build no longer has, but for what was inside a folder that the new build has as
+a file or a link: the client replaces the folder with all that is in it, and
+deleting its old contents afterwards would go through the new link, or fail and
+undo the update (`make-ota.py` leaves them out from 1.14 on, and says so).
 
 Not in a package (see `ROOT_EXCLUDE` in `make-ota.py`):
 
@@ -90,23 +93,37 @@ Not in a package (see `ROOT_EXCLUDE` in `make-ota.py`):
    - free space on `/` and on `/boot`;
    - no update half applied.
 2. **Takes a read-only btrfs snapshot of `/`** (`/.ota-snapshot-<old build>`).
-   Only the latest one is kept: the one of the update before goes here, or
-   already in step 1 (and before a download) if `/` is short of space without
-   it, since it pins the files that update replaced. Downloads live in a subvolume of their own
-   (`/var/cache/darkos-ota/dl`), so the snapshot does not pin them.
+   Only the latest one is kept: the one of the update before goes once the
+   package has been checked (step 3; clients up to 1.13 dropped it here, so a
+   damaged package also took the way back from the update before), or already
+   in step 1 (and before a download) if `/` is short of space without it, since
+   it pins the files that update replaced. Downloads live in a subvolume of their own
+   (`/var/cache/darkos-ota/dl`), so the snapshot does not pin them. A download
+   cut short is resumed; a `.part` already of the full size is checked and
+   used, or downloaded again (up to 1.13 the server's 416 for a range past its
+   end failed every try).
 3. **Unpacks the payload** into `/var/cache/darkos-ota/stage` and checks every
-   file's sha256. On a mismatch the update stops there.
+   file's sha256. On a mismatch the update stops there, and only the snapshot
+   just taken goes.
 4. **Decides per file:**
    - the file is as in the old build → replace it;
    - it is already as in the new build → skip it;
    - it is under `etc/`, `home/`, `root/` or `var/lib/` and differs from both builds (the user changed it) → keep it, and put the new one beside it as `<name>.ota-new` (the package database is then merged by a hook, see below);
    - it is elsewhere and differs from both builds → overwrite it and log it (Quick Mode's scripts are then put back by a hook, see below).
-5. **Copies aside the boot files** about to change (`/var/lib/darkos-ota/boot-backup`).
+5. **Copies aside the boot files** about to change (`/var/lib/darkos-ota/boot-backup`),
+   and writes the plan: every path about to change, before the first one does
+   (`/var/lib/darkos-ota/plan`, from 1.14's client).
 6. **Writes**, in this order:
    - the directories, then the root files;
-   - then p3, last, so that an update cut short leaves the old kernel with a consistent root.
+   - then p3, last, so that an update cut short leaves the old kernel with a consistent root;
+   - then removes what `delete` lists, not through a folder that is a link
+     here (from 1.14's client).
 
    Each file goes to a temporary name in the same directory and is renamed into place.
+   What was done goes to the journal in `state.json`, saved every 200 files
+   and after the deletions. From here to the end of step 8 the client holds a
+   shutdown lock (`systemd-inhibit --what=shutdown`, from 1.14's client), which
+   `darkos-lowbat` waits for at 1% rather than close the update half way.
 7. **Writes the boot loader,** if the package has one, the card is not
    dual-boot, and the partition named `uboot` on the card holds the boot loader
    of the old build. A loader on the card that matches neither build (written
@@ -119,11 +136,29 @@ Not in a package (see `ROOT_EXCLUDE` in `make-ota.py`):
      (`/var/lib/darkos-ota/merged`);
    - boot files from the copy;
    - the old boot loader;
-   - new files removed.
+   - new files removed;
+   - the library cache made again (`ldconfig -X`, from 1.14's client; up to
+     1.13 it stayed the new build's).
+
+   One file that cannot be put back (a failed `cp`) is logged and the rest go
+   on; the state is saved after (from 1.14's client: up to 1.13 a full disk
+   or a failed `cp` could stop the restore half way, `applying` left).
 
 `darkos-ota rollback` does the same later, from the booted new system, except
 for the package databases, which it merges (below). Options → Update offers it
-while the snapshot exists.
+while the snapshot exists, and says that every file the update changed goes
+back, settings changed since the update among them.
+
+**An update cut short** (the power went, the process was killed) stays
+`applying`: `darkos-ota install` refuses to run until it is undone, and Options
+→ Update offers *Undo the unfinished update*, which is `darkos-ota rollback`
+(from 1.14; up to 1.13 the menu offered nothing, and said a failed install had
+changed nothing). The journal does not have the last files written before the
+cut (up to 199) or the deletions, so from 1.14's client the restore goes through
+the plan too: a path the journal does not list is put back from the snapshot
+unless it is still the snapshot's own (the same inode and change time: a
+snapshot keeps both). An update applied by a client up to 1.13 has no plan,
+and those last files stay the new build's.
 
 ## The package database
 
@@ -138,7 +173,10 @@ the old build's copy the package carries (`hooks/base/`, gzipped; the list is
 
 - **`dpkg/status`, apt's `extended_states`,** entry by entry (Package and
   Architecture): if the update changed an entry, the new build's wins, else the
-  device's stays;
+  device's stays. A package the user removed with apt (installed in the old
+  build, not on the device) stays removed even when the update changed it
+  (from the 1.14 packages: before, it came back as installed, with its files
+  gone and its `dpkg/info` files only as `.ota-new`);
 - **`dpkg/triggers/File`,** line by line, the same way;
 - **files of `dpkg/info/` that both changed** (a package the user upgraded and
   the update changed too) take the new build's, as the entry did.

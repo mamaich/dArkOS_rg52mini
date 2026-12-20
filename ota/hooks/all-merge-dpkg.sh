@@ -12,6 +12,10 @@
 # else the device's stays. Files of dpkg/info/ in the same conflict (a package
 # both the user and the update changed) take the new build's, as its entry did.
 #
+# A package the user removed with apt (installed in the old build, not on the
+# device) stays removed even when the update changed it: its files were taken
+# away, and its dpkg/info files would come only as .ota-new beside missing ones.
+#
 # What is merged is added to /var/lib/darkos-ota/merged, from where the client
 # (1.1 on) puts it back on a rollback. The client empties the list before an
 # update; hooks that run earlier add to it too. A failure here leaves the
@@ -58,7 +62,14 @@ def stanzas(text):
     return out
 
 
-def merge_stanzas(b, d, n):
+def installed(s):
+    for ln in (s or "").split("\n"):
+        if ln.startswith("Status:"):
+            return ln.split(":", 1)[1].split()[-1:] == ["installed"]
+    return False
+
+
+def merge_stanzas(b, d, n, removed=frozenset()):
     B, D, N = stanzas(b), stanzas(d), stanzas(n)
     # the device's order, what the update adds at the end (sorted, if the
     # device's was: dpkg writes status sorted)
@@ -67,7 +78,7 @@ def merge_stanzas(b, d, n):
         keys.sort()
     out, upd, own = [], 0, 0
     for k in keys:
-        if N.get(k) != B.get(k):
+        if N.get(k) != B.get(k) and k not in removed:
             v = N.get(k)
             upd += D.get(k) != v
         else:
@@ -105,20 +116,28 @@ def replace(dst, data=None, src=None):
 
 
 os.makedirs(os.path.dirname(MERGED), exist_ok=True)
+removed = set()
 for rel, kind in FILES:
     base, new, dev = os.path.join(BASE, rel + ".gz"), os.path.join(STAGE, "root", rel), "/" + rel
     try:
         if not (os.path.isfile(base) and os.path.isfile(new) and os.path.isfile(dev)):
             continue
         b, d, n = read(base), read(dev), read(new)
+        if rel == "var/lib/dpkg/status":
+            B, D = stanzas(b), stanzas(d)
+            removed = {k for k in B if installed(B[k]) and not installed(D.get(k))}
         if d in (n, b):
             continue            # the client replaced it, or it is already new
-        out, upd, own = (merge_stanzas if kind == "stanzas" else merge_lines)(b, d, n)
+        if kind == "stanzas":
+            out, upd, own = merge_stanzas(b, d, n, removed)
+        else:
+            out, upd, own = merge_lines(b, d, n)
         replace(dev, out)
         if os.path.isfile(dev + ".ota-new") and read(dev + ".ota-new") == n:
             os.unlink(dev + ".ota-new")
-        log("  merged: %s (%d entries from the update, %d of this device kept)"
-            % (dev, upd, own))
+        log("  merged: %s (%d entries from the update, %d of this device kept%s)"
+            % (dev, upd, own, ", %d removed here stay removed" % len(removed)
+               if removed and kind == "stanzas" else ""))
     except Exception as ex:
         log("  merge %s failed, left as kept: %s" % (dev, ex))
 

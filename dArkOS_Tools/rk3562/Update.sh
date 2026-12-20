@@ -63,7 +63,11 @@ Apply() {
     sudo reboot
     exit 0
   fi
-  Msg "Update failed" "$(LastError)\n\nNothing was changed, or the change was undone. The log is /var/lib/darkos-ota/ota.log."
+  if sudo /usr/local/sbin/darkos-ota status 2>/dev/null | grep -q '"status": "applying"'; then
+    Msg "Update failed" "$(LastError)\n\nAn update was stopped half way and is not undone. Choose \"Undo the unfinished update\" in this menu. The log is /var/lib/darkos-ota/ota.log."
+  else
+    Msg "Update failed" "$(LastError)\n\nNothing was changed, or the change was undone. The log is /var/lib/darkos-ota/ota.log."
+  fi
 }
 
 # Files in the update folders that cannot be installed here, said rather than passed over:
@@ -121,8 +125,11 @@ Check() {
 }
 
 Rollback() {
+  # $1: the version before the update; $2: "unfinished" for an update stopped half way
+  local q="\nReturn to dArkOS $1, the version before the last update?\n\nEvery file the update changed goes back to how it was, settings changed since the update among them."
+  [ "$2" = unfinished ] && q="\nAn update to dArkOS was stopped half way (the power went, or it was closed). Put everything back as it was in dArkOS $1?"
   dialog --clear --title "dArkOS update" --yes-label "Roll back" --no-label "Cancel" \
-    --yesno "\nReturn to dArkOS $1, the version before the last update?" $height $width 2>&1 > /dev/tty1 || return
+    --yesno "$q" $height $width 2>&1 > /dev/tty1 || return
   if Run rollback; then
     Msg "dArkOS update" "Rolled back to dArkOS $1. The device will now restart."
     sudo reboot
@@ -133,12 +140,17 @@ Rollback() {
 
 MainMenu() {
   while true; do
-    local cur state from opts
+    local cur state from opts how
     cur=$(/usr/local/sbin/darkos-ota version | cut -d' ' -f1)
     state=$(sudo /usr/local/sbin/darkos-ota status 2>/dev/null)
     from=$(echo "$state" | sed '/^snapshots:/d' | jq -r '.from_version // empty' 2>/dev/null)
     opts=( 1 "Check for updates" )
-    if echo "$state" | grep -q '"status": "\(applied\|booted\)"' && \
+    how=""
+    if echo "$state" | grep -q '"status": "applying"'; then
+      # an update stopped half way: darkos-ota install refuses until it is undone
+      how=unfinished
+      opts=( 2 "Undo the unfinished update (back to dArkOS $from)" 1 "Check for updates" )
+    elif echo "$state" | grep -q '"status": "\(applied\|booted\)"' && \
        echo "$state" | grep -q '^snapshots: /'; then
       opts+=( 2 "Roll back to dArkOS $from" )
     fi
@@ -148,7 +160,7 @@ MainMenu() {
       --menu "Please make your selection" $height $width 15 "${opts[@]}" 2>&1 > /dev/tty1) || ExitMenu
     case $choice in
       1) Check ;;
-      2) Rollback "$from" ;;
+      2) Rollback "$from" "$how" ;;
       3) ExitMenu ;;
     esac
   done

@@ -192,6 +192,26 @@ def diff(old_top, new_top, part, patterns):
             okind, _ = old[rel]
             dels.append(dict(part=part, path=rel, type=okind,
                              old_sha256=ident(old_top, rel, okind)))
+    # A folder that becomes a file or a link: the client replaces the folder,
+    # and what was in it with it. Deleting its old contents afterwards would
+    # go through the new link (clients up to 1.13), or fail on files no longer
+    # there and undo the whole update.
+    was_dir = {e["path"] for e in files if e["type"] != "dir"
+               and old.get(e["path"], ("",))[0] == "dir"}
+
+    def under(p):
+        q = os.path.dirname(p)
+        while q:
+            if q in was_dir:
+                return True
+            q = os.path.dirname(q)
+        return False
+    left = [d for d in dels if under(d["path"])]
+    if left:
+        print("%s: %d deletions inside %d folders that become files or links left out "
+              "(the folder goes with its contents): %s"
+              % (part, len(left), len(was_dir), " ".join(sorted(was_dir))[:300]))
+        dels = [d for d in dels if not under(d["path"])]
     return files, dels, size
 
 
