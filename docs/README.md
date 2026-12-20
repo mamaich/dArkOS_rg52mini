@@ -755,12 +755,19 @@ In master for 1.14, not released yet (VERSION says 1.14):
   azahar-nano, with the kernel's help (kernel_rk3562 d2c382c93; the owner,
   2026-12-18). Super Mario 3D Land with the frame limit off is a few percent
   faster, and at 60 fps RetroArch takes about a seventh less CPU. Quick Menu
-  → Core Options → CPU → Native CPU Execution (NCE) turns it off; Castlevania:
-  Mirror of Fate is faster without it for now. The Luigi's Mansion remake
-  no longer stays black: a game that reads what the GPU's thread has yet to
-  write now waits for it (gammaosnext's fix). 32-bit programs' CP15
-  barriers run in hardware (`abi.cp15_barrier = 2`). KNOWN-ISSUES.md, "3DS:
-  the game's code on the CPU itself (NCE)".
+  → Core Options → CPU → Native CPU Execution (NCE) turns it off. The Luigi's
+  Mansion remake no longer stays black: a game that reads what the GPU's
+  thread has yet to write now waits for it (gammaosnext's fix). 32-bit
+  programs' CP15 barriers run in hardware (`abi.cp15_barrier = 2`).
+  KNOWN-ISSUES.md, "3DS: the game's code on the CPU itself (NCE)".
+- 3DS: Castlevania: Lords of Shadow – Mirror of Fate runs at full speed
+  (59.5 core frames a second from the owner's save, where it was 15-20): the
+  game drew two or three of its frames in every refresh of the screen,
+  because the asynchronous GPU told it each image was shown at once. A second
+  image for the top screen now waits for the next refresh (GammaOS's image
+  pacing, `azahar-patch-060`), in every game; the other games on the test
+  card make one seldom or never and run as before (KNOWN-ISSUES.md, "3DS:
+  Castlevania: Mirror of Fate at a quarter of its speed").
 - RetroArch's XMB menu shows Russian (and any other language that is not
   plain ASCII) instead of question marks: its font setting named a file no
   image had, and RetroArch fell back to a bitmap font with ASCII only. RGUI,

@@ -1123,6 +1123,79 @@ The fix:
   card, in `retroarch*/retroarch.cfg` and `.bak`. It does so only while
   `/home/ark/Cabin-Bold.ttf` is missing; a font the user chose stays.
 
+## 3DS: Castlevania: Mirror of Fate at a quarter of its speed: two game frames in every refresh (2026-12-20) — in 1.14
+
+**What was seen.** Castlevania: Lords of Shadow – Mirror of Fate ran at 15-20
+core frames a second in play (the owner's save state, malisx2, the GPU at
+98-99%), where GammaOS's azahar-nano on the same console ran the same place
+at full speed; the difference showed already in the opening with the bats.
+
+**Why.** The asynchronous GPU (mode 3) tells the game a display transfer is
+done as soon as it is queued. A game that is not tied to the display then
+copies a second image to the top screen before the display has shown the
+first, and does all of a frame's work two or three times in one refresh.
+Counted in that place ("gpu work per frame", a stats build): 11-17 render
+passes, 16-25 command lists and two images for each screen in every refresh,
+against 6 passes, 9 lists and one image of one game frame. The GPU made its
+37-40 game frames a second, but they were 15-20 refreshes, and the game's
+clock goes by refreshes.
+
+**The fix:** `azahar-patch-060-image-pacing.patch`, GammaOS's image pacing
+(azahar-nano, `video_core/gpu.cpp`; theirs since 1.0.9) ported to our tree. A
+transfer or texture copy into a top screen buffer other than the one filled
+since the last refresh is told done at the next refresh instead of at once;
+the game waits for that, and draws one frame a refresh. A state load forgets
+a held copy, and a state save raises its interrupt first (GammaOS's cases: a
+game that drew two images a refresh for 300 refreshes after a load, and one
+frozen after loading a state saved with a copy held). It is on for every
+game; there is no option, as there is nothing to choose.
+`sys_gammaos_azahar_nano_image_pace=0` in the environment turns it off for
+tests.
+
+| Castlevania, the owner's state, NCE, malisx2 28600a5 | core frames/s | GPU |
+|---|---|---|
+| without (the switch at 0) | 15.1 (25%) | 98-99% |
+| with 060, 60 fps limit | 59.4-59.6 (99-100%) | 94-95% |
+| with 060, RetroArch's fast-forward | 59.6 | 95-96% |
+
+With it the game is at the GPU's limit: fast-forward gives no more than
+100%.
+
+**Checked on the console** (2026-12-19/20, a build as it would ship, then
+stats builds):
+- the six 3DS games on the test card, 60 fps limit: Castlevania 59.5, the
+  Luigi's Mansion remake 44.4, Sonic Generations 59.9, Sonic Lost World 60.0,
+  Super Mario 3D Land 60.0, Luigi's Mansion 2's start 18.0 (once its
+  pipelines are compiled); no crash lines, the owner's states untouched.
+  Super Mario 3D Land with fast-forward 117.9 (197%), as before;
+- which games it acts in: the core logs the first image it holds and every
+  3600th. Castlevania holds one in every refresh. Luigi's Mansion 2's start
+  holds one now and then (a test build's counter: a second image in 1-3
+  refreshes of 600). The Luigi's Mansion remake, Sonic Generations, Sonic
+  Lost World and Super Mario 3D Land never do, so for them nothing changes;
+- three states saved and loaded in play in Castlevania (slot 5, a stats
+  build): the game goes on after each load (117 draws and 6 passes in every
+  refresh, 62-63 refreshes a second), and the pacing with it;
+- a variant that holds only while a game is steadily ahead (a second image in
+  three refreshes in a row) measured the same everywhere (Castlevania
+  59.5-59.6) and was not taken: GammaOS's rule as it is.
+
+**The Luigi's Mansion remake is not at full speed, and that is not this.**
+From the owner's state it runs at 42-55 core frames a second from run to run
+(pacing on: 48.3, 48.9, 42.1, 52.4; off: 49.6, 42.6), with the GPU at 30-60%
+and RetroArch's main thread at 47% of a core. It makes no second image. It is
+a 30 fps game: of two refreshes one takes the emulation thread 15.6-21 ms of
+CPU and the next 2.6 ms, so the long one misses its vblank now and then.
+Being looked at (TODO.md).
+
+**Tried with it, not taken: depth-only draws kept in the open pass**
+(candidate 065). Luigi's Mansion 2 alternates draws that write no colour with
+draws that do, on the same buffers, and each change ended the render pass:
+28.7 passes a refresh. Keeping the colour attachment for those draws brings
+it to 8.7 passes, and the speed stays at 18.0 fps with the GPU at 94%: the
+start of that game is bound by its fragment shaders (malisx2's counters:
+36 core cycles a quad over 2.0 M quads a frame), not by the passes.
+
 ## 3DS: a blue top screen after a state load; old states; cheat events (2026-12-19) — in 1.14
 
 **A blue top screen for a few frames** after a state is loaded, found by the
@@ -1218,14 +1291,17 @@ after its load, cooled below 62 C):
 Checked on the console: Super Mario 3D Land, Sonic Generations, the Luigi's
 Mansion remake, Castlevania.
 
-**Castlevania: Lords of Shadow – Mirror of Fate is slower with NCE**
+**Castlevania: Lords of Shadow – Mirror of Fate was slower with NCE**
 (2026-12-19, the owner's save state, 60 fps limit, malisx2): 15.4 core frames
-a second against 20.4 on the recompiler, the GPU at 98-99% in both. It is
-how NCE charges the guest's time: one cycle for each instruction it ran
-(`_nce_ticks_per_kiloinstr`, default 1000), where the recompiler's table
-charges this game two to three on average. The guest's CPU looks faster, the
-game does more work, the GPU's too, in each emulated frame, and the frames
-come slower:
+a second against 20.4 on the recompiler, the GPU at 98-99% in both. The
+cause was not NCE's: the game drew two or three of its frames in every
+refresh, with either CPU, and 060 ends that (59.5 core frames a second;
+"3DS: Castlevania: Mirror of Fate at a quarter of its speed" above). What
+was measured before that fix, and read then as the cost of NCE's clock: one
+cycle for each instruction it ran (`_nce_ticks_per_kiloinstr`, default
+1000), where the recompiler's table charges this game two to three on
+average, so the guest's CPU looks faster and the game does more work, the
+GPU's too, in each emulated frame:
 | run | core frames/s |
 |---|---|
 | recompiler | 20.4 |
@@ -1235,9 +1311,8 @@ come slower:
 | NCE, `_nce_count=0` (host time) | 22.7 |
 The holds (054) and the clock reads in the guest change nothing here (15.8
 and 15.5). Counting instructions was gammaosnext's choice for Donkey Kong
-Country Returns 3D, whose threads wait on each other in loops; the question
-is with gammaosnext. Until then, Core Options → CPU → Native CPU Execution
-→ Disabled gives this game its recompiler speed.
+Country Returns 3D, whose threads wait on each other in loops. With 060
+there is no reason left to turn NCE off for this game.
 
 **The option.** Quick Menu → Core Options → CPU → Native CPU Execution (NCE):
 Enabled (the default) or Disabled, from the game's next start. For tests the

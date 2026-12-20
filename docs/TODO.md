@@ -143,8 +143,27 @@ the game's code on the CPU itself (NCE)"). Checked
 on the console with a test build of the kernel and the core bound over the
 system's. The owner played the Luigi's Mansion remake with NCE on the console
 (2026-12-18): it works, and the option shows in Core Options → CPU.
-Castlevania is slower with NCE (15.4 against 20.4 core frames a second): the
-charge of one cycle an instruction; asked gammaosnext (2026-12-19).
+Castlevania was slower with NCE (15.4 against 20.4 core frames a second); it
+was the game drawing two or three frames a refresh, fixed on 2026-12-20 by
+GammaOS's image pacing, 060 (59.5; KNOWN-ISSUES.md, "3DS: Castlevania: Mirror
+of Fate at a quarter of its speed").
+
+**Open after 2026-12-20's measurements** (3DS, against GammaOS's speed):
+- The Luigi's Mansion remake at 42-55 fps from the owner's state with nothing
+  saturated: a 30 fps game whose every second refresh takes the emulation
+  thread 15.6-21 ms. To try: the guest's clock under NCE
+  (`_nce_ticks_per_kiloinstr`), more swapchain images, RetroArch paced by
+  the sound instead of the vblank.
+- Luigi's Mansion 2's start at 18 fps: bound by fragment shading (the
+  lighting), not by passes (candidate 065 took them from 28.7 to 8.7 with no
+  gain). The lighting savings (candidate 063) and malisx2's compiler are the
+  levers.
+- The output path: the core draws both screens into its image, RetroArch
+  copies that into its own, the rotate layer turns it: three full-screen
+  passes. Without the layer's pass Castlevania's GPU load goes from 94-95%
+  to 90%. A program that draws turned already could skip it
+  (`DARKOS_VK_PRETRANSFORM`, a test build of the layer; PPSSPP does that by
+  itself, RetroArch's Vulkan driver would need a patch).
 
 **To do for the release**, in this order (the build only on the owner's word):
 
