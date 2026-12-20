@@ -15,7 +15,7 @@ roms_config_directory_2021="/$directory/psp/ppsspp-2021"
 
 # Seed any new per-game configs (e.g. UCUS98653_ppsspp.ini) onto cards that
 # already have a ppsspp folder, without overwriting user-modified ones.
-if [[ -d "$roms_config_directory_std/PSP/SYSTEM" ]]; then
+if [[ $1 != easypsp && -d "$roms_config_directory_std/PSP/SYSTEM" ]]; then
   for f in $opt_config_directory_std/PSP/SYSTEM/*_ppsspp.ini; do
     if [[ -f "$f" ]] && [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/${f##*/}" ]]; then
       cp "$f" "$roms_config_directory_std/PSP/SYSTEM/"
@@ -23,17 +23,42 @@ if [[ -d "$roms_config_directory_std/PSP/SYSTEM" ]]; then
   done
 fi
 
-if  [[ $1 == "standalone" ]]; then
-  rm -f /home/ark/.config/ppsspp
-  ln -sf $roms_config_directory_std/ /home/ark/.config/ppsspp
-  if  [[ ! -d "$roms_config_directory_std" ]]; then
-    cp -rf $opt_config_directory_std/ $roms_config_directory_std/
-  fi
-  if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/controls.ini" ]]; then
-    cp -rf $opt_config_directory_std/PSP/SYSTEM/controls.ini $roms_config_directory_std/PSP/SYSTEM/controls.ini
-  fi
-  if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl" ]]; then
-    cp -rf $opt_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl
+if [[ $1 == easypsp || $1 == standalone ]]; then
+  # Different PPSSPP versions rewrite each other's INIs. EasyPSP uses XDG
+  # directly on the ROM card, without touching the stock ~/.config link.
+  if [[ $1 == easypsp ]]; then
+    app=/opt/easypsp
+    profile="/$directory/psp/easypsp"
+    system="$profile/ppsspp/PSP/SYSTEM"
+    mkdir -p "$system" "$profile/cache" "$profile/data" || exit 1
+    for ini in controls.ini ppsspp.ini; do
+      if [[ ! -e "$system/$ini" ]]; then
+        cp "$app/$ini" "$system/$ini" || exit 1
+      fi
+    done
+    # Keep these scoped to the child. In particular darkos-npusr uses
+    # ark's normal config directory for its restore record.
+    launch=(env XDG_CONFIG_HOME="$profile" XDG_CACHE_HOME="$profile/cache"
+      XDG_DATA_HOME="$profile/data" LD_LIBRARY_PATH="$app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=alsa SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1
+      EASYPSP_RAM_ISO=1 EASYPSP_RAM_VK=1 EASYPSP_RAM_TRIM=1
+      MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072
+      "$app/PPSSPPSDL" --pause-menu-exit)
+  else
+    rm -f /home/ark/.config/ppsspp
+    ln -sf $roms_config_directory_std/ /home/ark/.config/ppsspp
+    if  [[ ! -d "$roms_config_directory_std" ]]; then
+      cp -rf $opt_config_directory_std/ $roms_config_directory_std/
+    fi
+    if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/controls.ini" ]]; then
+      cp -rf $opt_config_directory_std/PSP/SYSTEM/controls.ini $roms_config_directory_std/PSP/SYSTEM/controls.ini
+    fi
+    if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl" ]]; then
+      cp -rf $opt_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl
+    fi
+    system="$roms_config_directory_std/PSP/SYSTEM"
+    cp -f "$system/ppsspp.ini.sdl" "$system/ppsspp.ini"
+    launch=(/opt/ppsspp/PPSSPPSDL)
   fi
   echo "VAR=PPSSPPSDL" > /home/ark/.config/KILLIT
   sudo systemctl restart killer_daemon.service
@@ -41,8 +66,7 @@ if  [[ $1 == "standalone" ]]; then
   # save its config when not the first instance.  killer_daemon's SIGTERM kills
   # PPSSPP before its destructor can unlink the shm, so the next launch sees a
   # stale counter and silently drops all settings changes.  Wipe it pre-launch.
-  sudo rm -f /dev/shm/PPSSPP_ID
-  cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini
+  if [[ $1 == standalone ]]; then sudo rm -f /dev/shm/PPSSPP_ID; fi
   # NPU UPSCALE (EmulationStation's EMULATOR SETTINGS): the PSP's 480x272 enlarged by the NPU in
   # the Vulkan rotate layer, as big as PPSSPP's own settings make the picture. darkos-npusr
   # prints the --appendconfig file and the layer's DARKOS_NPU_SR. PPSSPP saves what
@@ -57,7 +81,7 @@ if  [[ $1 == "standalone" ]]; then
   window=(--xres 1280 --yres 720)
   if [ -x "$npusr" ]; then
     [ -e /home/ark/.config/darkos-npusr/restore.json ] && "$npusr" restore
-    if [ "$DARKOS_NPU_UPSCALE" = on ] && npuout=$("$npusr" ppsspp "$roms_config_directory_std/PSP/SYSTEM"); then
+    if [ "$DARKOS_NPU_UPSCALE" = on ] && npuout=$("$npusr" ppsspp "$system"); then
       npucfg=${npuout%%$'\n'*}
       npusr_sr=${npuout#*$'\n'}
       [ "$npusr_sr" = "$npuout" ] && npusr_sr=x2:480x272
@@ -66,9 +90,9 @@ if  [[ $1 == "standalone" ]]; then
       window=(--fullscreen)
     fi
   fi
-  /opt/ppsspp/PPSSPPSDL "${window[@]}" "${npu[@]}" "$2"
+  "${launch[@]}" "${window[@]}" "${npu[@]}" "$2"
   [ ${#npu[@]} -gt 0 ] && "$npusr" restore
-  cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl
+  if [[ $1 == standalone ]]; then cp -f "$system/ppsspp.ini" "$system/ppsspp.ini.sdl"; fi
   sudo systemctl stop killer_daemon.service
 elif [[ $1 == "standalone-2021" ]]; then
   rm -f /home/ark/.config/ppsspp

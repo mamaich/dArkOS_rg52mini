@@ -1,0 +1,302 @@
+EasyPSP 0.0.5: use the RG52 Mini's single panel instead of BananaOS DRM.
+Keep Smart Frameskip and the aspect ratio controls without the second screen.
+The panel may expose either orientation. Use VK_KHR_display and the rotation
+from mamaich/rk3566_core_builds patch 010 for a portrait mode. SDL3 supplies
+input and audio with offscreen video. Keep the instance counter private.
+ 
+--- a/Core/Instance.cpp
++++ b/Core/Instance.cpp
+@@ -127,7 +127,7 @@
+ }
+ #endif
+ 
+-#define ID_SHM_NAME "/PPSSPP_ID"
++#define ID_SHM_NAME "/EasyPSP_RG52_ID"
+ 
+ static bool UpdateInstanceCounter(void (*callback)(volatile InstanceInfo *)) {
+ #if PPSSPP_PLATFORM(WINDOWS)
+--- a/Core/Config.cpp
++++ b/Core/Config.cpp
+@@ -137,8 +137,7 @@
+ 
+ // BananaOS sets this before starting SDL. Keep the upstream defaults elsewhere.
+ static bool UseEasypspGraphicsDefaults() {
+-	const char *drm = std::getenv("EASYPSP_DRM");
+-	return drm && std::string_view(drm) == "1";
++	return true;
+ }
+ 
+ static int DefaultAnisotropyLevel() {
+@@ -318,7 +317,7 @@
+ }
+ 
+ static bool DefaultSmartFrameskip() {
+-	return std::getenv("EASYPSP_DRM") != nullptr;
++	return true;
+ }
+ 
+ static void OnSmartFrameskipChanged() {
+@@ -1118,7 +1117,7 @@
+ 		.Label(I18NCat::NONE, "Theme").Choices(duoThemes),
+ 	ConfigSetting("EasypspFastFwd", SETTING(g_Config, iEasypspFastFwd), 0, CfgFlag::DEFAULT)
+ 		.Label(I18NCat::NONE, "Fast Fwd").Choices(duoFastFwdNames),
+-	ConfigSetting("EasypspDuoEnabled", SETTING(g_Config, bEasypspDuoEnabled), true, CfgFlag::DEFAULT)
++	ConfigSetting("EasypspDuoEnabled", SETTING(g_Config, bEasypspDuoEnabled), false, CfgFlag::DEFAULT)
+ 		.Label(I18NCat::GRAPHICS, "Use second screen"),
+ 	ConfigSetting("InflightFrames", SETTING(g_Config, iInflightFrames), &DefaultInflightFrames, CfgFlag::DEFAULT)
+ 		.Label(I18NCat::GRAPHICS, "Buffer graphics commands").Choices(inflightFramesNames, 1),
+--- a/UI/GameSettingsScreen.cpp
++++ b/UI/GameSettingsScreen.cpp
+@@ -166,8 +166,8 @@
+ 			AddSettingsTabGap();
+ 		}
+ 	}
+-	if (std::getenv("EASYPSP_DRM")) {
+-		AddSettingsTab("GameSettingsEasypspDuo", "Duo and Aspect Ratio", ImageID("I_DISPLAY"), I18NCat::NONE, &BuildEasypspDuoSettings);
++	{
++		AddSettingsTab("GameSettingsEasypspDuo", "Aspect Ratio", ImageID("I_DISPLAY"), I18NCat::NONE, &BuildEasypspDuoSettings);
+ 	}
+ }
+ 
+--- a/UI/Settings/GraphicsPage.cpp
++++ b/UI/Settings/GraphicsPage.cpp
+@@ -113,7 +113,7 @@
+ 	});
+ 
+ 	page->Setting(&g_Config.bAutoFrameSkip);
+-	if (std::getenv("EASYPSP_DRM")) {
++	{
+ 		page->Setting(&g_Config.bEasypspSmartFrameskip).EnabledFunc([] {
+ 			return !g_Config.bSkipBufferEffects && !g_Config.bSoftwareRendering;
+ 		}).Hint({I18NCat::GRAPHICS, "EasypspSmartFrameskipHint", "Skips at most one frame at a time when speed stays below 90%. Turn off if graphics flicker."});
+@@ -162,36 +162,6 @@
+ 	using namespace UI;
+ 	SettingsPageHost *host = page->Host();
+ 
+-	page->Custom("Screen", [host](ViewGroup *parent) -> View * {
+-		static const char *screens[] = { "Top", "Bottom" };
+-		auto *screen = parent->Add(new PopupMultiChoice(&g_Config.iEasypspScreen, "Screen (restarts EasyPSP)",
+-			screens, 0, ARRAY_SIZE(screens), I18NCat::NONE, host->PageScreenManager()));
+-		screen->OnChoice.Add([host, previous = g_Config.iEasypspScreen](EventParams &) {
+-			host->RestartOrDo([host, previous]() {
+-				g_Config.iEasypspScreen = previous;
+-				host->RecreatePageViews();
+-			});
+-		});
+-		return screen;
+-	});
+-	auto brightness = [page, host](const char *name, int *value) {
+-		page->Custom(name, [host, name, value](ViewGroup *parent) -> View * {
+-			auto *row = parent->Add(new PopupSliderChoice(value, 0, 100, 0, name, 5, host->PageScreenManager(), "%"));
+-			row->SetFormat("%d%%");
+-			row->SetZeroLabel("System");
+-			row->SetLiveUpdate(true);
+-			return row;
+-		});
+-	};
+-	brightness("Top screen brightness", &g_Config.iEasypspTopBrightness);
+-	brightness("Bottom screen brightness", &g_Config.iEasypspBottomBrightness);
+-	page->Bool(&g_Config.bEasypspDuoEnabled, "Use second screen");
+-	page->Setting(&g_Config.iEasypspDuoView).OnChange([](EventParams &) {
+-		easypsp_duo::pauseView.store(easypsp_duo::ViewMode::Global);
+-	});
+-
+-	page->Setting(&g_Config.iEasypspFastFwd);
+-	page->Setting(&g_Config.iEasypspTheme);
+ 	page->Choice("Global Aspect Ratio").OpensScreen().OnClick([host](EventParams &) {
+ 		easyaspect::OpenGlobal(host->PageScreenManager());
+ 	});
+@@ -202,9 +172,6 @@
+ 		easyaspect::ConfirmRemoveDownloads(host->PageScreenManager());
+ 	});
+ 
+-	page->Choice("How Duo Works").OpensScreen().OnClick([host](EventParams &) {
+-		host->PageScreenManager()->push(new easypsp_duo::GuidePopup(easypsp_duo::Guide::Duo));
+-	});
+ 	page->Choice("How Aspect Ratios Work").OpensScreen().OnClick([host](EventParams &) {
+ 		host->PageScreenManager()->push(new easypsp_duo::GuidePopup(easypsp_duo::Guide::AspectRatios));
+ 	});
+@@ -220,7 +187,7 @@
+ 	page->Header("Rendering");
+ 
+ #if !PPSSPP_PLATFORM(UWP)
+-	page->Setting(&g_Config.iGPUBackend).EnabledFunc([] { return !std::getenv("EASYPSP_DRM") && HasBackendChoice(); }).Setup([host](View *view) {
++	page->Setting(&g_Config.iGPUBackend).EnabledFunc([] { return false; }).Setup([host](View *view) {
+ 		PopupMultiChoice *renderingBackendChoice = static_cast<PopupMultiChoice *>(view);
+ 		renderingBackendChoice->SetPreOpenCallback([host](UI::PopupMultiChoice *choice) {
+ 			// Don't filter until the last possible moment, since it involves trying to initialize Vulkan, if we were
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -2259,9 +2259,10 @@
+ 		SDL_free(displayIDs);
+ 		return 1;
+ 	}
+-	g_DesktopWidth = displayMode->w;
+-	g_DesktopHeight = displayMode->h;
+-	g_RefreshRate = displayMode->refresh_rate >= 1.0f && displayMode->refresh_rate <= 1000.0f ? displayMode->refresh_rate : 60.0f;
++	// The SDL offscreen display has no relationship to the physical DSI panel.
++	g_DesktopWidth = 1280;
++	g_DesktopHeight = 720;
++	g_RefreshRate = 60.0f;
+ 	SDL_free(displayIDs);
+ 
+ 	// TODO: Should only call this if we actually intend to use OpenGL.
+@@ -2347,6 +2348,10 @@
+ 		Core_ListenLifecycle(easypsp_duo::ResetPauseView);
+ 	NativeInit(argc, (const char **)argv, cmdLineOptions, path, external_dir, nullptr);
+ 
++	g_Config.bFullScreen = false;
++	g_Config.bEasypspDuoEnabled = false;
++	g_display.pixel_xres = 1280;
++	g_display.pixel_yres = 720;
+ 	// Use the setting from the config when initing the window.
+ 	if (g_Config.bFullScreen) {
+ 		mode |= SDL_WINDOW_FULLSCREEN;
+@@ -2370,57 +2375,15 @@
+ 			h = g_Config.iWindowHeight;
+ 	}
+ 
+-	const bool easypspDrm = EasypspDrm_Wanted();
+-	if (easypspDrm) EasypspDuo_InitKeyboard();
+-	struct DrmSession {
+-		~DrmSession() { EasypspDrm_Close(); }
+-	} drmSession;
+-	if (easypspDrm) {
+-		if (!EasypspDrm_Open(g_Config.iEasypspScreen)) {
+-			fprintf(stderr, "EasyPSP could not open the selected DRM panel.\n");
+-			SDL_Quit();
+-			return 1;
+-		}
+-		g_RefreshRate = EasypspDrm_DisplayMode(&w, &h);
+-		fprintf(stderr, "EASYPSP_DRM game display %dx%d %.3f Hz\n", w, h, g_RefreshRate);
+-		g_drmPanelPixels = {w, h};
+-		g_DesktopWidth = w;
+-		g_DesktopHeight = h;
+-		g_Config.iGPUBackend = (int)GPUBackend::VULKAN;
+-	}
+-
+-	// Switch away from Vulkan if not available.
++	const bool easypspDrm = false;
++	if (!vulkanMayBeAvailable) {
++		fprintf(stderr, "RG52: Vulkan with VK_KHR_display is required.\n");
++		return 1;
++	}
++	g_Config.iGPUBackend = (int)GPUBackend::VULKAN;
+ 	int fallbackGPUBackend = -1;
+-	switch ((GPUBackend)g_Config.iGPUBackend) {
+-	case GPUBackend::VULKAN:
+-		if (!vulkanMayBeAvailable) {
+-			fprintf(stderr, "Vulkan is not available, switching to OpenGL.\n");
+-			g_Config.iGPUBackend = (int)GPUBackend::OPENGL;
+-		} else {
+-			fallbackGPUBackend = (int)GPUBackend::OPENGL;
+-		}
+-		break;
+-	case GPUBackend::OPENGL:
+-		fallbackGPUBackend = (int)GPUBackend::VULKAN;
+-		break;
+-#if PPSSPP_PLATFORM(MAC)
+-	case GPUBackend::METAL:
+-		fallbackGPUBackend = vulkanMayBeAvailable ? (int)GPUBackend::VULKAN : (int)GPUBackend::OPENGL;
+-		break;
+-#endif
+-	default:
+-		fprintf(stderr, "Unknown GPU backend %d, switching to Vulkan.\n", g_Config.iGPUBackend);
+-		g_Config.iGPUBackend = (int)GPUBackend::VULKAN;
+-		fallbackGPUBackend = (int)GPUBackend::OPENGL;
+-		break;
+-	}
+-
+-	if (easypspDrm) {
+-		g_Config.iGPUBackend = (int)GPUBackend::VULKAN;
+-		fallbackGPUBackend = -1;
+-	}
+ 	SDL_Window *window = nullptr;
+-	WindowDesc windowDesc;
++	WindowDesc windowDesc{};
+ 	auto initializeBackend = [&](GPUBackend backend, GraphicsContext **graphicsContext, std::string *errorMessage) -> bool {
+ 		GraphicsContext *ctx = nullptr;
+ 		if (backend == GPUBackend::OPENGL) {
+@@ -2455,7 +2418,7 @@
+ 		} else {
+ 			// Use a local copy of mode: this flag combination is Vulkan-specific, and if we fall back to
+ 			// OpenGL below, we don't want SDL_WINDOW_VULKAN to stick around and get OR'd in there too.
+-			Uint32 vulkanMode = easypspDrm ? SDL_WINDOW_HIDDEN : mode | SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN;
++			Uint32 vulkanMode = SDL_WINDOW_HIDDEN;
+ 			window = SDL_CreateWindow("Initializing graphics...", w, h, (SDL_WindowFlags)vulkanMode);
+ 			if (!window) {
+ 				if (errorMessage) {
+@@ -2468,9 +2431,7 @@
+ 			}
+ 
+ 			// Overwrite the surface init params with what we need for Vulkan..
+-			if (!easypspDrm && !DetermineVulkanWindowSystem(window, &windowDesc, errorMessage)) {
+-				return false;
+-			}
++			windowDesc.winsys = WINDOWSYSTEM_DISPLAY;
+ 			// NOTE : This should match the lines below in the Vulkan case.
+ 			auto *vulkan = new VulkanGraphicsContext();
+ 			if (easypspDrm) vulkan->SetEasypspDrm();
+--- a/Common/GPU/Vulkan/VulkanLoader.cpp
++++ b/Common/GPU/Vulkan/VulkanLoader.cpp
+@@ -567,6 +567,8 @@
+ 	const char *platformSurfaceExtension = VK_KHR_ANDROID_SURFACE_EXTENSION_NAME;
+ #elif defined(VK_USE_PLATFORM_METAL_EXT)
+ 	const char * const platformSurfaceExtension = VK_EXT_METAL_SURFACE_EXTENSION_NAME;
++#elif defined(VK_USE_PLATFORM_DISPLAY_KHR)
++	const char *platformSurfaceExtension = VK_KHR_DISPLAY_EXTENSION_NAME;
+ #else
+ 	const char *platformSurfaceExtension = nullptr;
+ #endif
+--- a/Common/GPU/Vulkan/VulkanContext.cpp
++++ b/Common/GPU/Vulkan/VulkanContext.cpp
+@@ -1170,7 +1170,7 @@
+ 		huangzihan China
+ 		*/
+ 
+-		if(!vkGetPhysicalDeviceDisplayPropertiesKHR || 
++		if(!vkCreateDisplayPlaneSurfaceKHR || !vkGetPhysicalDeviceDisplayPropertiesKHR ||
+ 		   !vkGetPhysicalDeviceDisplayPlanePropertiesKHR || 
+ 		   !vkGetDisplayModePropertiesKHR || 
+ 		   !vkGetDisplayPlaneSupportedDisplaysKHR || 
+@@ -1259,6 +1259,16 @@
+ 			}
+ 		}
+ 
++		// RG52 Mini: landscape games, portrait DSI. Prefer a native landscape mode.
++		if (!mode_found) {
++			for (i = 0; i < mode_count; ++i) {
++				const VkExtent2D extent = mode_props[i].parameters.visibleRegion;
++				if (extent.width == (uint32_t)g_display.pixel_yres && extent.height == (uint32_t)g_display.pixel_xres) {
++					display_mode = mode_props[i].displayMode;
++					break;
++				}
++			}
++		}
+ 		// Free the mode list now.
+ 		delete [] mode_props;
+ 
+@@ -1330,8 +1340,9 @@
+ 		}
+ 	
+ 		// Finally, create the vulkan surface.
+-		image_size.width = g_display.pixel_xres;
+-		image_size.height = g_display.pixel_yres;
++		image_size.width = mode_found ? g_display.pixel_xres : g_display.pixel_yres;
++		image_size.height = mode_found ? g_display.pixel_yres : g_display.pixel_xres;
++		fprintf(stderr, "RG52: VK_KHR_display %ux%u\n", image_size.width, image_size.height);
+ 
+ 		display.displayMode = display_mode;
+ 		display.imageExtent = image_size;
+@@ -1671,6 +1682,11 @@
+ 		preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+ 	}
+ 
++	// Follow dArkOS's PPSSPP patch 010 when the driver reports no rotation.
++	if (preTransform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR && swapChainExtent_.width < swapChainExtent_.height) {
++		g_display.rotation = DisplayRotation::ROTATE_90;
++		g_display.rot_matrix.setRotationZ90();
++	}
+ 	swapchainTransformMismatch_ = preTransform != surfCapabilities_.currentTransform;
+ 
+ 	// Only log transforms if relevant.

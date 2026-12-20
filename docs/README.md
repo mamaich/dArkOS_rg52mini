@@ -669,6 +669,12 @@ and not installed.
 
 In master for 1.14, not released yet (VERSION says 1.14):
 
+- PSP starts in [EasyPSP 0.0.5](https://github.com/artmanul7/easypsp/releases/tag/v0.0.5)
+  by default on new images. It has Smart Frameskip and can download aspect
+  ratio patches from its settings. The original PSP format is still the
+  default. In EMULATOR SETTINGS choose `standalone` for the previous PPSSPP.
+  The two have separate settings and saves. On an updated card with a saved
+  emulator choice, select `easypsp` to try it. PSP Minis is unchanged.
 - The 3DS draws with malisx2 instead of Arm's driver: the same fps in
   Castlevania, Luigi's Mansion, Super Mario 3D Land and Sonic Generations, at
   2-6 points less CPU of the four cores (Arm's driver keeps a thread of its own
