@@ -802,6 +802,11 @@ In master for 1.14, not released yet (VERSION says 1.14):
   (`-071`). And a line of the core's log with a "%" in it was read by
   RetroArch as a format (`-070`). KNOWN-ISSUES.md, "3DS: a scene far under
   full speed".
+- 3DS: the core's profile retrained on the whole 1.14 series (NCE, the frame
+  skip), in play from the owner's save states (2026-12-20): the same fps at
+  the 60 fps limit with RetroArch 2-3 points of a core lower, the Luigi's
+  Mansion remake 4% faster in fast forward (86.2 core frames a second
+  against 83.0).
 - RetroArch's XMB menu shows Russian (and any other language that is not
   plain ASCII) instead of question marks: its font setting named a file no
   image had, and RetroArch fell back to a bitmap font with ASCII only. RGUI,

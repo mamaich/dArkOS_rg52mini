@@ -236,9 +236,9 @@ of Fate at a quarter of its speed").
    a few `.ota-new` beside the shaders (the files of 2026-11-28 are in
    `/home/ark/comptest/pmhook`); after it, the image's installer, no `.git`, no
    `.ota-new`, the hooks' lines in the update's log.
-   The 3DS core of the image is the first built with the frame skip (068-071)
-   and the profile together (the console's runs were test builds without the
-   profile): Frame Skip shows in Quick Menu → Core Options → Graphics;
+   The 3DS core of the image has the profile retrained on the whole series
+   (2026-12-20; the frame skip's runs on the console were on the 2026-12-17
+   profile, whose recipe build has the same code byte for byte): Frame Skip shows in Quick Menu → Core Options → Graphics;
    Luigi's Mansion 2's title screen logs "frame skip: on" and Castlevania:
    Mirror of Fate holds 59-60 from the owner's state; a 3DS game on a TV, which
    the frame skip has not seen.
