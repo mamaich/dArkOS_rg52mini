@@ -241,6 +241,28 @@ sudo drops the environment.
 Programs in the chroot that pick features at run time see the A53's (fp, asimd,
 aes, pmull, sha1, sha2, crc32), as on the device; "max" offered them SVE.
 
+## EasyPSP on the RG52 Mini
+
+`build_easypsp.sh` runs after `build_sdl3.sh`. The SHA-256 pins the GPL
+source archive from [EasyPSP v0.0.5](https://github.com/artmanul7/easypsp/releases/tag/v0.0.5).
+It includes the PPSSPP 2.0 tree, its submodules and SDL3_ttf. The image
+builds the latter for EasyPSP alone and uses the system SDL3. Check that
+libcurl is found at configure time. A build without it cannot fetch patches.
+On a rebuild the cache key covers the recipe, patch, defaults, pad mapping
+and the SDL3 build. No port download or driver replacement on the device.
+
+`easypsp/rg52.patch` adapts [the RG52 rotation patch](https://github.com/mamaich/rk3566_core_builds/blob/919041078625df8e17766ca7ae11929f912dddbb/patches/ppsspp-patch-010-rk3562-vulkan-rotation.patch)
+to the EasyPSP sources. SDL3 handles input and sound. Vulkan uses
+`VK_KHR_display` directly. The Mali driver can present a 1280Г—720 mode
+even on the portrait panel. Only turn the picture for a portrait extent
+when the driver provides no rotation.
+
+The binary lives in `/opt/easypsp`. The PSP launcher sets the profile on
+the ROM card. Under `psp/easypsp/ppsspp/PSP/`, `SYSTEM` holds the INIs and
+`SAVEDATA` the in-game saves. To carry over progress, copy the game's folder
+from `psp/ppsspp/PSP/SAVEDATA` with both emulators closed. Keep any existing
+save backed up. No automatic import of settings or save states.
+
 ## Patches that no other page describes
 
 Most of our patches are described where their effect is (KNOWN-ISSUES.md,

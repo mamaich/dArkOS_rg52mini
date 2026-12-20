@@ -128,6 +128,7 @@ source ./build_gl4esfix.sh
 source ./build_trigaxesoff.sh
 source ./build_gl4es.sh
 source ./build_sdl3.sh
+source ./build_easypsp.sh
 if [[ "${BUILD_RKMPP_FFMPEG}" == "y" ]]; then
   source ./build_ffmpeg.sh
 fi

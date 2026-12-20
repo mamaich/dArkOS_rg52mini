@@ -21,7 +21,7 @@
 <string name="ShowBattery" value="icon" />
 <string name="TransitionStyle" value="instant" />
 <string name="amiga.emulator" value="retroarch" />
-<string name="ppsspp.emulator" value="standalone" />
+<string name="ppsspp.emulator" value="easypsp" />
 <string name="subset.Color" value="blue" />
 <string name="subset.Emulationstation Screen" value="ES Fullscreen" />
 <string name="GameLoadingIMode" value="pic" />
