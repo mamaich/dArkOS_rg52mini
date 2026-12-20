@@ -167,10 +167,24 @@ of Fate at a quarter of its speed").
   the atomics' helper 2.0 %). Not looked into: which pages the game reads
   there, and why that code runs in the recompiler.
 - Where the GPU is the limit, 062 makes the emulated time slow down
-  (Luigi's Mansion 2's title screen: 21 % of full speed against 30 %, the
-  same 6 game frames a second). GammaOS's answers are its frame skip and
-  the eager hold (an early list interrupt held back by the host GPU's lag);
-  the eager hold is not ported.
+  (Luigi's Mansion 2's title screen: 21 % of full speed against 30 %).
+  GammaOS's answers are its frame skip and the eager hold (an early list
+  interrupt held back by the host GPU's lag). The frame skip is ported (068,
+  with 069-071; the owner, 2026-12-20: in every game, as in GammaOS, into
+  1.14): 37 % on that screen (KNOWN-ISSUES.md, "3DS: a scene far under full
+  speed"). The eager hold is not ported.
+- The frame skip never decides in a game that hands both eyes to the screen
+  in one transfer (the Luigi's Mansion remake, Sonic Lost World; the same in
+  GammaOS). Both hold full speed, so nothing is lost today. Taking a buffer
+  of 480-512 x 400 for the top screen's picture needs picture tests of its
+  own first.
+- The owner, 2026-12-20: a fractional internal resolution for the 3DS is not
+  taken for now (GammaOS's newer tree has a `ResScale` through the
+  rasterizer cache; ours takes whole factors only). GammaOS's GPU hold per
+  title (their azahar-gpu-hold-per-title.diff: a list of titles, or 64
+  writes to the null page and a reset with the hold on) waits for GammaOS's
+  own recheck on the console, then the owner decides; 1.14 keeps the hold on
+  for every title (054).
 - Luigi's Mansion 2's start at 18 fps: bound by fragment shading (the
   lighting), not by passes (candidate 065 took them from 28.7 to 8.7 with no
   gain). The lighting savings (candidate 063) and malisx2's compiler are the
@@ -222,6 +236,12 @@ of Fate at a quarter of its speed").
    a few `.ota-new` beside the shaders (the files of 2026-11-28 are in
    `/home/ark/comptest/pmhook`); after it, the image's installer, no `.git`, no
    `.ota-new`, the hooks' lines in the update's log.
+   The 3DS core of the image is the first built with the frame skip (068-071)
+   and the profile together (the console's runs were test builds without the
+   profile): Frame Skip shows in Quick Menu → Core Options → Graphics;
+   Luigi's Mansion 2's title screen logs "frame skip: on" and Castlevania:
+   Mirror of Fate holds 59-60 from the owner's state; a 3DS game on a TV, which
+   the frame skip has not seen.
 7. The release notes in general words, the draft beside the scripts in
    `~/rg52/sess19` (not in the repo): 1.13's two known issues fixed; the NPU
    more robust (a picture that stops is no longer frozen on screen); the

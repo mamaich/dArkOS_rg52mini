@@ -790,6 +790,18 @@ In master for 1.14, not released yet (VERSION says 1.14):
   asynchronous GPU, with their run loop's idle rewind and spin turns
   (`azahar-patch-061`, `-062`; KNOWN-ISSUES.md, "3DS: the Luigi's Mansion
   remake at 56 fps").
+- 3DS: an automatic frame skip, GammaOS's, in every game (the owner,
+  2026-12-20). While a game runs far under full speed because the GPU is
+  behind, the drawing of every other frame is left out: the game gets closer
+  to full speed and shows fewer pictures (Luigi's Mansion 2's title screen:
+  37 % of full speed against 21 %, 10.9 pictures a second against 12.5). A
+  game at full speed or near it loses no picture. Quick Menu → Core Options
+  → Graphics → Frame Skip turns it off (`azahar-patch-068`, `-069`). Found
+  on the way: with the GPU's thread a refresh showed, at random, the picture
+  swapped in at it or the one before, in every game; it shows its own now
+  (`-071`). And a line of the core's log with a "%" in it was read by
+  RetroArch as a format (`-070`). KNOWN-ISSUES.md, "3DS: a scene far under
+  full speed".
 - RetroArch's XMB menu shows Russian (and any other language that is not
   plain ASCII) instead of question marks: its font setting named a file no
   image had, and RetroArch fell back to a bitmap font with ASCII only. RGUI,

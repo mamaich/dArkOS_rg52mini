@@ -1123,6 +1123,163 @@ The fix:
   card, in `retroarch*/retroarch.cfg` and `.bak`. It does so only while
   `/home/ark/Cabin-Bold.ttf` is missing; a font the user chose stays.
 
+## 3DS: a scene far under full speed: the automatic frame skip; a refresh that showed the picture before its own (2026-12-20) — in 1.14
+
+**What was seen.** Where the host GPU is the limit, a 3DS game runs in slow
+motion: Luigi's Mansion 2's title screen at 21 % of full speed, with Mali at
+90 % and the emulation waiting 60 ms a refresh for the GPU's thread.
+GammaOS's azahar-nano has an automatic frame skip for that, and the owner
+asked for it in every game, as there (2026-12-20).
+
+**What it does** (`azahar-patch-068-frame-skip.patch`: GammaOS azahar-nano
+0eed216c's, ported to the libretro core; `-069` keeps the right eye skip's
+frame windows right beside it). While a game runs far under full speed
+because the host GPU is behind, the GPU work of every other frame is left
+out: from one swap of the top screen to the next, no draw into a picture a
+screen shows, no fill clearing one, no transfer onto a screen. Everything
+else of the frame is done, so game time and sound go on, and the screen keeps
+its last picture for that frame. Never two frames in a row.
+
+| Luigi's Mansion 2's title screen | speed | pictures a second |
+|---|---|---|
+| Frame Skip Auto | 37 % (22.0 emulated refreshes a second) | 10.9 |
+| Frame Skip Off | 21 % (12.5) | 12.5 |
+
+**The rule.** The frame skip comes on when the game runs under 98 % with the
+host over 16.7 ms behind, and goes off after a second with the host under
+8 ms behind (GammaOS's `frameskip_rule=lag`; "behind" is the age of the
+oldest Vulkan submission not finished, or twice the emulation thread's wait
+for the GPU's threads, whichever is larger). While it is on, a frame is left
+out when the host is 8 ms or more behind, the emulation is 8 ms or more
+behind real time and under 90 % of full speed, and the frame before was
+drawn. The last two conditions are dArkOS's, and so is the rest of this
+list; each item is something the port did wrong on the console first:
+
+- A frame left out is a present held. In a libretro core retro_run then went
+  on to the next frame, so two emulated frames ran in one refresh of the
+  display and a game at full speed with the frame skip on ran at 150 %
+  (Luigi's Mansion 2's opening screens). The core now keeps the emulation's
+  lead or lag against real time at each emulated refresh, and a held present
+  ends retro_run with a duplicate frame unless the emulation is behind.
+- The wait in the present is RetroArch's vertical sync as much as the GPU
+  (11.5 ms a refresh in a game at full speed). It is not counted as the
+  host being behind.
+- Frames were left out whenever the GPU lagged, also at full speed:
+  Castlevania: Mirror of Fate at 60 frames a second with Mali at 90 % lost
+  four or five pictures a second for nothing. Hence "behind real time".
+- Near full speed a left-out frame buys little here. RetroArch runs the core
+  once a display refresh, and a left-out frame with the next one takes two
+  refreshes unless both fit in one; at speed s a frame left out buys
+  2 x (1/s - 1) refreshes: a whole one at 67 %, a fifth at 90 %, a twelfth
+  at 96 %. With the limit at 96 % Castlevania lost 20-27 pictures in 20 s of
+  play around two seconds at 92-95 %. Hence "under 90 %".
+- GammaOS leaves a game under half speed alone (a load, a menu). Luigi's
+  Mansion 2's title screen sits at a fifth of full speed with the GPU the
+  limit, so that clause is gone; the host's lag as measured here is zero in
+  a load.
+- A safeguard: no new picture for five frames while frames are left out
+  draws four frames in a row, and a second time within 3 s rests the frame
+  skip for 10 s. A frame left out for 8 refreshes with no top screen swap to
+  end it is ended.
+
+**Where it does nothing.**
+
+- A game at full speed or near it. Super Mario 3D Land and Sonic Generations
+  never turn it on. Castlevania: Mirror of Fate in play, with the frame skip
+  and without in turns: 59.5 and 58.8 retro_run calls a second against 59.7
+  and 59.5; in the last 20 s of each run no frame is left out in one and 11
+  in the other, in half a second under 90 %.
+- A game that hands both eyes to the screen in one transfer: the Luigi's
+  Mansion remake (512x400 onto 480x400) and Sonic Lost World (480x400 onto
+  480x400). The decision is made at a frame's first transfer out of a buffer
+  of the top screen's size (240x400), and that never comes. The same in
+  GammaOS. Both games hold full speed here; taking a two-eye buffer for a
+  screen's picture would run the leave-out rules on a path no picture test
+  has seen, so it waits (TODO.md).
+- RetroArch's fast forward, slow motion, frame stepping and rewind (asked of
+  RetroArch every 16th retro_run), so measurements without the 60 fps limit
+  stay comparable; the OpenGL renderer (only the Vulkan one holds a present).
+
+**What it costs where it works.** Pictures: Luigi's Mansion 2's title screen
+shows 10.9 a second instead of 12.5. Castlevania's eight heavy seconds after
+a state load run at 68-83 % with 23-35 pictures a second, against 59-69 %
+with 35-41: the CPU is the limit there as well, and a left-out frame buys
+less than a refresh.
+
+**The switch:** Quick Menu → Core Options → Graphics → Frame Skip, Auto
+(default) or Off, read at each frame.
+
+**A refresh that showed the picture before its own**
+(`azahar-patch-071-swap-before-present.patch`; every 3DS game, with the
+frame skip or without). With the GPU's thread (the asynchronous GPU of 049),
+the game's buffer swap is applied at the vertical blank and was queued for
+that thread, and the present of the same refresh followed on the emulation
+thread at once, reading the framebuffer registers the other thread was about
+to write. Which came first was a matter of a thread's wake-up, so a present
+showed either the buffer swapped in at its refresh or the one before; each
+change of that order is a picture shown for two refreshes and another not
+shown at all. Luigi's Mansion 2, from the frame skip's trace: in the opening
+screens at full speed 298 presents showed their own refresh's swap and 23
+the one before, with a change of order every 0.4 s; on the title screen
+1130 the one before and 214 their own, 408 changes in 28 s. Now the swap is
+applied on the emulation thread when the GPU's thread has nothing queued or
+running (the case at the vertical blank, where it is drained first), and the
+thread is drained once more right before the present. After it all 1425
+presents of a run of the title screen show their own swap. GammaOS's
+synchronous present has the same order of events (told on 2026-12-20). The
+frame skip's safeguard above tripped on this: a few presents in a row on the
+wrong side showed no new picture for five frames.
+
+**A log line was a printf format**
+(`azahar-patch-070-log-line-not-a-format.patch`). The libretro log backend
+handed each finished line to RetroArch's log callback as the format string,
+so a "%" in a line was read as a conversion:
+"speed 151 % active 1" came out as "speed 151  0x1.565707320293p+583ctive 1",
+and a line with "%s" in it (a file name, a title) would have read whatever
+was on the stack. The line now goes through "%s".
+
+**Checked on the console** (2026-12-20; malisx2, NCE, 60 fps limit, the SoC
+at 54-62 C before each run and the CPU at its full 2016 MHz; test builds
+without the image's profile):
+
+- The table above, and the five other games: the Luigi's Mansion remake 59.8,
+  Super Mario 3D Land 60.0, Sonic Generations 59.9, Sonic Lost World 60.0 and
+  Castlevania as above, in retro_run calls a second. The emulation thread's
+  CPU time a frame in Castlevania is the same with the frame skip allowed and
+  not (11.5-11.9 ms and 11.5-12.1 ms over four runs).
+- Blue frames (the test of "3DS: a blue top screen after a state load":
+  Super Mario 3D Land, the owner's state loaded 25 times, every frame of the
+  7 s after each load captured): none in Auto, where nothing is left out in
+  that game, and none with every other frame left out by force (1729 of
+  6886 frames).
+- With every other frame left out by force, screenshots at six moments of
+  Castlevania, Super Mario 3D Land and Sonic Generations: the picture is
+  whole, and Sonic Generations' own clock goes on at full speed.
+- A save and a load in play in the Luigi's Mansion remake and in
+  Castlevania: the game goes on.
+- The switch: with Frame Skip Off in the core options, Luigi's Mansion 2's
+  title screen runs at 21 % and the log says "not allowed at frame 13 (the
+  core option is Off)".
+- RetroArch's fast forward switched on in Castlevania: "not allowed at frame
+  2712 (RetroArch fast forward, slow motion, frame stepping or rewind)".
+- The five games, the forced runs, the blue frame test and the saves were run
+  before the speed limit joined the rule; the code that leaves a frame out is
+  the same. Not checked: HDMI.
+
+**Reading the speed.** With presents held, retro_run calls a second are no
+longer the game's speed: a retro_run may hold two emulated frames, or end
+without a new picture. The core's log has the truth (`HW_GPU`, "frame skip:"):
+on and off with the speed and the lags, and every 2 s while the frame skip is
+allowed a line with the emulated refresh reached ("to frame N"), the frames
+turned and left out and why. Speed is the refresh counter against the
+clock.
+
+**Test switches** (environment): `sys_gammaos_azahar_nano_frameskip=0` or
+`1` (over the core option), `_frameskip_force=1` (every other frame from the
+start, whatever the speed), `_frameskip_deep`, `_frameskip_sampled=0`,
+`_frameskip_screen_only=0`, `_frameskip_keep_new=1`,
+`_frameskip_draw_overrules=0` (the patch's header).
+
 ## 3DS: 40 fps for 13 seconds after a state load and again every 75 seconds: the dead work tracker's walk (2026-12-20) — in 1.14
 
 **What was seen.** With the realtime audio's loop gone (the next section),
@@ -1541,6 +1698,17 @@ On the console (nce8-nce10, NCE, malisx2):
 GammaOS measured the same (Super Mario 3D Land 61.8 against 60.8, Luigi's
 Mansion 2 32.8 against 29.9). Every game keeps mode 3;
 `sys_gammaos_azahar_nano_async_gpu=N` still sets another for tests.
+
+**A black remake is not always the GPU's thread: the system region.** With
+the 3DS's region set to Japan the European remake (the owner's Russian ROM)
+draws nothing after its start. GammaOS showed it black on 2026-12-20, three
+runs of three and without a write to the null page, with region Japan left
+in the owner's settings; with Auto it starts. The same in this core with
+Quick Menu → Core Options → System → 3DS System Region at Japan
+(`citra_region_value`): no draw in the 24 s before a state is loaded, where
+with Auto the game draws from the fourth second; a state loaded then runs at
+59.8, as it carries a started game. Auto is the default and the image does
+not set the option, so look at it before the holds when a game stays black.
 
 ## Ports: a generic pad was no controller on cards written from 1.13 (2026-11-28) — fixed for 1.14
 
