@@ -4,6 +4,8 @@
     cd dArkOS_rg52mini
     make rg52mini
 
+The RG52 Mini recipe builds the [optional Metal frontend](../Emulationstation/metal/README.md) with the matching ES executable. Use `RG52_METAL=n make rg52mini` for a clean build without the module. Selecting Metal at runtime is a separate, per-user choice. The first build fetches pinned QuickJS, SkiaSharp and C headers into the component cache.
+
 The first build takes most of a day; later ones are much shorter because the
 Debian rootfs with the build's packages, ccache and every emulator are cached under
 `Arkbuild_package_cache/` and `Arkbuild_ccache/`, and `make clean` leaves both

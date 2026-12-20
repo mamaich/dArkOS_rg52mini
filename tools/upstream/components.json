@@ -73,7 +73,7 @@
     {"name": "piemu", "mode": "follow", "repo": "YonKuma/piemu", "branch": "modernize"},
     {"name": "GameTankEmulator", "mode": "commit", "repo": "clydeshaffer/GameTankEmulator", "branch": "main", "pin": {"file": "rk3562_core_builds/scripts/gametank.sh", "regex": "^commit=\"([0-9a-f]+)\""}, "note": "light: take what upstream has; gametank-patch-002 edits the Makefile's Linux flags and must still apply (b352039 of 2026-11-13 moved that line)"},
     {"name": "ti99sim (rg503 branch)", "mode": "follow", "repo": "christianhaitian/ti99sim", "branch": "rg503"},
-    {"name": "EmulationStation-fcamod (503noTTS)", "mode": "follow", "repo": "christianhaitian/EmulationStation-fcamod", "branch": "503noTTS", "cache": {"file": "Arkbuild_package_cache/rk3562/emulationstation.commit", "regex": "^([0-9a-f]{40})"}},
+    {"name": "EmulationStation-fcamod (503noTTS)", "mode": "commit", "repo": "christianhaitian/EmulationStation-fcamod", "branch": "503noTTS", "pin": {"file": "build_emulationstation-rk3562.sh", "regex": "^ES_COMMIT=([0-9a-f]+)"}},
     {"name": "gl4es", "mode": "commit", "repo": "ptitSeb/gl4es", "pin": {"file": "build_gl4es.sh", "regex": "^GL4ES_COMMIT=([0-9a-f]+)"}},
     {"name": "libmali G52 (JeffyCN mirrors)", "mode": "path", "repo": "JeffyCN/mirrors", "branch": "libmali-next", "path": "lib/aarch64-linux-gnu", "msg_regex": "(?i)G52|bifrost", "pin": {"file": "build_deps.sh", "regex": "JeffyCN/mirrors/([0-9a-f]{40})/"}},
     {"name": "Kodi", "mode": "tag", "repo": "xbmc/xbmc", "pin": {"file": "build_kodi.sh", "regex": "^KODI_VERSION_TAG=(\\S+)"}, "tag_regex": "^\\d+\\.\\d+(\\.\\d+)?-[A-Z][a-z]+$"},

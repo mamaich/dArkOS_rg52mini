@@ -1,0 +1,28 @@
+systemTools(["351Files.sh","Advanced/Backup dArkOS Settings.sh","Advanced/Clear Last Played Collection.sh","Advanced/Controller Tester.sh","Advanced/Disable BIOS Check.sh","Advanced/Disable Fan.sh","Advanced/Enable Quick Mode.sh","Advanced/Fix Audio.sh","Advanced/Fix Global Hotkeys.sh","Advanced/Reset Retroarch32 Core Settings.sh","Advanced/Reset Retroarch32 Settings.sh","Advanced/Reset Retroarch Core Settings.sh","Advanced/Reset Retroarch Settings.sh","Advanced/Restore dArkOS Settings.sh","Advanced/Restore Default BigPEmu Settings.sh","Advanced/Restore Default Drastic Settings.sh","Advanced/Restore Default DSperate settings.sh","Advanced/Restore Default GZdoom Settings.sh","Advanced/Restore Default LZdoom Settings.sh","Advanced/Restore Default PPSSPP Controls.sh","Advanced/Restore ECWolf Joystick.sh","Advanced/Swap Start+Select with FN+Back.sh","Bluetooth.sh","Change Password.sh","Disable Remote Services.sh","Disable USB File Transfer.sh","Enable Remote Services.sh","File Manager.sh","LED Settings.sh","Network Info.sh","PS1 - Delete m3u files.sh","PS1 - Generate m3u files.sh","Remove ._ Files.sh","System Info.sh","Tools/DDR Overclock.sh","Tools/Install.PortMaster.sh","Tools/ThemeMaster.sh","Update.sh","USB Drive Mount.sh","USB Drive Unmount.sh","Wifi.sh"],{clock:false,battery:'icon',hidden:['alg','scummvm','wolf']});
+prefs.theme=1;for(const sys of ['psp','dreamcast','gba','pico-8','3ds','scummvm','wolf'])for(let i=0;i<5;i++)catalog.push({sys,id:sys+i,title:'Test '+i,count:0,last:0,ref:i});boot();frameAt(0,'',{battery:90,net:true});
+const origHostL=_host;let plugged=true;_host=(a,...args)=>a==='hudBattery'?100:a==='hudPowered'?plugged:a==='hudCPU'?[75,1800000,false]:origHostL(a,...args)
+function inputL(k){frameAt(now+80,k)}
+function assertL(v,s){if(!v)throw Error(s)}
+prefs.clockHUD='on';prefs.batteryHUD='text';prefs.quick={};frameAt(now+80,'',{battery:100,net:true,bt:true,powered:true})
+@btPower
+inputL('START');assertL(page==='settings','start');inputL('START');assertL(page==='home'&&!inMenu,'desktop')
+inputL('START');pickMenu(menusByPage.settings.indexOf('design'));inputL('A');inputL('A');assertL(palette,'palette');inputL('START');assertL(!palette&&page==='home','palette back')
+inputL('START');optionPage({title:'Bluetooth',rows:[['Bluetooth','On','btToggle']]});inputL('START');assertL(page==='home'&&!optionStack.length&&!menusByPage.device,'option stack')
+frameAt(now+80,'',{battery:22,net:false,bt:true,powered:true})
+@btOnly
+frameAt(now+80,'',{battery:22,net:true,bt:false,powered:false})
+@noPower
+quickInput('open');render();quickDraw()
+@quickPlug
+for(const clock of ['on','off'])for(const battery of ['icon','off','text'])for(let bits=0;bits<8;bits++){prefs.clockHUD=clock;prefs.batteryHUD=battery;frameAt(now+50,'',{battery:100,bt:bits&1,net:bits&2,powered:bits&4})}
+listFor('library');inputL('START');assertL(modal?.type==='search','search action');inputL('START');assertL(!modal&&page==='games','submit');page='home';
+const usedL=new Set(),ratiosL=new Map(),origText=Context.prototype.fillText;let stageL='',seenL=0,boundsL=0;
+function auditL(s,x,y,max=5000){s=String(s);if(!s)return;const w=this.measureText(s).width,p=Math.min(w,max),a=x-({left:0,center:.5,right:1})[this.textAlign]*p;seenL++;usedL.add(s);if(max<5000&&(a<-.1||a+p>528.1||y<0||y>297)){boundsL++;_host('print','bounds '+[x,y,p,s])}if(w>max){let id=s+' '+max;ratiosL.set(id,[Math.round(max/w*100),languages[prefs.lang],stageL,s,max])}}
+Context.prototype.fillText=auditL
+function checkLangL(i){ prefs.lang=i;page='home';modal=null;options();stageL='home';render(); for(let k of Object.keys(menusByPage)){if(!menusByPage[k].length)continue;page=k;stageL=k;for(let j=0;j<menusByPage[k].length;j++){positions[k]=j;menus()}} page='audioMenu';for(let j=0;j<3;j++){prefs.strength=j?10:0;prefs.gateMode=j;positions.audioMenu=0;menus()} page='led';positions.led=1;for(let j=0;j<ledEffects.length;j++){prefs.lamps.effect=j;menus()} stageL='quick';quickInput('open');for(let p of ['','panelMenu','audioMenu']){quickPage=p;for(let j=0;j<quickKeys().length;j++){quickRow=j;quickDraw();if(!p&&j>=3){quickConfirm=1;quickDraw();quickConfirm=0}}} stageL='stats';prefs.playMS={};openPage(1);render();for(const [n,it] of catalog.entries())prefs.playMS[it.id]=7200000+n*61000;refreshStats();render();listFor('fav');pool=[];view=[];render();listFor('recent');pool=[];view=[];render();stageL='list';listFor('library');render();layout=true;render();for(let j of ['action','platform','puzzle','sim','strategy','racing','sports'])details({...view[0],genre:j});filters();for(let s of [0,1,2]){filter.players=s;filter.sort=s;render()};modal=null; stageL='keyboard';search();for(let j=0;j<modal.names.length;j++){modal.layout=j;render()}exitSearch(false);modal=null;for(let k of ['sleep','restart','shutdown']){stageL='power';modal={type:'powerConfirm',title:T('power'),message:T(k)+'?',action:k,choice:0};overlay();modal=null}}
+for(const [id,v] of Object.entries(lexicon)){assertL(v.length===languages.length&&v.every(s=>s.length),'missing '+id);for(const s of v)usedL.add(s)}
+for(let i=0;i<languages.length;i++)checkLangL(i);
+_host('print','chars '+JSON.stringify([...new Set([...usedL].join(''))].join('')))
+_host('print','ratios '+JSON.stringify([...ratiosL.values()].sort((a,b)=>a[0]-b[0])))
+_host('print','PASS '+languages.length+' locales, '+Object.keys(lexicon).length+' labels, '+seenL+' text samples, '+boundsL+' outside')
+assertL(!boundsL,'bounds')

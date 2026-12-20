@@ -1,0 +1,30 @@
+prefs.theme=1;for(const sys of ['psp','dreamcast','gba','pico-8','3ds','scummvm','wolf'])for(let i=0;i<5;i++)catalog.push({sys,id:sys+i,title:'Test '+i,count:0,last:0,ref:i});boot();frameAt(0,'',{battery:90,net:true});
+function drawQuick(){render();quickDraw()}
+let calls=[],values=[77,50,54,78,50,true],parentHost=_host,mail='',batteryReads=0,badWrite=false;
+_host=(a,...args)=>{if(a==='hudBattery'){batteryReads++;return 67}if(a==='readHudAudio')return mail;if(a==='saveHudAudio'){if(badWrite)return false;mail=args[0];return true}if(a==='panel'){if(args.length)values[args[0]]=args[1];return values.slice()} if(a==='power'||a==='close'||a==='home')calls.push(a);else return parentHost(a,...args)}
+function keys(s){s.split(' ').forEach(quickInput)}
+prefs.hudOS={clock:true,battery:'text'};prefs.quietOutput=true;prefs.strength=2;prefs.gateMode=1;prefs.wakeKeys=false;prefs.lamps={level:1,follow:1,hue:2,effect:1};
+hudStart();keys('open');drawQuick()
+@quick07
+if(quickRoot.join()!=='panelMenu,audioMenu,led,toHome'||quickAudio.includes('quietOutput')||quickAudio.length!==4||!batteryReads)throw Error('root');
+keys('A DOWN DOWN RIGHT');if(values[2]!==56)throw Error('adjust');drawQuick()
+@quickDisplay07
+keys('DOWN DOWN DOWN A');if(values.slice(1,5).join()!=='50,50,50,50')throw Error('reset');keys('DOWN A');if(values.slice(0,5).join()!=='77,50,54,78,50')throw Error('undo display')
+keys('B DOWN A RIGHT DOWN RIGHT');if(prefs.strength!==3||prefs.gateMode!==2||JSON.parse(mail)[0]!==3)throw Error('live sound');drawQuick()
+@quickAudio07
+keys('DOWN A DOWN LEFT DOWN A');if(prefs.strength!==2||prefs.gateMode!==1||prefs.wakeKeys||!prefs.sound||!prefs.quietOutput)throw Error('undo sound');drawQuick()
+@undoQuick07
+keys('UP UP RIGHT');if(!prefs.wakeKeys)throw Error('wake');badWrite=true;keys('LEFT');if(!quickError||!prefs.wakeKeys)throw Error('write rollback');badWrite=false
+keys('B DOWN A');if(prefs.lamps.level||prefs.lamps.effect!==1||prefs.lamps.follow!==1||!prefs.wakeKeys)throw Error('LED off');drawQuick()
+@quickLed07
+keys('DOWN A');drawQuick()
+@quick-home07
+keys('A');if(calls.length)throw Error('unsafe home');keys('A RIGHT A');if(calls.join()!=='home')throw Error('home confirm')
+keys('DOWN');if(quickRow!==0)throw Error('wrap after exit');keys('B');if(calls.join()!=='home,close')throw Error('unexpected command')
+prefs.wakeKeys=false;prefs.lamps.level=1;resumeNative();if(!prefs.wakeKeys||prefs.lamps.level||!prefs.quietOutput)throw Error('resume')
+keys('open');prefs.clockHUD='off';prefs.batteryHUD='off';let readsBefore=batteryReads;drawQuick();if(readsBefore!==batteryReads)throw Error('hidden battery')
+@quickHidden07
+for(let lang=0;lang<9;lang++){prefs.lang=lang;for(let style of ['icon','text','off']){prefs.batteryHUD=style;prefs.clockHUD=style==='icon'?'off':'on';keys('open');drawQuick();keys('A');drawQuick();keys('B DOWN A');drawQuick()}}
+render();quickMeter(0,43)
+@quick-volume07
+_host('print','PASS: 9 locales, root, battery, clock, RGB, display, sound, undo, resume, home only')

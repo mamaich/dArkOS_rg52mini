@@ -1,0 +1,13 @@
+let callsN=[],origN=_host;_host=(a,...z)=>{if(a==='idleConfig'){callsN.push(z);return}return origN(a,...z)}
+prefs.theme=1;catalog.push({sys:'psp',id:'psp1',title:'Game',ref:0});boot();frameAt(0,'',{battery:100,net:true,bt:true,powered:true});
+function tapN(k){frameAt(now+100,k)}
+function assertN(ok,what){if(!ok)throw Error(what)}
+assertN(callsN[0].join()==='5,10','defaults');tapN('START');pickMenu(menusByPage.settings.indexOf('idleMenu'));tapN('A');assertN(page==='idleMenu'&&menuKey()==='dimMinutes','settings')
+@dimN
+tapN('DOWN');assertN(menuKey()==='sleepMinutes','second row')
+@sleepN
+tapN('LEFT');tapN('UP');assertN(callsN.at(-1).join()==='5,5','equal')
+@earlyN
+for(let lang=0;lang<9;lang++){prefs.lang=lang;options();for(const id of ['dimMinutes','sleepMinutes']){assertN(menuKey()===id,id);prefs[id]=0;for(let v of [1,5,10,20,30,0]){tapN('RIGHT');assertN(prefs[id]===v,'step '+v);assertN(currentRows()[cursor()][1]===(v?v+' '+T('minuteShort'):T('off')),'visible')}tapN('DOWN')}}
+prefs.dimMinutes=-2;prefs.sleepMinutes=NaN;setIdleTimers();assertN(callsN.at(-1).join()==='5,10','invalid');tapN('B');assertN(page==='settings','back')
+_host('print','PASS Sleep both timers, 9 locales, choices, defaults and fallback')

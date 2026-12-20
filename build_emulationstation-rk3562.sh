@@ -20,7 +20,18 @@ ES_GOV_NEW='{"performance", "overclock", "ondemand", "powersave"}'
 # Our patches (Emulationstation/patches-rk3562) are applied after the clone;
 # their hash is part of the cache key, so a new or changed one rebuilds ES.
 ES_KEY_SUFFIX="_oc_$(cat Emulationstation/patches-rk3562/*.patch 2>/dev/null | sha1sum | cut -c1-12)"
-if [ -f "Arkbuild_package_cache/${CHIPSET}/emulationstation.tar.gz" ] && [ "$(cat Arkbuild_package_cache/${CHIPSET}/emulationstation.commit)" == "$(curl -s https://api.github.com/repos/christianhaitian/EmulationStation-fcamod/commits/503noTTS | jq -r '.sha')${ES_KEY_SUFFIX}" ]; then
+# The module uses ES C++ types. Rebuild both sides on any ABI or resource change.
+ES_COMMIT=05c25d967ad3bb09d36e53fa3a8e36c2b321a1b9
+es_metal=n
+es_files=(Arkbuild/usr/bin/emulationstation/)
+if [[ "$UNIT" == rg52mini && "${RG52_METAL:-y}" == y ]]; then
+    es_metal=y
+    es_files+=(Arkbuild/usr/lib/rg52-metal/ Arkbuild/usr/share/rg52-metal/)
+    metal_hash=$(find Emulationstation/metal -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+    ES_KEY_SUFFIX+="_metal_${BUILD_ARMHF}_${metal_hash}"
+fi
+ES_KEY_SUFFIX+="_$(sha256sum build_emulationstation-rk3562.sh | cut -c1-12)"
+if [ -f "Arkbuild_package_cache/${CHIPSET}/emulationstation.tar.gz" ] && [ "$(cat Arkbuild_package_cache/${CHIPSET}/emulationstation.commit)" == "${ES_COMMIT}${ES_KEY_SUFFIX}" ]; then
     sudo tar -xvzpf Arkbuild_package_cache/${CHIPSET}/emulationstation.tar.gz
     sudo rm Arkbuild/home/ark/ES_VARIABLES.txt
 else
@@ -31,12 +42,23 @@ else
     sudo rm -rf Arkbuild/home/ark/es-patches
     sudo mkdir -p Arkbuild/home/ark/es-patches
     sudo cp Emulationstation/patches-rk3562/*.patch Arkbuild/home/ark/es-patches/
+    if [[ $es_metal == y ]]; then
+        source Emulationstation/metal/build.sh
+        stage_metal || exit 1
+    fi
     call_chroot "cd /home/ark &&
       source ES_VARIABLES.txt &&
       rm ES_VARIABLES.txt &&
-      git clone --recursive --depth=1 https://github.com/christianhaitian/EmulationStation-fcamod -b 503noTTS &&
+      git init -q EmulationStation-fcamod &&
       cd EmulationStation-fcamod &&
-      git submodule update --init &&
+      git remote add origin https://github.com/christianhaitian/EmulationStation-fcamod.git &&
+      git fetch -q --depth=1 origin ${ES_COMMIT} &&
+      git checkout -q --detach FETCH_HEAD &&
+      git submodule update --init --recursive &&
+      if [ '$es_metal' = y ]; then
+        cp -a /home/ark/es-metal metal &&
+        cp metal/MetalBridge.h es-core/src/ || exit 1
+      fi &&
       for p in /home/ark/es-patches/*.patch; do patch -Np1 < \$p || exit 1; done &&
       grep -qF '${ES_GOV_OLD}' es-app/src/SystemData.h &&
       sed -i 's/${ES_GOV_OLD}/${ES_GOV_NEW}/' es-app/src/SystemData.h &&
@@ -55,7 +77,10 @@ else
     if [ -f "Arkbuild_package_cache/${CHIPSET}/emulationstation.commit" ]; then
       sudo rm -f Arkbuild_package_cache/${CHIPSET}/emulationstation.commit
     fi
-    sudo tar -czpf Arkbuild_package_cache/${CHIPSET}/emulationstation.tar.gz Arkbuild/usr/bin/emulationstation/
+    if [[ $es_metal == y ]]; then
+        install_metal || exit 1
+    fi
+    sudo tar -czpf Arkbuild_package_cache/${CHIPSET}/emulationstation.tar.gz "${es_files[@]}"
     sudo git --git-dir=Arkbuild/home/ark/EmulationStation-fcamod/.git --work-tree=Arkbuild/home/ark/EmulationStation-fcamod rev-parse HEAD | sed "s/\$/${ES_KEY_SUFFIX}/" | sudo tee Arkbuild_package_cache/${CHIPSET}/emulationstation.commit > /dev/null
     sudo rm -rf Arkbuild/home/ark/es-patches
 fi
@@ -132,6 +157,12 @@ if [ -f "Emulationstation/emulationstation.sh.${UNIT}" ]; then
   sudo cp Emulationstation/emulationstation.sh.${UNIT} Arkbuild/usr/bin/emulationstation/emulationstation.sh
 else
   sudo cp Emulationstation/emulationstation.sh.353m Arkbuild/usr/bin/emulationstation/emulationstation.sh
+fi
+
+if [[ $es_metal == y ]]; then
+  # The launcher wrapper is a sibling of ES so it does not count as a game for HDMI.
+  sudo sed -i 's|^        "\$esdir/emulationstation" "\$@"$|        /bin/bash /usr/lib/rg52-metal/session.sh "$@"|' Arkbuild/usr/bin/emulationstation/emulationstation.sh
+  sudo grep -q '/usr/lib/rg52-metal/session.sh' Arkbuild/usr/bin/emulationstation/emulationstation.sh || exit 1
 fi
 
 sudo cp Emulationstation/fonts/* Arkbuild/usr/bin/emulationstation/resources/
