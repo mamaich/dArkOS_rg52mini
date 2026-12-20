@@ -153,12 +153,24 @@ of Fate at a quarter of its speed").
   realtime audio's loop with RetroArch's audio wait, fixed by 066 (56.3-56.7
   in the same 15 s). The guest's clock under NCE and more swapchain images
   were tried and are not it (the runs differed by where the plateau fell).
-  Open: its first 12 seconds after a state load at 40 fps, the long frames
-  at 30-33 ms of CPU instead of 15-17, with no faults or signals to explain
-  it; needs a profiler on the console (linux-perf unpacked into comptest, as
-  on 2026-11-08). And the 4 seconds at 46-53 fps around a stall of
-  120-170 ms in that place: GammaOS's idle rewind, spin turns, learned list
-  interrupts and owed wait (candidates 061 and 062) take it to 59.6-59.7.
+  Its 12 seconds at 40 fps after a state load, back every 75 s of play, were
+  the dead work tracker's walk on each CPU read (067, found with perf on the
+  console). The 4 seconds at 46-53 fps around a stall of 120-170 ms went
+  with GammaOS's learned list interrupts and owed wait (062, with 061):
+  59.7.
+- The remake's emulation thread at full speed (perf, 5 s): 46 % in the
+  core, 19 % in the recompiler's code although NCE is on, 12 % in the
+  game's own code, 11 % in the kernel. About 18 % of the thread is the slow
+  path of single reads and writes of cached memory (`Memory::Read32` 4.6 %,
+  `AsyncGpuDrain` 2.7 %, `GPU::CpuAccess` 2.6 %, the rasterizer cache's
+  `InvalidateRegion` 2.4 % and `FlushRegion` 1.5 %, `Write32` 2.0 %,
+  the atomics' helper 2.0 %). Not looked into: which pages the game reads
+  there, and why that code runs in the recompiler.
+- Where the GPU is the limit, 062 makes the emulated time slow down
+  (Luigi's Mansion 2's title screen: 21 % of full speed against 30 %, the
+  same 6 game frames a second). GammaOS's answers are its frame skip and
+  the eager hold (an early list interrupt held back by the host GPU's lag);
+  the eager hold is not ported.
 - Luigi's Mansion 2's start at 18 fps: bound by fragment shading (the
   lighting), not by passes (candidate 065 took them from 28.7 to 8.7 with no
   gain). The lighting savings (candidate 063) and malisx2's compiler are the

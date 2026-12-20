@@ -1123,6 +1123,96 @@ The fix:
   card, in `retroarch*/retroarch.cfg` and `.bak`. It does so only while
   `/home/ark/Cabin-Bold.ttf` is missing; a font the user chose stays.
 
+## 3DS: 40 fps for 13 seconds after a state load and again every 75 seconds: the dead work tracker's walk (2026-12-20) — in 1.14
+
+**What was seen.** With the realtime audio's loop gone (the next section),
+the Luigi's Mansion remake still ran at 39-40 fps for the first twelve
+seconds after a state load, with the CPU and the GPU far from busy. A trace
+of 170 s showed the same phase coming back in the middle of play:
+
+| the remake, retro_run calls per second after LOAD_STATE | seconds 5-17 | 80-93 | 154-168 | between |
+|---|---|---|---|---|
+| before | 39-40 | 39-40 | 39-40 | 56-60 |
+| with 067 | 53-60 | 56-60 | 56-60 | 56-60 |
+
+**Why.** GammaOS's dead work tracker (`Pica::DeadWork`, in
+`azahar-patch-000`) leaves out GPU work whose result is never displayed. It
+learns a frame's sequence of operations first: for 300 frames after a start
+or a state load, and, when it learned nothing, again for 300 after each rest
+of 3600. It is told of every CPU access to memory the rasterizer has cached,
+and for a read it asked whether one of the last two frames' operations wrote
+there by walking all of them, each with its written ranges. A read of such
+memory is itself added to the frame's operations, so the walk grows with the
+reads. The remake reads cached memory all the time: perf on the emulation
+thread, 6 s after a state load, had 35 % of the samples in
+`DeadWork::OnCpuRead`, against 0.65 % once the tracker rests. GammaOS's
+current tree has the same walk (told on 2026-12-20; they take the fix).
+
+**The fix:** `azahar-patch-067-dead-work-written-set.patch`. What each of
+the two frames' operations write is also kept as an interval set, changed
+where the lists are, and the question is asked of the two sets. The answer
+is the same.
+
+**Checked on the console** (2026-12-20, 60 fps limit, the owner's states):
+the table above; Castlevania 59.1, Super Mario 3D Land 60.0, Sonic
+Generations 60.0, Sonic Lost World 60.1, Luigi's Mansion 2's title screen
+18.0, as without the patch; three saves and loads in play in the remake and
+in Castlevania. Castlevania's own seconds at 33-40 fps after a state load
+are not this: its profile there is the same as later in play.
+
+**How it was found:** `linux-perf` unpacked into `/home/ark/comptest/perf`
+(from Debian's packages, with its libraries beside it), `perf record -F 1999
+-t <RetroArch's main thread>` for 5 s, started 6 s after LOAD_STATE. The
+off-CPU profile and the signal counts taken before it showed only that the
+thread was busy, not where.
+
+## 3DS: the Luigi's Mansion remake at 56 fps where the CPU and GPU had room: list interrupts late in emulated time (2026-12-20) — in 1.14
+
+**What was seen.** From the owner's state the remake held 56.3-56.7 fps
+over 15 s (with 060 and 066), in short dips to 46-53 fps around a stall of
+120-170 ms, with RetroArch at 82 % of a core and the GPU at 50-65 %.
+
+**Why.** Under the asynchronous GPU (mode 3) the game is told a command list
+is done when it submits it, as often as a scan of the list finds interrupt
+requests. The scan misses some (a compare value set by an earlier list, a
+list that calls another). Such an interrupt reached the game only when the
+worker got there, and meanwhile the idle game let the emulated clock skip
+ahead: the interrupt came late in emulated time and the frame took a
+refresh more.
+
+**The fix** is GammaOS's (azahar-nano 1.0.9), ported:
+`azahar-patch-062-learned-list-interrupts-owed-wait.patch` counts what a
+list really raises and uses that the next time the same list is submitted,
+and lets the idle game wait for a list that still owes it an interrupt
+instead of skipping the clock. With it comes
+`azahar-patch-061-idle-rewind-spin-turns.patch`, their run loop's idle
+rewind and spin turns. Each has its switch in the environment
+(`sys_gammaos_azahar_nano_learn_irq`, `_owed_wait`, `_idle_rewind`,
+`_spin_turns`, `=0` turns one off).
+
+**Checked on the console** (2026-12-20, the owner's states):
+
+| the remake, 15 s from 25 s after the load | core frames/s |
+|---|---|
+| 060 + 066 | 56.3, 56.7, 56.5 |
+| + 061 + 062 | 59.7, 59.7 |
+| the same, 062's switches off | 55.7 |
+| the same, 061's switches off | 59.8 |
+| fast forward, 061 + 062 on / off | 82.5 / 78.5 |
+
+Castlevania 59.4 (59.6 against 59.5 in fast forward: the GPU is its limit),
+Super Mario 3D Land 60.0 (119.2 against 118.2), Sonic Generations 59.8,
+Sonic Lost World 60.0: as before. Saves and loads in play pass. The gain is
+062's; 061 alone showed none in this place.
+
+**What it costs where the GPU is the limit.** Luigi's Mansion 2's title
+screen (the GPU at 92-95 %) shows 12.4 emulated refreshes a second against
+17.9 without 062, at the same 6.0-6.2 game frames a second: the game now
+takes two refreshes a frame, as on the console, instead of three, and the
+emulated time slows down instead. Either of 062's switches alone does it.
+GammaOS has 24 % of full speed on that screen on this console and brings it
+to 51-57 % with its frame skip.
+
 ## 3DS: 43 or 21 fps for seconds after a state load or a stall: realtime audio against RetroArch's audio wait (2026-12-20) — in 1.14
 
 **What was seen.** The owner: "the fps always drops for the first few seconds

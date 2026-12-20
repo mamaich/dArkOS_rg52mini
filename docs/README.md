@@ -776,6 +776,17 @@ In master for 1.14, not released yet (VERSION says 1.14):
   load, now 2-3). The core leaves RetroArch's audio wait out of the frame
   time Realtime Audio follows (`azahar-patch-066`; KNOWN-ISSUES.md, "3DS: 43
   or 21 fps for seconds after a state load or a stall").
+- 3DS: the Luigi's Mansion remake no longer drops to 40 fps for 13 seconds
+  after every state load and every 75 seconds of play. GammaOS's tracker of
+  GPU work that is never displayed walked every operation of two frames on
+  each CPU read of cached memory while it learned; it asks two interval sets
+  now (`azahar-patch-067`; KNOWN-ISSUES.md, "3DS: 40 fps for 13 seconds
+  after a state load").
+- 3DS: the same game holds 59.7 fps where it ran at 56 (82.5 against 78.5
+  in fast forward): GammaOS's learned list interrupts and owed wait for the
+  asynchronous GPU, with their run loop's idle rewind and spin turns
+  (`azahar-patch-061`, `-062`; KNOWN-ISSUES.md, "3DS: the Luigi's Mansion
+  remake at 56 fps").
 - RetroArch's XMB menu shows Russian (and any other language that is not
   plain ASCII) instead of question marks: its font setting named a file no
   image had, and RetroArch fell back to a bitmap font with ASCII only. RGUI,
