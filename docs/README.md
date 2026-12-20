@@ -768,6 +768,14 @@ In master for 1.14, not released yet (VERSION says 1.14):
   pacing, `azahar-patch-060`), in every game; the other games on the test
   card make one seldom or never and run as before (KNOWN-ISSUES.md, "3DS:
   Castlevania: Mirror of Fate at a quarter of its speed").
+- 3DS: no more seconds at 43 or 21 fps after a save state is loaded or after
+  a stutter. Realtime Audio made more sound for a longer frame, RetroArch's
+  audio write waited on its full buffer inside the frame, and the frame got
+  longer still; the game then stayed at one or two ALSA periods a frame until
+  the buffer drained (Super Mario 3D Land: 12 seconds after every state
+  load, now 2-3). The core leaves RetroArch's audio wait out of the frame
+  time Realtime Audio follows (`azahar-patch-066`; KNOWN-ISSUES.md, "3DS: 43
+  or 21 fps for seconds after a state load or a stall").
 - RetroArch's XMB menu shows Russian (and any other language that is not
   plain ASCII) instead of question marks: its font setting named a file no
   image had, and RetroArch fell back to a bitmap font with ASCII only. RGUI,

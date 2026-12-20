@@ -1123,6 +1123,72 @@ The fix:
   card, in `retroarch*/retroarch.cfg` and `.bak`. It does so only while
   `/home/ark/Cabin-Bold.ttf` is missing; a font the user chose stays.
 
+## 3DS: 43 or 21 fps for seconds after a state load or a stall: realtime audio against RetroArch's audio wait (2026-12-20) — in 1.14
+
+**What was seen.** The owner: "the fps always drops for the first few seconds
+after a save state is loaded". Counted (retro_run calls second by second from
+the load on, RG52 Mini, malisx2, NCE):
+
+| Super Mario 3D Land, after LOAD_STATE | retro_run per second |
+|---|---|
+| before | 8 0 0 1 14 21 21 21 22 25 29 31 39 43 43 43 56 60 |
+| Realtime Audio disabled | 8 0 0 1 22 51 60 59 60 60 |
+| with 066 (Realtime Audio enabled) | 11 0 0 1 23 55 58 58 58 60 |
+
+Twelve seconds at 21 and then 43 fps in a game that takes a fifth of the
+CPU and half of the GPU. The same plateaus, 43 and 28-31, showed in the
+Luigi's Mansion remake in the middle of play after a stall of 120-170 ms,
+and made its speed look random (46.2 to 54.7 fps over the same 15 seconds).
+
+**Why.** Realtime Audio (`azahar-patch-016`, on by default here) makes the
+DSP's tick follow the frame time: a frame that took 1.4 times its length is
+followed by 1.4 times the sound, so a slow game still gets a frame's worth
+of sound per frame of real time. The frame time is the wall time between two
+frames, and under RetroArch that includes the time its audio write waits:
+with audio sync the sound goes into a buffer of fixed size, and the write
+waits inside the frame while the buffer is full. That is a loop: the wait
+makes the frame longer, the longer frame makes more sound, the sound waits
+again. The buffer gets full after any stall longer than itself, because the
+sound owed for the stall arrives afterwards at up to four times the rate.
+The waiting writer is woken once an ALSA period, 1024 frames at 44.1 kHz =
+23.2 ms, so the game stays at one period a frame (43 fps) or two (21.5), and
+leaves only as RetroArch's rate control (0.5%) drains the buffer.
+
+**The fix:** `azahar-patch-066-realtime-audio-frontend-wait.patch`. The core
+measures the time RetroArch's audio callback takes; a call of more than
+0.5 ms is a wait, and the realtime audio's frame time leaves it out, down to
+the nominal frame and no further (with audio sync as the only limiter the
+wait is the frame limiter). The wait is RetroArch saying it has sound
+enough; it is not the game being slow. A full buffer now drains by itself
+within a few frames. Realtime Audio stays on and does what it was taken
+for (the sound of a game below full speed).
+`sys_gammaos_azahar_nano_audio_wait_out=0` in the environment turns the fix
+off for tests; the log says every 600 frames in how many the write waited.
+
+**Checked on the console** (2026-12-20, test builds with the stats patch,
+60 fps limit, from the owner's states):
+
+| the Luigi's Mansion remake, 15 s, 25 s after the load | core frames/s, three runs |
+|---|---|
+| before (060 only) | 49.2, 46.2, 54.7 |
+| Realtime Audio disabled | 56.4, 56.4, 56.9 |
+| 066, its switch off | 53.4, 49.1, 50.6 |
+| 066 | 56.3, 56.7, 56.5 |
+
+Castlevania 59.6 with it and 59.4 without (it never waits there: 5 frames
+in 600). Super Mario 3D Land 60.0 both ways once past the load.
+
+**How to tell this kind of fault.** A RetroArch core that sits at exactly 43
+or 21.5 fps with the CPU and the GPU far from busy is paced by the audio
+write. Averages over a window hide it; counts per second show the plateau.
+
+**Still open: the remake's first seconds after a state load.** For about 12
+seconds after the load its long frames take the emulation thread 30-33 ms of
+CPU instead of 15-17, and the game runs at 40 fps, with Realtime Audio off
+too. It is not page faults or signals (1 SIGSEGV and 10 faults in 2 s; the
+thread runs 76% of the time). A profiler on the console is the next step
+(TODO.md).
+
 ## 3DS: Castlevania: Mirror of Fate at a quarter of its speed: two game frames in every refresh (2026-12-20) — in 1.14
 
 **What was seen.** Castlevania: Lords of Shadow – Mirror of Fate ran at 15-20
@@ -1180,13 +1246,15 @@ stats builds):
   three refreshes in a row) measured the same everywhere (Castlevania
   59.5-59.6) and was not taken: GammaOS's rule as it is.
 
-**The Luigi's Mansion remake is not at full speed, and that is not this.**
-From the owner's state it runs at 42-55 core frames a second from run to run
+**The Luigi's Mansion remake was not at full speed, and that was not this.**
+From the owner's state it ran at 42-55 core frames a second from run to run
 (pacing on: 48.3, 48.9, 42.1, 52.4; off: 49.6, 42.6), with the GPU at 30-60%
-and RetroArch's main thread at 47% of a core. It makes no second image. It is
-a 30 fps game: of two refreshes one takes the emulation thread 15.6-21 ms of
-CPU and the next 2.6 ms, so the long one misses its vblank now and then.
-Being looked at (TODO.md).
+and RetroArch's main thread at 47% of a core. It makes no second image. The
+spread was the realtime audio's loop with RetroArch's audio wait ("3DS: 43
+or 21 fps for seconds after a state load or a stall" above). What was first
+suspected, a 30 fps game whose long refresh (15.6-21 ms of CPU, the next
+2.6 ms) misses its vblank, is not it: the swapchain's queue of three images
+takes that pattern, and that phase runs at 60.
 
 **Tried with it, not taken: depth-only draws kept in the open pass**
 (candidate 065). Luigi's Mansion 2 alternates draws that write no colour with

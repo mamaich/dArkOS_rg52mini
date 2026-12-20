@@ -149,11 +149,16 @@ GammaOS's image pacing, 060 (59.5; KNOWN-ISSUES.md, "3DS: Castlevania: Mirror
 of Fate at a quarter of its speed").
 
 **Open after 2026-12-20's measurements** (3DS, against GammaOS's speed):
-- The Luigi's Mansion remake at 42-55 fps from the owner's state with nothing
-  saturated: a 30 fps game whose every second refresh takes the emulation
-  thread 15.6-21 ms. To try: the guest's clock under NCE
-  (`_nce_ticks_per_kiloinstr`), more swapchain images, RetroArch paced by
-  the sound instead of the vblank.
+- The Luigi's Mansion remake's 42-55 fps from the owner's state were the
+  realtime audio's loop with RetroArch's audio wait, fixed by 066 (56.3-56.7
+  in the same 15 s). The guest's clock under NCE and more swapchain images
+  were tried and are not it (the runs differed by where the plateau fell).
+  Open: its first 12 seconds after a state load at 40 fps, the long frames
+  at 30-33 ms of CPU instead of 15-17, with no faults or signals to explain
+  it; needs a profiler on the console (linux-perf unpacked into comptest, as
+  on 2026-11-08). And the 4 seconds at 46-53 fps around a stall of
+  120-170 ms in that place: GammaOS's idle rewind, spin turns, learned list
+  interrupts and owed wait (candidates 061 and 062) take it to 59.6-59.7.
 - Luigi's Mansion 2's start at 18 fps: bound by fragment shading (the
   lighting), not by passes (candidate 065 took them from 28.7 to 8.7 with no
   gain). The lighting savings (candidate 063) and malisx2's compiler are the
