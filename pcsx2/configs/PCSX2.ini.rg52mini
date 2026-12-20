@@ -36,7 +36,6 @@ fastCDVD = false
 IntcStat = true
 WaitLoop = true
 vuFlagHack = true
-vuThread = true
 vu1Instant = true
 
 

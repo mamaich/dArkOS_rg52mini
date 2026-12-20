@@ -343,18 +343,34 @@ if [ "$CHIPSET" == "rk3562" ]; then
   build_a53_core onscripter https://github.com/iyzsong/onscripter-libretro.git onscripter
   # armGBA, a GBA core written for ARM (christianhaitian's recipe, pinned in ours): a choice
   # beside mGBA, which stays the default; 1-2 points of CPU less in our tries (docs/TODO.md)
-  build_a53_core armgba pinned armgba
+  # arqGBA since 1.14 (the project renamed; the core arq_gba, ota/hooks/1.14-arq-cores.sh)
+  build_a53_core arqgba pinned arq_gba
   # armN64, the same author's low-level N64 core (christianhaitian's recipe of 2026-11-11, pinned
   # in ours and built for the Cortex-A53): a choice in EMULATOR SETTINGS, last in the list;
   # parallel_n64 stays the default. As fast here as the cores the image has with our two
   # patches, which let its GL renderer draw in RetroArch's gl driver; unpatched it draws on the
   # CPU at two thirds of the speed (docs/TODO.md, "Upstream updates for 1.9")
+  # armN64 2c1889c stays in 1.14: arqN64 1.8.1 (its renamed successor) was slower here
   build_a53_core armn64 pinned armn64
   # Nintendo 3DS: not in rg503's set at all, built here from a pinned release
   build_a53_core azahar pinned azahar
   # Zeebo: zeebx (ZeebxTeam/zeebx-emu), a Rust core, not in rg503's set; its recipe fetches a
   # pinned official Rust toolchain into the core builds directory (~50 min under qemu, cached)
   build_a53_core zeebx-lr pinned zeebx
+  # Gamate (1.14): superwhizkid (ryanmsartor/superwhizkid), pinned in gamate.sh; it runs games on
+  # its own clean-room BIOS, assembled with cc65 at build time: installed for the build when the
+  # cache is stale, and purged after it
+  gamate_key=$(cat ${CHIPSET}_core_builds/scripts/gamate.sh ${CHIPSET}_core_builds/patches/gamate-patch* 2>/dev/null | sha1sum | cut -c1-12)
+  gamate_cc65=""
+  if { [ ! -f Arkbuild_package_cache/${CHIPSET}/gamate-a53.tar.gz ] || \
+       [ "$(cat Arkbuild_package_cache/${CHIPSET}/gamate-a53.commit 2>/dev/null)" != "$gamate_key" ]; } && \
+     ! call_chroot "dpkg -s cc65 >/dev/null 2>&1"; then
+    call_chroot "apt-get -y update && eatmydata apt-get -y install cc65" && gamate_cc65=1
+  fi
+  build_a53_core gamate pinned superwhizkid
+  if [ -n "$gamate_cc65" ]; then
+    call_chroot "apt-get -y purge cc65"
+  fi
   # and its cheat database: GammaOS's cheats3ds.zip (CTRPF, 60FPS and Sharkive Action Replay
   # codes, one <title id>.txt per game, 752 games), which the core merges into the cheats folder
   # shared with GammaOS when a game starts (azahar-patch-017)
@@ -588,11 +604,39 @@ fi
 # dArkOS RG52 Mini: RetroArch's slang shaders as well (the owner, 2026-11-24: so that no one has to fetch
 # them): its Vulkan driver reads only these (Azahar runs on Vulkan; gl reads the GLSL ones). One copy, in
 # the 64-bit RetroArch's shader dir, which retroarch-next's cfg names too; retroarch32 has no Vulkan.
-# About 84 MB; the GLSL clones' .git (24 MB each, nothing reads it) goes.
+# About 84 MB; the GLSL clones' .git (24 MB each, and Sharp-Shimmerless' inside them; nothing reads
+# them) goes, and ota/hooks/all-drop-shader-leftovers.sh removes them from updated cards.
+# Cloned through utils.sh's git(), which tries again on a network failure (sudo git would not), and a
+# missing copy stops the build: an image without them would also make the next update delete them from
+# every console that has them.
+# Upstream's newest at each build (the owner, 2026-11-28: the new ones, but checked: before a release the
+# presets the new set changes are loaded on the console with the previous release's set and the new one,
+# tools/slangcheck and docs/OTA.md, "Release procedure"). SLANG_COMMIT pins a commit instead, for a set
+# that check finds broken until upstream mends it. 1.13 has 02bf134 (2026-11-20). The commit taken goes
+# to the build's log and Arkbuild_package_cache/<chipset>/slang-shaders.commit.
+SLANG_COMMIT=""
 if [ "$CHIPSET" == "rk3562" ]; then
   sudo rm -rf Arkbuild/home/ark/.config/retroarch/shaders/shaders_slang
-  sudo git clone --depth=1 https://github.com/libretro/slang-shaders.git Arkbuild/home/ark/.config/retroarch/shaders/shaders_slang/
-  sudo rm -rf Arkbuild/home/ark/.config/retroarch/shaders/shaders_slang/{.git,configure,Makefile}
-  sudo rm -rf Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl/.git Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl/.git
+  slangtmp=$(mktemp -d)
+  if [ -n "$SLANG_COMMIT" ]; then
+    git init -q "$slangtmp/shaders_slang" &&
+      git -C "$slangtmp/shaders_slang" fetch --depth=1 https://github.com/libretro/slang-shaders.git "$SLANG_COMMIT" &&
+      git -C "$slangtmp/shaders_slang" checkout -q --force FETCH_HEAD
+  else
+    git clone --depth=1 https://github.com/libretro/slang-shaders.git "$slangtmp/shaders_slang"
+  fi &&
+    { echo "RetroArch's slang shaders: libretro/slang-shaders $(git -C "$slangtmp/shaders_slang" log -1 --format='%H %cs')" |
+        tee "Arkbuild_package_cache/${CHIPSET}/slang-shaders.commit" || true; } &&
+    rm -rf "$slangtmp"/shaders_slang/{.git,configure,Makefile} &&
+    sudo mkdir -p Arkbuild/home/ark/.config/retroarch/shaders &&
+    sudo mv "$slangtmp/shaders_slang" Arkbuild/home/ark/.config/retroarch/shaders/
+  rm -rf "$slangtmp"
+  if [ ! -f Arkbuild/home/ark/.config/retroarch/shaders/shaders_slang/crt/crt-geom.slangp ]; then
+    echo "ERROR: RetroArch's slang shaders were not fetched (https://github.com/libretro/slang-shaders)"
+    exit 1
+  fi
+  sudo rm -rf Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl/.git Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl/.git \
+    Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl/Sharp-Shimmerless/.git \
+    Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl/Sharp-Shimmerless/.git
 fi
 call_chroot "chown -R ark:ark /home/ark/.config/"

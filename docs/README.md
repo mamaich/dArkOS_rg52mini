@@ -56,7 +56,7 @@ followed.
 
 ## State of the port
 
-The current release is 1.12 (build 11222026, 2026-11-22); from 1.1 on, a card
+The current release is 1.13 (build 11272026, 2026-11-27); from 1.1 on, a card
 updates over the air (OTA.md). The first release of this fork was build
 09162026, published 2026-09-19.
 What was checked on hardware in those first weeks:
@@ -573,12 +573,14 @@ Underground and OpenEnroth. The charger fix was tried before the build on the
 test kernels (KNOWN-ISSUES.md, "Some chargers stopped charging"). The package
 from 1.10 was made the same way from the published images and not installed.
 
-In master for 1.13, not released yet (VERSION says 1.13):
+New in 1.13 (build 11272026, 2026-11-27):
 
 - Dolphin is built with clang and a profile for its profile-guided
   optimisation, trained on Super Mario Galaxy 2, Metroid Prime and the ND
   Demo: Galaxy 2 +4 to +8% against the gcc build of 1.12, a game outside the
   training (the Soulcalibur II demo) level to +2% (TODO.md, "For 1.13").
+  Its upstream stays at b2c2c21: 44a1e00 was slower, with a profile of its
+  own too (TODO.md, "second round").
 - Wii games take input: an emulated Wiimote with a Nunchuk on the built-in
   pad by default (the right stick the pointer). Wii games run from /roms/gc,
   under GameCube in ES.
@@ -610,7 +612,8 @@ In master for 1.13, not released yet (VERSION says 1.13):
   The GLSL ones, for `gl`, were there already; their clones' `.git` (24 MB in
   each RetroArch) is left out.
 - Emulators updated: DSperate 4.0.2 (DS: saves written safely, DSi sound
-  and cameras, a tenth less CPU in Diddy Kong Racing DS), armGBA 2.0, the PS2
+  and cameras, a tenth less CPU in Diddy Kong Racing DS; its 3D at 2x by
+  default, KNOWN-ISSUES.md, "DSperate: the 3D at 2x by default"), armGBA 2.0, the PS2
   game patches (TODO.md, "Upstream updates for 1.13"); Azahar 2127.0.1 with
   GammaOS's changes carried over and a profile trained on it (each game
   compiles its shaders once more on its first run), RetroArch's next branch,
@@ -630,8 +633,263 @@ In master for 1.13, not released yet (VERSION says 1.13):
   none, and left PortMaster and the other tools out of the menu until a
   reboot, as it unmounts their folder first. The update deletes the old
   copy.
+- Sleep: a press of the power key while the console goes to sleep brings it
+  back again; the sleep hook's wake alarm was "+1" and could go off before
+  the kernel counted it, leaving the console asleep with no alarm
+  (KNOWN-ISSUES.md, "A press on the way down could leave the device asleep").
 
-See TODO.md, "For 1.13", for what else is planned.
+Checked for 1.13: the release build (20261127135106, from 1d3f6b2,
+rk3566_core_builds 9190410) on the owner's dual-boot card, by OTA from the
+last 1.13 test build (20261126070706), which had come over 1.12 by way of the
+first test build (its package 1.12 -> 1.13, made the same way: 5878 files,
+no failed unit): 184 files written, no failed unit after the reboot, "Switch
+to SD2 for Roms" gone. Nothing was on the console by hand. In the image,
+before: Azahar's `.text` the same as the core measured with the new profile,
+armGBA and armN64 as built in the test chroot, pcsx_rearmed and yabasanshiro
+the prebuilt files expected (e7d06c0's and 996dfd5's), SDL 2.32.11 (2e5b9a860), retroarch-next at 25a1ee8, libnpusr_gles, the layer
+and the models as in the test builds, nds.sh, darkos-ota, Update.sh, the
+RetroArch launchers and portmaster-e2big as in the repository, malisx2 as in
+1.12, PortMaster's installer the stable channel's 2026.06.23-0015, 52 MiB free
+on `/boot`. Then each as ES starts it, on the panel, with sound and the right
+picture, within a frame of the test build of 2026-11-26: ARMSX2 (God of War
+38.1, Jak 17.4), Dolphin (the ND Demo 50.5), DraStic and DSperate, Azahar
+(59.3; 60.1 with NPU UPSCALE), PPSSPP (also with NPU UPSCALE), N64 on three
+cores (parallel_n64, armN64, and mupen64plus_next, which the build takes from
+its branch's head: AeroGauge 60, Zelda's title 58), Dreamcast, Atomiswave,
+Saturn standalone and on retrorun, Zeebo, GBA (armGBA too, and on
+retroarch-next), SNES, Mega Drive (also with NPU UPSCALE), PS1 on pcsx_rearmed
+(also with NPU UPSCALE), SwanStation with NPU UPSCALE, PS1 on retroarch-next,
+Sega CD, J2ME, and the ports Doom 3 and Mina the Hollower. same_cdi, also
+from its branch's head, was not run (no CD-i game or BIOS on the card); its
+libraries resolve. NPU UPSCALE on a TV and the sleep fix were checked on the
+test builds and not again. GammaOS
+booted from the card with 1.13's dtb on `/boot` (2026-11-26). The release
+packages from 1.12 and 1.11 were made the same way from the published images
+and not installed.
+
+In master for 1.14, not released yet (VERSION says 1.14):
+
+- The 3DS draws with malisx2 instead of Arm's driver: the same fps in
+  Castlevania, Luigi's Mansion, Super Mario 3D Land and Sonic Generations, at
+  2-6 points less CPU of the four cores (Arm's driver keeps a thread of its own
+  busy). MALI in the 3DS system's EMULATOR SETTINGS > VULKAN DRIVER takes Arm's
+  driver back. After the update a game may be slower for its first seconds
+  once while malisx2 builds its own pipeline caches (KNOWN-ISSUES.md, "One
+  driver per process").
+- Dreamcast (the standalone flycast): the wait loops of the Dreamcast SDK
+  (Crazy Taxi, Sonic Adventure 2, Jet Set Radio, Shenmue, Dead or Alive 2,
+  GTA 2) are fast-forwarded instead of run, from EasyCast 0.3.2: the same fps,
+  the emulator's thread at about a sixth less CPU in Crazy Taxi and half on
+  its title screen (docs/TODO.md, EasyCast). The SH4 recompiler is EasyCast
+  0.3.3's: the same fps again, about a quarter less CPU in CPU-heavy games;
+  a game takes a few seconds longer to start.
+- NPU UPSCALE works for the PSP: 1.13's image had no NPU part in the PSP's
+  launcher, as it went into `ppsspp/ppsspp.sh` and this image installs
+  `ppsspp/ppsspp.sh.rg52mini`; with the option ON a PSP game started as
+  without it (KNOWN-ISSUES.md, "NPU UPSCALE did nothing for the PSP in
+  1.13"). Checked on a card written from the 1.13 image, on the panel.
+- Ports take a generic USB pad again on a card written from 1.13: the stable
+  PortMaster (2026.06) gave a port's SDL no mapping for a pad SDL does not
+  know itself, so such a pad was no controller, and with HIDE BUILT-IN GAMEPAD
+  on AUTO the port had none (KNOWN-ISSUES.md, "Ports: a generic pad was no
+  controller on cards written from 1.13"). On a card still on the stable
+  channel from an image up to 1.8, PortMaster's own menu no longer loses the
+  console's controls while a pad is in.
+- The build: the 32-bit chroot is set up before the NPU library's armhf
+  build when RetroArch32 comes from the cache (it stopped the build then);
+  RetroArch's slang shaders are cloned with retries and their absence stops
+  the build; the RetroArch launchers' second start (after a game failed to
+  load) gets NPU UPSCALE's environment too; `make-ota.py` compares the second
+  ADC of the dual-boot menu as well.
+- NPU UPSCALE, from the review of 1.13's native code: on a TV the window
+  itself and a 640x480 frame scaled x2 are no longer taken for a frame; a
+  screen of a size the models do not know is shown as drawn; the NPU's
+  picture is shown only while it is at most five frames old, so an NPU that
+  stops answering brings the game's own picture back; the Vulkan layer does
+  not reuse a slot still on the GPU, never waits for ever after a failed
+  submit, and keeps its code loaded while its NPU thread lives; the kernel
+  refuses a submit whose task buffer is not the caller's (the probable path
+  of the 2026-11-24 crash) and lets the interrupt handler finish before an
+  aborted job is freed (kernel_rk3562 3845295e6). Checked on the console:
+  KNOWN-ISSUES.md, "NPU UPSCALE: what the review of 1.13 found in its native
+  code".
+- malisx2 0.7.1 (9e123e0, with its profile `malisx2-20261216`; Mesa on its
+  December base, 027bf0f): upstream's 0.6.2, 0.7.0 and 0.7.1 merged by the
+  malisx2 session, at 0.6.1's speed in its runs and the ND Demo 4% faster;
+  `VK_EXT_extended_dynamic_state3` hidden on v7 (the Azahar libretro core
+  crashed with it); a new shader cache ID, so each game compiles its pipelines
+  once more after the update (KNOWN-ISSUES.md, "malisx2 0.7.1"). Since
+  2026-12-19 malisx2 is at 28600a5 (Mesa 5697a07a, the same profile): 3DS
+  screens no longer show red and blue exchanged for about ten frames after a
+  state load, and pipelines compile about a quarter faster. Since 2026-12-20 it
+  is at 867b5fd (Mesa 96d7aa42): texel buffer fetches in fragment shaders are
+  one instruction, about 5% less GPU time in the two 3DS games measured
+  (KNOWN-ISSUES.md, "malisx2 867b5fd"); pipelines compile once more.
+- The update removes the `.ota-new` files it puts beside a user's own copies
+  of RetroArch's shaders (fetched with the Online Updater; from 1.12 to 1.13
+  there could be thousands) and the GLSL clones' `.git` that images up to
+  1.12 left on their cards (48 MB): `ota/hooks/all-drop-shader-leftovers.sh`,
+  in every package from 1.14 on. The slang shaders keep following upstream,
+  and a release now checks the presets a new set changes on the console
+  (`tools/slangcheck`; OTA.md, "Release procedure"), with `SLANG_COMMIT` in
+  `build_retroarch.sh` to pin a broken set back.
+- A card updated from 1.9-1.12 gets the stable PortMaster's installer in
+  `roms/tools` in place of those images' beta one, so a PortMaster installed
+  there from now on is the stable one (`ota/hooks/1.14-portmaster-stable-installer.sh`,
+  from a copy the image keeps in `/usr/share/darkos/portmaster`; KNOWN-ISSUES.md,
+  "PortMaster: images 1.9 to 1.12 installed the beta channel").
+- Theme Store, Display Tuner and Loading Picker from
+  [doster00/dArkOS-tools](https://github.com/doster00/dArkOS-tools) (MIT; the
+  owner, 2026-12-16) in Options → Tools: the releases themestore-v1.1.0,
+  displaytuner-v1.1.0 and loadingpicker-v1.0.0, each zip checked by its
+  sha256 in `finishing_touches-rk3562.sh`. The image keeps a copy in
+  `/usr/local/share/darkos/tools`, from which `ota/hooks/1.14-doster00-tools.sh`
+  adds them to `roms/tools` on an updated card (a tool already there, by
+  launcher or folder, is left as it is).
+- The picture shown while a game starts (`roms/launchimages/loading.jpg`) is
+  drawn for the screen's 1280x720: up to 1.13 it was the RG503's 960x544
+  JPEG, enlarged with its compression artifacts. Flat tones, smoothed edges
+  and the pixel font redrawn 5x5 (`tools/launchimage-rg52mini.py`). On an
+  updated card `ota/hooks/1.14-loading-picture.sh` replaces the old picture
+  (and Loading Picker's `loading.jpg.original` of it); one the user chose
+  stays.
+- 3DS games run their own code on the CPU itself (NCE) instead of through
+  Azahar's recompiler: gammaosnext's in-process mode of GammaOS's
+  azahar-nano, with the kernel's help (kernel_rk3562 d2c382c93; the owner,
+  2026-12-18). Super Mario 3D Land with the frame limit off is a few percent
+  faster, and at 60 fps RetroArch takes about a seventh less CPU. Quick Menu
+  → Core Options → CPU → Native CPU Execution (NCE) turns it off. The Luigi's
+  Mansion remake no longer stays black: a game that reads what the GPU's
+  thread has yet to write now waits for it (gammaosnext's fix). 32-bit
+  programs' CP15 barriers run in hardware (`abi.cp15_barrier = 2`).
+  KNOWN-ISSUES.md, "3DS: the game's code on the CPU itself (NCE)".
+- 3DS: Castlevania: Lords of Shadow – Mirror of Fate runs at full speed
+  (59.5 core frames a second from the owner's save, where it was 15-20): the
+  game drew two or three of its frames in every refresh of the screen,
+  because the asynchronous GPU told it each image was shown at once. A second
+  image for the top screen now waits for the next refresh (GammaOS's image
+  pacing, `azahar-patch-060`), in every game; the other games on the test
+  card make one seldom or never and run as before (KNOWN-ISSUES.md, "3DS:
+  Castlevania: Mirror of Fate at a quarter of its speed").
+- 3DS: no more seconds at 43 or 21 fps after a save state is loaded or after
+  a stutter. Realtime Audio made more sound for a longer frame, RetroArch's
+  audio write waited on its full buffer inside the frame, and the frame got
+  longer still; the game then stayed at one or two ALSA periods a frame until
+  the buffer drained (Super Mario 3D Land: 12 seconds after every state
+  load, now 2-3). The core leaves RetroArch's audio wait out of the frame
+  time Realtime Audio follows (`azahar-patch-066`; KNOWN-ISSUES.md, "3DS: 43
+  or 21 fps for seconds after a state load or a stall").
+- 3DS: the Luigi's Mansion remake no longer drops to 40 fps for 13 seconds
+  after every state load and every 75 seconds of play. GammaOS's tracker of
+  GPU work that is never displayed walked every operation of two frames on
+  each CPU read of cached memory while it learned; it asks two interval sets
+  now (`azahar-patch-067`; KNOWN-ISSUES.md, "3DS: 40 fps for 13 seconds
+  after a state load").
+- 3DS: the same game holds 59.7 fps where it ran at 56 (82.5 against 78.5
+  in fast forward): GammaOS's learned list interrupts and owed wait for the
+  asynchronous GPU, with their run loop's idle rewind and spin turns
+  (`azahar-patch-061`, `-062`; KNOWN-ISSUES.md, "3DS: the Luigi's Mansion
+  remake at 56 fps").
+- 3DS: an automatic frame skip, GammaOS's, in every game (the owner,
+  2026-12-20). While a game runs far under full speed because the GPU is
+  behind, the drawing of every other frame is left out: the game gets closer
+  to full speed and shows fewer pictures (Luigi's Mansion 2's title screen:
+  37 % of full speed against 21 %, 10.9 pictures a second against 12.5). A
+  game at full speed or near it loses no picture. Quick Menu → Core Options
+  → Graphics → Frame Skip turns it off (`azahar-patch-068`, `-069`). Found
+  on the way: with the GPU's thread a refresh showed, at random, the picture
+  swapped in at it or the one before, in every game; it shows its own now
+  (`-071`). And a line of the core's log with a "%" in it was read by
+  RetroArch as a format (`-070`). KNOWN-ISSUES.md, "3DS: a scene far under
+  full speed".
+- RetroArch's XMB menu shows Russian (and any other language that is not
+  plain ASCII) instead of question marks: its font setting named a file no
+  image had, and RetroArch fell back to a bitmap font with ASCII only. RGUI,
+  the default menu, was right. On an updated card
+  `ota/hooks/1.14-retroarch-xmb-font.sh` clears that setting (KNOWN-ISSUES.md,
+  "RetroArch's XMB menu: question marks instead of Russian").
+- Revision B takes the factory's battery and charger values (its v14 device
+  tree): `bat_res` 69, `power_off_thresd` 3400, charging to 4.25 V and ending
+  at 150 mA. Revision A keeps ours (HARDWARE.md, "The battery's values by
+  board revision").
+- At 1% battery with no charger, the game is closed as its own exit does and
+  the console powers off (`darkos-lowbat`), instead of running on until the
+  power is cut. On by default; Options → Advanced → Disable Low Battery
+  Shutdown turns it off (HARDWARE.md, "Low battery").
+- 3DS: no blue top screen for a few frames after a state is loaded (Super
+  Mario 3D Land; azahar-patch-055, the right-eye skips), a state from 2126.2
+  (dArkOS before 1.13) or older is refused at the load instead of aborting
+  RetroArch (056), and a state load no longer adds one more cheat run event
+  (057). KNOWN-ISSUES.md, "3DS: a blue top screen after a state load".
+- Azahar takes GammaOS 1.5.1's fixes from azahar-nano 1.0.9 (the owner,
+  2026-12-16; recipe patches 037-048 with one of ours, 040): a leaked image
+  per moved texture handle, shadow maps of another format (Captain Toad), a
+  damaged config save, a shader cache cut off at its last entry, and smaller
+  ones; the texture upload ring is 32 MiB, which Mali keeps in RAM whole. The
+  same fps as 1.13 on four games. The JIT's warm-up lists are learned once
+  more after the update.
+- Mupen64Plus-Next no longer freezes on the save after a load of a state that
+  is not its own (GammaOS's fix of `savestates.c`: the state lock was kept).
+- 32-bit programs get `libjpeg.so.8` (PortMaster's compatibility libraries):
+  every image up to 1.13 had only the 64-bit one, the armhf `.deb` being
+  looked for where the 2014 snapshot has none (KNOWN-ISSUES.md, "PortMaster
+  compatibility libraries").
+- NPU UPSCALE for GLES programs checks the right pixel of a block with a x2
+  model (Arch R's fix; our models are x3 and x4, so nothing changes on the
+  RG52 Mini today).
+- NPU UPSCALE does not run the NPU for a frame the game presents again (a
+  30 fps game at 60, a pause, a menu): the last upscaled frame is shown on,
+  the same byte for byte (the owner, 2026-12-19). Super Mario 3D Land: the
+  NPU runs 24 times a second instead of 60, Mali 2 points lower, the battery
+  drain 1752 -> 1522 mW; Daxter (PSP): Mali 41% -> 33%, 1740 -> 1427 mW.
+  `DARKOS_NPU_SR_SKIP=0` runs it for every frame, as before.
+- NPU UPSCALE shows RetroArch's notifications and FPS counter as RetroArch
+  drew them, and the game enlarged around them (the owner, 2026-12-19: the
+  letters were ragged, and a longer notification took the upscale off the
+  whole picture while it showed). Mali 6 points higher while a notification
+  is on the screen, nothing otherwise; `DARKOS_NPU_SR_OSD=0` for the old way
+  (KNOWN-ISSUES.md, "NPU UPSCALE: ragged letters in RetroArch's
+  notifications").
+- NPU UPSCALE for the PSP with integer scale has a new x2 model (the owner,
+  2026-12-19): trained with no teacher on true 2x targets like the x3 and x4,
+  with a fixed bicubic branch; +1.3 dB against an honest 2x render of Super
+  Mario 3D Land, 8.2 ms on the NPU instead of 7.4. With it no model in the
+  image comes from ESPCN (npusr/NOTICE).
+- dArkOS's NPU UPSCALE models (x2, x3, x4: the weights, the `.rknn` files and
+  the scripts that make them) are under the MIT License, for any project, not
+  only dArkOS-based ones (the owner, 2026-12-19): `npusr/models/LICENSE`,
+  installed as `/usr/share/doc/darkos-npusr/LICENSE-models`.
+
+- Upstream updates (TODO.md, "Upstream updates for 1.14"): DSperate 4.6.0,
+  SwanStation, Opera, GameTank, zeebx 0.8.0, gl4es, the PS2 patch database;
+  Azahar 2127.1.1 with our series ported, rfandango's shader JIT stack fix
+  (036) and a profile trained on it: the same speed on four games; Dolphin
+  master of 2026-12-14 with a new profile, the same speed on four games. Its
+  sound goes through cubeb now (master has no ALSA backend any more), and
+  `dolphin.sh` turns a user's `Backend = ALSA` into `Cubeb`.
+- ARMSX2 3.0.3 with a new profile: God of War's demo a quarter faster and Jak
+  a tenth faster than 2.9.5 in our test scenes. It chooses the VU1, IOP and GS
+  threads per game itself; the old on/off settings are cleared at its first
+  start, savestates load as before.
+- armGBA is arqGBA 2.5 (its author renamed the project): the core `arq_gba`,
+  its options `arq_gba_*`. On an updated card `ota/hooks/1.14-arq-cores.sh`
+  moves what pointed at armgba over: a kept es_systems.cfg, a system or game
+  set to it in ES, its options and RetroArch's per-core folders. armN64 stays:
+  its renamed successor arqN64 was slower here (KNOWN-ISSUES.md, the armN64
+  section).
+- Gamate: a new ES system, `/roms/gamate`, on the superwhizkid core, which
+  carries an open BIOS of its own (no BIOS file needed); nes-box shows it, and
+  `ota/hooks/1.14-gamate.sh` adds the system, the folder and the theme's art
+  on an updated card.
+- Read-ahead of 512 KB on the cards and the eMMC (from christianhaitian/dArkOS#38):
+  disc images read a sector at a time come in a quarter faster
+  (`60-darkos-readahead.rules`).
+- SDL3 itself in the image, for the ports and programs that want it: release
+  3.4.22 with our SDL2 changes (the picture turned onto the panel, the scaled
+  modes, vsync, HDMI chosen as for SDL2). ARMSX2 keeps the SDL3 shim it is
+  built against (TODO.md, "SDL3 itself").
+
+See TODO.md, "For 1.14", for what else is planned.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini

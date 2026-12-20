@@ -1,6 +1,11 @@
 dArkOS RG52 Mini - NPU UPSCALE: third-party components
 =======================================================
 
+dArkOS's own NPU UPSCALE models (items 4 and 5) and the scripts that make them are under the MIT
+License, for any project: /usr/share/doc/darkos-npusr/LICENSE-models (npusr/models/LICENSE in
+the dArkOS sources). The rest of this file is what they and NPU UPSCALE use and how they were
+made.
+
 NPU UPSCALE enlarges an emulator's native frame with a small neural network on the RK3562's
 NPU, inside dArkOS's Vulkan rotate layer (VK_LAYER_DARKOS_rotate), and for PS1 and the 16-bit
 consoles (Mega Drive, SNES, NES, PC Engine, Neo Geo) in RetroArch (32-bit and 64-bit), which
@@ -28,8 +33,9 @@ draws with GLES, in libnpusr_gles.so (dArkOS's own, npusr-gles/ in the dArkOS so
 
 3. ESPCN x2 and x3, TF-ESPCN by Fanny Monori, https://github.com/fannymonori/TF-ESPCN (the
    models OpenCV's dnn_superres module uses), Apache License 2.0 (LICENSE-TF-ESPCN, installed
-   beside this file). The teacher the PSP's x2 model (item 4) learned from: it was trained to
-   give what ESPCN gives (item 5's models have no teacher). ESPCN_x2.pb and ESPCN_x3.pb
+   beside this file). No model the image installs comes from it any more: until 2026-12-19
+   the PSP's x2 model was trained to give what ESPCN gives (s2d_x2_v7.pt, item 4 has its
+   successor; items 4 and 5 have no teacher). ESPCN_x2.pb and ESPCN_x3.pb
    (TF-ESPCN's export/ files) are kept in npusr/models/ in the dArkOS sources, with
    make_espcn.py, which makes ESPCN itself into a model for the NPU (its first layer rebuilt
    as five rows; NPU UPSCALE ran on it before items 4 and 5, and the layer still takes such
@@ -37,23 +43,30 @@ draws with GLES, in libnpusr_gles.so (dArkOS's own, npusr-gles/ in the dArkOS so
 
 4. The PSP's model with PPSSPP's integer scale, /usr/share/darkos/npusr/espcn_x2_480x272.rknn
    (x2 from 480x272; the file name the layer looks for - the network is not ESPCN). Made for
-   dArkOS in 2026. A space-to-depth network: 4 luma channels of a 2x2 cell in, 3x3
-   convolutions of 32 channels (7 of them, 52 048 weights), 2.4 times faster than ESPCN on
-   the NPU. Its weights started from a bicubic interpolation written into the network plus
-   random noise (seed 0) - no other network's weights - and were trained to give what ESPCN
-   (item 3) gives on the same inputs: screenshots of PSP and 3DS games taken on the console;
+   dArkOS by its AI-SR session (Claude, Anthropic's AI; 2026-12-19). A space-to-depth network like item 5's: 4 luma
+   channels of a 2x2 cell in, a 3x3 convolution 4 -> 32 channels, 5 of 32 -> 32 with ReLU,
+   one 32 -> 16; a fixed 3x3 convolution from the input to the same 16 outputs holds a
+   bicubic interpolation and is added before the clip to [0,1]. It started as that bicubic
+   interpolation alone - the trained convolutions near zero (small random numbers) - with no
+   other network's weights and no teacher, and was trained as item
+   5's, on the same pictures, with true 2x targets (Super Mario 3D Land rendered at 1x and 2x,
+   and 4x brought down to 2x, among the owner's frames): 60000 steps, then 45000 with
+   quantisation noise; quantised to INT8 with rknn-toolkit2 2.5.0, calibrated on item 5's
+   "calib-mix". In the dArkOS sources: npusr/models/gt/s2d_gt.py trains it (--anchor),
+   sr_data.py builds its data, npusr/models/s2d_rknn.py makes the .rknn file from its weights
+   (x2_a5_q_last.pt, kept there; this file came out byte for byte on 2026-12-19):
+   sha256 abab66332115f7c6bc889af83cfbd60d93e51bd75f4a824b0bd36f45f9a68461  x2_a5_q_last.pt
+   sha256 b5d817917318487046f8b798a8ecefe494591611f6216e5c53797acd0f50b84f  espcn_x2_480x272.rknn
+   Kept in the sources, not installed: s2d_x2_v7.pt, the x2 network the image had until
+   2026-12-19 (trained by npusr/models/s2d_distill.py to give what ESPCN gives, item 3, on
+   screenshots of PSP and 3DS games taken on the console, scikit-image's sample photographs
+   and drawn shapes; its model's sha256 was d2cf6854545702c7331b3747527170047894feba658a6bf1c06a49488fa88bbc),
+   and s2d_x3_b7.pt, the x3 network of that kind the image had until 2026-11-25.
    scikit-image's sample photographs (skimage.data: astronaut, coffee, chelsea, rocket,
-   camera, coins, moon, page, text - public domain or CC0 by their notes there; moon and page
-   have no note of their own and come with scikit-image under its BSD-3-Clause license);
-   shapes, text and textures the training script draws. No image dataset. Quantised to INT8
-   with rknn-toolkit2 2.5.0, calibrated on 15 PSP screenshots. In the dArkOS sources:
-   npusr/models/s2d_distill.py trains it, s2d_rknn.py makes the .rknn file from its weights
-   (s2d_x2_v7.pt, kept there: training on a GPU is not bit-exact). The screenshots are not in
-   the sources. (s2d_x3_b7.pt beside it is the x3 network of this kind that the image had
-   until 2026-11-25; it is not installed.)
-   sha256 d2cf6854545702c7331b3747527170047894feba658a6bf1c06a49488fa88bbc  espcn_x2_480x272.rknn
+   camera, coins, moon, page, text) are public domain or CC0 by their notes there; moon and
+   page have no note of their own and come with scikit-image under its BSD-3-Clause license.
 
-5. The x3 models, made for dArkOS by its AI-SR session (2026-11-25), in
+5. The x3 models, made for dArkOS by its AI-SR session (Claude, Anthropic's AI; 2026-11-25), in
    /usr/share/darkos/npusr/: espcn_x3_400x240.rknn (the 3DS), espcn_x3_480x272.rknn (the PSP)
    and x3_<W>x<H>.rknn (PS1 and the 16-bit consoles: 256, 320 and 368 by 240 and by 224, and
    304x224 for Neo Geo) - one x3 network made into a model for each frame size. Made with them
@@ -78,7 +91,7 @@ draws with GLES, in libnpusr_gles.so (dArkOS's own, npusr-gles/ in the dArkOS so
    - frames of the owner's own games taken on the console: Super Mario 3D Land rendered at
      1x, 3x and 4x (pairs of the same moment), native PSP, 3DS, PS1, N64, Saturn and 16-bit
      frames;
-   - scikit-image's sample photographs (as in item 4) and procedural textures.
+   - scikit-image's sample photographs (see item 4) and procedural textures.
    12% of the inputs got PS1-style dithering (the target clean). Trained in two stages, the
    second with quantisation noise; quantised to INT8 (w8a8) with rknn-toolkit2 2.5.0,
    calibrated on 47 luma frames ("calib-mix": frames of the owner's games as above, and

@@ -77,10 +77,52 @@
 # wide lines, draw parameters, 8-bit indices, list restart, float controls,
 # custom border colours, the 1555 formats, image-to-buffer copies through a
 # linear render target) and Mesa moved to its November base with our compiler
-# changes rebased; driverInfo says 0.5.1, a new shader cache ID again), and
-# the work on the
-# driver
-# itself has its own notes and session
+# changes rebased; driverInfo says 0.5.1, a new shader cache ID again;
+# ea6960d (e7778ed's code and two commits of docs), with the same Mesa:
+# upstream's 0.6.0 and 0.6.1 merged (for v7: forward pixel kill only for draws
+# that write every colour target, the job manager's atom stride probed on any
+# kernel, no image formats with a 3, 6 or 12 byte texel, maintenance4,
+# format_feature_flags2, copy_commands2, load_store_op_none, pipeline creation
+# feedback and cache control, host query reset; AFBC D32 depth planes copied
+# as upstream copies them, AFBC for sampled textures kept as ours); driverInfo
+# says 0.6.1, a new shader cache ID again, 1e9d66c5-40fc-9b3e-1417-abc041016fbb;
+# 9e123e0 (afeafe6's code and docs on top), with Mesa 027bf0f (the branch
+# rg52mini-20261216 of our Mesa fork: our 15 compiler changes unchanged on
+# upstream's December base, bmdhacks 2b7d7b5): upstream's 0.6.2, 0.7.0 and
+# 0.7.1 merged (for v7: draw jobs of a pass overlap under a controller while
+# the host waits on the GPU, MALISX2_JM_OVERLAP pins its level; timestamps
+# where Arm's driver puts them; null descriptors; subgroup operations, fp16,
+# int64 and 16-bit shader I/O, Vulkan 1.3 shader features, depth clip enable,
+# host image copy, 64-bit atomics; 1555 render targets with the right channel
+# order; a command buffer twice in a submit no longer loses the device; TLS
+# buffers from a device pool; multiview; faster AFBC reads in copies; the
+# MEM_ALLOC fallback); VK_EXT_extended_dynamic_state3 is hidden on v7 unless
+# MALISX2_V7_EDS3=1 (afeafe6: Azahar's libretro core enables it whenever the
+# device offers it, but RetroArch creates the device without it, and the null
+# function pointers crashed Mario and Luigi's Mansion); driverInfo says 0.7.1,
+# a new shader cache ID again, c1c65322-088e-9347-a791-a9225707b6b2);
+# 28600a5 (2026-12-19; Mesa 5697a07a, the same branch with one more compiler
+# commit, the liveness pass keeping its SSA live count): the malisx2 session's
+# changes of 2026-12-19 on 0.7.1 (cc7694f; 64d0026, a 25% faster cold compile of
+# Super Mario 3D Land's 855 pipelines, 10.2 s -> 7.6 s, the same code out on
+# 3978 stages) and e602b16, an upload into a sampled RGB565 or BGRA8 AFBC image
+# no longer swaps red and blue (Azahar's screens after a state load showed the
+# picture with red and blue exchanged for about ten frames, in about half the
+# loads); fps the same as 0.7.1 (770ef92) in their A/B (God of War 21.6 against 21.9,
+# Jak and Daxter 16.78 against 16.84, Castlevania 16.84 against 16.80, Super
+# Mario 3D Land uncapped 121.8 against 123.1, all within the spread); this
+# profile; a new shader cache ID (driverInfo s40787f1642ab);
+# 867b5fd (2026-12-20; Mesa 96d7aa42, branch rg52mini-20261220, one compiler
+# commit on 5697a07a: a texel buffer fetch in a fragment shader compiles to one
+# LD_ATTR; BIFROST_MESA_DEBUG=nobufattr turns it off). The malisx2 session's
+# A/B on the console at equal clocks: Castlevania: Lords of Shadow's GPU busy
+# time 16.64 -> 15.74 ms a frame (-5.5%), Luigi's Mansion 2 18.56 -> 19.45 fps
+# (+4.7%); their tbtest bit-exact against the CPU, fitest, fitest2, bctest,
+# rbtest and ztest pass. Nothing else in the driver (dcda299 between the pins
+# is tools and docs); this profile (the new functions have no profile data,
+# which costs compile time only); a new shader cache ID (driverInfo
+# s656aa265b46a).
+# and the work on the driver itself has its own notes and session
 # (T:\Dump\RG52Mini\dArkOS\malisx2\README.md on the owner's PC).
 #
 # malisx2 is a Vulkan driver for Arm's Mali GPUs on Arm's own kernel driver
@@ -105,19 +147,35 @@ fi
 MALISX2_REMOTE="https://github.com/mamaich/malisx2-rg52mini"
 # Pinned: a newer commit is a deliberate update (profile retrained, or the
 # functions it changed lose their profile data).
-MALISX2_COMMIT="eb79fed7f2f006deaf5f61efd211daa1309e39e9"
+MALISX2_COMMIT="867b5fd6c8b4ccd429a7bacc1247d15c57b87bb8"
 MALISX2_SRC="Arkbuild/home/ark/malisx2"
 MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # Profile for clang's profile-guided optimisation: trained by the malisx2
-# session on 0.5.1's code (eb79fed, Mesa 75e8561) on an RG52 Mini on
-# 2026-11-17, with the set named below; 2026-11-13's loses 8.9% of its weight
-# on this code. The malisx2 session's numbers on the console, its build of
-# this code with this profile against 4636921 with 2026-11-13's (LTO and a
-# profile in both, three rounds): God of War 17.89 against 18.00, Jak and
-# Daxter 14.40 against 14.47, Castlevania 20.15 against 19.84, the ND Demo
-# and Metroid Prime level, all within the spread; fitest 7/7 and 12/12
-# indirect, bctest 6/6, no GPU fault, no device lost, Castlevania's and
-# Mario's shaders the same to the byte.
+# session on afeafe6 (0.7.1's merge, Mesa 027bf0f) on an RG52 Mini on
+# 2026-12-16, with the set named below (Super Mario 3D Land, Luigi's Mansion,
+# God of War, Jak and Daxter from its intro and from a save); 2026-11-27's
+# would lose 24.6% of its weight on this code (the draw path: draw,
+# prepare_draw, cmd_gfx_fau_words; Mesa's NIR algebraic matching). The
+# malisx2 session's numbers on the console, 2026-12-16, its build of afeafe6
+# with this profile against 0.6.1's (e7778ed with 2026-11-27's; LTO and a
+# profile in both, warm, two rounds with the order turned): God of War
+# 27.13/26.04 against 26.43/27.01 fps, Jak and Daxter 16.67/16.76 against
+# 16.62/16.72, Castlevania (Azahar, MALISX2_V7_UBO_PUSH_VS=64) 51.9/50.7 ms of
+# GPU a frame against 49.1/51.3, Metroid Prime 37.74/37.25 against
+# 37.20/36.95, all within the spread; the ND Demo 35.34/35.34 against
+# 33.98/33.67 (+4% in every round; code or profile, the runs do not say).
+# fitest, bctest and the depth-copy test pass, no GPU fault, no kbase job
+# error. Their LTO+PGO build of afeafe6 (sha256 9d4c0e56...) is the one to
+# compare this recipe's library with.
+# 2026-11-17's profile served eb79fed (0.5.1; 1.11 to 1.13): trained on
+# 0.5.1's code on 2026-11-17; 2026-11-13's lost 8.9% of its weight on that
+# code. The malisx2 session's numbers then, its build of that code with it
+# against 4636921 with 2026-11-13's (LTO and a profile in both, three
+# rounds): God of War 17.89 against 18.00, Jak and Daxter 14.40 against
+# 14.47, Castlevania 20.15 against 19.84, the ND Demo and Metroid Prime
+# level, all within the spread; fitest 7/7 and 12/12 indirect, bctest 6/6,
+# no GPU fault, no device lost, Castlevania's and Mario's shaders the same to
+# the byte.
 # 2026-11-13's profile served 4636921 (1.10): trained on f228314's code (upstream's main of 2026-11-12 merged, 17 commits
 # after 0.5.0; Mesa 3b0e036) on an RG52 Mini on 2026-11-13, with the set named
 # below. It goes with that code: 2026-11-08's profile lost the hot draw path
@@ -172,8 +230,8 @@ MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # (Mesa's reach the compiler by absolute paths), so it is made for this tree
 # at /home/ark/malisx2, where the chroot builds it, with the build directory
 # in it (malisx2's docs/building.md).
-PGO="malisx2/pgo/malisx2-20261117.profdata.gz"
-PGO_SHA256="d6d63ee7644b0629c127831bf8bacbf074aa27241efd161b8f1a212f9969ad10"
+PGO="malisx2/pgo/malisx2-20261216.profdata.gz"
+PGO_SHA256="3b4fc669cd268651a1fa09fe804385bf2256d07b63500e443cc18c60a5ac82ac"
 # Meson from its release, run from the tree: Debian trixie's 1.7.0 fails to
 # write the build of the Rust crate Mesa makes of structured sources
 # ("'CustomTargetIndex' object has no attribute 'subdir'"); 1.12.1 builds it.

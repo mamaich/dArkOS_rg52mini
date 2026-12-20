@@ -16,10 +16,10 @@ AutoTune can turn on) still lowers the rate to -3 at most, as before; a rate
 set below that is its own floor.
 
 diff --git a/pcsx2/Config.h b/pcsx2/Config.h
-index b3025abd..129cdb35 100644
+index 17dc34c..40aa741 100644
 --- a/pcsx2/Config.h
 +++ b/pcsx2/Config.h
-@@ -1401,7 +1401,10 @@ struct Pcsx2Config
+@@ -1426,7 +1426,10 @@ struct Pcsx2Config
  	// ------------------------------------------------------------------------
  	struct SpeedhackOptions
  	{
@@ -32,7 +32,7 @@ index b3025abd..129cdb35 100644
  		static constexpr u8 MAX_EE_CYCLE_SKIP = 3;
  
 diff --git a/pcsx2/EECycleRate.cpp b/pcsx2/EECycleRate.cpp
-index 374b2861..6d418d4f 100644
+index 4591400..3777ce8 100644
 --- a/pcsx2/EECycleRate.cpp
 +++ b/pcsx2/EECycleRate.cpp
 @@ -37,7 +37,9 @@ namespace
@@ -47,10 +47,10 @@ index 374b2861..6d418d4f 100644
  } // namespace
  
 diff --git a/pcsx2/EECycleRateController.cpp b/pcsx2/EECycleRateController.cpp
-index 10e05b85..ac264821 100644
+index 8656065..afd4c0f 100644
 --- a/pcsx2/EECycleRateController.cpp
 +++ b/pcsx2/EECycleRateController.cpp
-@@ -8,10 +8,13 @@
+@@ -9,10 +9,13 @@
  
  namespace
  {
@@ -64,9 +64,9 @@ index 10e05b85..ac264821 100644
 +	constexpr int kGovernorMinSelector = -3;
 +
  	// Ratios are dimensionless and normally under 2. A ratio past this means a counter
- 	// check, it is a "the sampler produced garbage" check: anything past it means a
- 	// counter wrapped or a divisor was near zero, and the window is thrown away
-@@ -49,7 +52,7 @@ void EECycleRateController::OnApplied(s8 new_effective)
+ 	// wrapped or a divisor was near zero; the window is discarded, not repaired.
+ 	constexpr float kMaxRatio = 1.0e4f;
+@@ -66,7 +69,7 @@ void EECycleRateController::OnApplied(s8 new_effective)
  
  s8 EECycleRateController::GetFloor() const
  {
@@ -76,10 +76,10 @@ index 10e05b85..ac264821 100644
  }
  
 diff --git a/pcsx2/EECycleRateSampler.cpp b/pcsx2/EECycleRateSampler.cpp
-index db9a45f8..6d469acb 100644
+index a598a90..29f1a5b 100644
 --- a/pcsx2/EECycleRateSampler.cpp
 +++ b/pcsx2/EECycleRateSampler.cpp
-@@ -747,7 +747,7 @@ void EECycleRateSampler::OnFrameNotThrottled()
+@@ -755,7 +755,7 @@ void EECycleRateSampler::OnFrameNotThrottled()
  }
  
  // The word is four bits of configured selector, four of effective, two of controller state
@@ -89,10 +89,10 @@ index db9a45f8..6d469acb 100644
  namespace
  {
 diff --git a/pcsx2/ImGui/FullscreenUI_Settings.cpp b/pcsx2/ImGui/FullscreenUI_Settings.cpp
-index bff8adb2..4f017a2a 100644
+index dcad53f..9c1b06b 100644
 --- a/pcsx2/ImGui/FullscreenUI_Settings.cpp
 +++ b/pcsx2/ImGui/FullscreenUI_Settings.cpp
-@@ -2646,6 +2646,9 @@ void FullscreenUI::DrawEmulationSettingsPage()
+@@ -2667,6 +2667,9 @@ void FullscreenUI::DrawEmulationSettingsPage()
  		10.00f,
  	};
  	static constexpr const char* ee_cycle_rate_settings[] = {
@@ -102,7 +102,7 @@ index bff8adb2..4f017a2a 100644
  		FSUI_NSTR("50% Speed"),
  		FSUI_NSTR("60% Speed"),
  		FSUI_NSTR("75% Speed"),
-@@ -2696,7 +2699,7 @@ void FullscreenUI::DrawEmulationSettingsPage()
+@@ -2717,7 +2720,7 @@ void FullscreenUI::DrawEmulationSettingsPage()
  	MenuHeading(FSUI_CSTR("System Settings"));
  
  	DrawIntListSetting(bsi, FSUI_ICONSTR(ICON_FA_GAUGE_HIGH, "EE Cycle Rate"), FSUI_CSTR("Underclocks or overclocks the emulated Emotion Engine CPU."),
@@ -112,7 +112,7 @@ index bff8adb2..4f017a2a 100644
  		FSUI_CSTR("Makes the emulated Emotion Engine skip cycles. Helps a small subset of games like SOTC. Most of the time it's harmful to performance."), "EmuCore/Speedhacks", "EECycleSkip", 0,
  		ee_cycle_skip_settings, std::size(ee_cycle_skip_settings), true);
 diff --git a/pcsx2/VU0microInterp.cpp b/pcsx2/VU0microInterp.cpp
-index 705429d0..a56ecf77 100644
+index 705429d..a56ecf7 100644
 --- a/pcsx2/VU0microInterp.cpp
 +++ b/pcsx2/VU0microInterp.cpp
 @@ -327,6 +327,16 @@ void InterpVU0::Execute(u32 cycles)
@@ -133,10 +133,10 @@ index 705429d0..a56ecf77 100644
  				cycle_change *= 2.0f;
  				break;
 diff --git a/pcsx2/arm64/microVU_Compile-arm64.inl b/pcsx2/arm64/microVU_Compile-arm64.inl
-index 595f4fe8..2394af77 100644
+index 0b8621e..e341460 100644
 --- a/pcsx2/arm64/microVU_Compile-arm64.inl
 +++ b/pcsx2/arm64/microVU_Compile-arm64.inl
-@@ -509,6 +509,10 @@ static void mVUtestCycles(mV, microFlagCycles& mFC)
+@@ -538,6 +538,10 @@ static void mVUtestCycles(mV, microFlagCycles& mFC, u32 blockSlot)
  	{
  		switch (std::min(static_cast<int>(mVUeeCycleRate), static_cast<int>(mVUcycles)))
  		{

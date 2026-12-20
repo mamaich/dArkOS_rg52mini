@@ -7,10 +7,11 @@ only the limit (Pcsx2Config clamps the ini value to it) and a fifth entry
 in Big Picture's list. Per game, by hand; the default stays 1 (our
 template).
 
-diff -ru a/pcsx2/Config.h b/pcsx2/Config.h
---- a/pcsx2/Config.h	2026-11-03 16:43:14.179721010 +0300
-+++ b/pcsx2/Config.h	2026-11-03 16:43:16.358225207 +0300
-@@ -1414,7 +1414,7 @@
+diff --git a/pcsx2/Config.h b/pcsx2/Config.h
+index 620c0a5..f644b9b 100644
+--- a/pcsx2/Config.h
++++ b/pcsx2/Config.h
+@@ -1431,7 +1431,7 @@ struct Pcsx2Config
  		static constexpr s8 MIN_EE_CYCLE_RATE = -8; // dArkOS: -7, -8 (24%, 21%), pcsx2-0006
  		static constexpr s8 MIN_EE_CYCLE_RATE_GOVERNOR = -3;
  		static constexpr s8 MAX_EE_CYCLE_RATE = 3;
@@ -19,8 +20,8 @@ diff -ru a/pcsx2/Config.h b/pcsx2/Config.h
  
  		BITFIELD32()
  		bool
-@@ -1439,7 +1439,7 @@
- 		BITFIELD_END
+@@ -1465,7 +1465,7 @@ struct Pcsx2Config
+ 		ThreadSetting IOPThreadChoice = ThreadSetting::Auto;
  
  		s8 EECycleRate; // EE cycle rate selector (1.0, 1.5, 2.0)
 -		u8 EECycleSkip; // EE Cycle skip factor (0, 1, 2, or 3)
@@ -28,10 +29,11 @@ diff -ru a/pcsx2/Config.h b/pcsx2/Config.h
  
  		// The IOP thread's lag bound L, in EE cycles. Clamped by IopThread::ClampLag when it is read
  		// from the settings file. An advanced setting: INI only, never in a simple settings view.
-diff -ru a/pcsx2/ImGui/FullscreenUI_Settings.cpp b/pcsx2/ImGui/FullscreenUI_Settings.cpp
---- a/pcsx2/ImGui/FullscreenUI_Settings.cpp	2026-11-03 16:43:14.183747820 +0300
-+++ b/pcsx2/ImGui/FullscreenUI_Settings.cpp	2026-11-03 16:43:16.362252017 +0300
-@@ -2672,6 +2672,7 @@
+diff --git a/pcsx2/ImGui/FullscreenUI_Settings.cpp b/pcsx2/ImGui/FullscreenUI_Settings.cpp
+index 7b04a5a..a5a731d 100644
+--- a/pcsx2/ImGui/FullscreenUI_Settings.cpp
++++ b/pcsx2/ImGui/FullscreenUI_Settings.cpp
+@@ -2685,6 +2685,7 @@ void FullscreenUI::DrawEmulationSettingsPage()
  		FSUI_NSTR("Mild Underclock"),
  		FSUI_NSTR("Moderate Underclock"),
  		FSUI_NSTR("Maximum Underclock"),

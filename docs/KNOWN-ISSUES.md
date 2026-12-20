@@ -180,6 +180,15 @@ the old libvpx6 URL, since the intermediate upstream commit that moved it was
 never pulled. All twenty-one now answer 200 and serve a real `.deb`; checked,
 not assumed.
 
+One was still missing on the 32-bit side: libjpeg8 for armhf. The script made
+the armhf URL from the arm64 one, and the 2014 debian-ports pool has arm64
+only, so every build logged "could not fetch libjpeg.so.8 (armhf)" and the
+images up to 1.13 have no `/usr/lib/arm-linux-gnueabihf/libjpeg.so.8` (seen on
+1.13). Since 2026-12-17 (for 1.14) `install_lib` takes the armhf URL as a
+fourth argument, and libjpeg8's comes from the main archive's snapshot of the
+same day (spruceUI/dArkMoss adbe6c8aaa); the URL serves libjpeg8 8d1-2 armhf
+with `libjpeg.so.8` in it.
+
 The build still treats a failed fetch as a warning rather than a fatal error,
 which is our change and independent of this: a dead mirror should not take down
 a run that is nine hours in. Upstream reached the same conclusion separately in
@@ -831,7 +840,7 @@ service runs it with `--boot`) and `hdmi-hotplug.sh` at each switch
 console: both caches dropped, the probe again, as root and as ark, 1280x720.
 The switch with a cable in was not tried; it is the same call.
 
-## Fix Audio with HDMI in left the sound on the speaker (2026-11-19) — fixed for 1.12
+## Fix Audio with HDMI in left the sound on the speaker (2026-11-19) — fixed in 1.12
 
 Found by the owner: Options > Advanced > Fix Audio, run with a TV on HDMI,
 moved the sound to the console's speaker. The script killed EmulationStation
@@ -861,7 +870,7 @@ back to `alsactl init`. That leaves the speaker's DAC at its -20 dB, which
 is what matters (a loud speaker on a nearly empty battery resets the
 console: "Smaller things").
 
-## The Options tools on a TV: on their side, or no picture (2026-11-19) — fixed for 1.12
+## The Options tools on a TV: on their side, or no picture (2026-11-19) — fixed in 1.12
 
 Found by the owner: the text tools under Options (Wifi, Bluetooth and the
 rest: `dialog` on tty1) on a TV. The text console draws in a buffer the
@@ -921,7 +930,7 @@ one fills it. A start on the panel with no cable was not tried on this
 kernel: it gives the state checked after a switch to the panel, but its boot
 logo was not seen.
 
-## Some chargers stopped charging a second after the plug (2026-11-21) — fixed for 1.12
+## Some chargers stopped charging a second after the plug (2026-11-21) — fixed in 1.12
 
 Seen by the owner on revision B with 1.11 and a TV's charger: plugged in, the
 console showed charging for a moment, then "Discharging" with the charger in
@@ -984,7 +993,7 @@ its own eyes: no charging until the hub is plugged in again (1.11 does the
 same). The 1.12 notes say so, as they say to plug a charger into a console
 that is awake.
 
-## Dolphin: Soulcalibur II hung (2026-11-22) — fixed for 1.13
+## Dolphin: Soulcalibur II hung (2026-11-22) — fixed in 1.13
 
 Seen by the owner on 1.12 with the Soulcalibur II demo (USA, DRSEAF), and
 "hangs at different moments". The journal of the ES launch, 22 s in:
@@ -1008,7 +1017,7 @@ A user's own GameSettings still win. On the owner's console since
 If another game hangs the same way (a FIFO line in the journal of its
 launch), the same two lines for its id fix it.
 
-## PortMaster: images 1.9 to 1.12 installed the beta channel (2026-11-26) — fixed for 1.13
+## PortMaster: images 1.9 to 1.12 installed the beta channel (2026-11-26) — fixed in 1.13
 
 Users noticed it, and the owner passed it on: the PortMaster that a card made
 from 1.9 to 1.12 installs is a beta.
@@ -1074,8 +1083,680 @@ from 1.9 to 1.12 installs is a beta.
      version. PortMaster downloads it, says it is installed, and restarts.
 
   The same item switches back to the beta.
+* **And the installer it came from stays too** (the review of 1.13, 2026-11-28).
+  An updated card from 1.9-1.12 still had their installer in `roms/tools`, so
+  PortMaster installed there for the first time, or again, came as the beta.
+  The owner: replace it. From 1.14 the update does
+  (`ota/hooks/1.14-portmaster-stable-installer.sh`): the image keeps a copy of
+  its installer on the root (`/usr/share/darkos/portmaster`; the ROMs
+  partition's `roms.tar` is no part of a package), and the hook puts it over
+  an installer that is one of those, known by what their repack left: the
+  stable 2026.06 installer's header with `CRCsum="0000000000"` (1.12's, which
+  installs 2026.11.17-0700, has it; of 1.9's to 1.11's no copy is at hand).
+  Any other installer is left alone. A PortMaster installed already keeps its
+  channel: the way back is above.
 
-## DSperate 4.0.2: the picture on its side (2026-11-26) — fixed for 1.13
+## RetroArch's XMB menu: question marks instead of Russian (2026-12-18) — fixed for 1.14
+
+A user's report, via the owner: with RetroArch's language set to Russian, the
+menu showed question marks for every letter. Checked on the console (1.13,
+both `retroarch` and `retroarch32`, language 9):
+- RGUI, the image's menu, is right. That covers the main menu, the Quick Menu
+  over a game and the core options. It draws with its own bitmap fonts,
+  `assets/rgui/font/bitmap10x10_rus.bin` for Russian.
+- The messages over a game (RetroArch's widgets) are right.
+- XMB showed `????`. `retroarch.cfg` (and its `.bak`, 64- and 32-bit) has
+  `xmb_font = "~/Cabin-Bold.ttf"`, from ArkOS's config, and no image of ours
+  has had that file. The font fails to load, and FreeType and stb fail on
+  the missing path. RetroArch then draws with its built-in bitmap font,
+  which has ASCII only, and puts `?` for every other character. In English
+  the bitmap font is merely plain, so nobody noticed.
+
+With `xmb_font = ""` XMB takes its theme's font, `assets/xmb/monochrome/font.ttf`
+(M+ 1p, with Cyrillic), or the `pkg` fallback fonts for Chinese, Korean,
+Arabic and Persian. Checked on the console: the main menu in Russian.
+Ozone's Inter UI has Cyrillic too.
+
+The fix:
+- the image's four configs have `xmb_font = ""`;
+- `ota/hooks/1.14-retroarch-xmb-font.sh` empties that line on an updated
+  card, in `retroarch*/retroarch.cfg` and `.bak`. It does so only while
+  `/home/ark/Cabin-Bold.ttf` is missing; a font the user chose stays.
+
+## 3DS: a scene far under full speed: the automatic frame skip; a refresh that showed the picture before its own (2026-12-20) — in 1.14
+
+**What was seen.** Where the host GPU is the limit, a 3DS game runs in slow
+motion: Luigi's Mansion 2's title screen at 21 % of full speed, with Mali at
+90 % and the emulation waiting 60 ms a refresh for the GPU's thread.
+GammaOS's azahar-nano has an automatic frame skip for that, and the owner
+asked for it in every game, as there (2026-12-20).
+
+**What it does** (`azahar-patch-068-frame-skip.patch`: GammaOS azahar-nano
+0eed216c's, ported to the libretro core; `-069` keeps the right eye skip's
+frame windows right beside it). While a game runs far under full speed
+because the host GPU is behind, the GPU work of every other frame is left
+out: from one swap of the top screen to the next, no draw into a picture a
+screen shows, no fill clearing one, no transfer onto a screen. Everything
+else of the frame is done, so game time and sound go on, and the screen keeps
+its last picture for that frame. Never two frames in a row.
+
+| Luigi's Mansion 2's title screen | speed | pictures a second |
+|---|---|---|
+| Frame Skip Auto | 37 % (22.0 emulated refreshes a second) | 10.9 |
+| Frame Skip Off | 21 % (12.5) | 12.5 |
+
+**The rule.** The frame skip comes on when the game runs under 98 % with the
+host over 16.7 ms behind, and goes off after a second with the host under
+8 ms behind (GammaOS's `frameskip_rule=lag`; "behind" is the age of the
+oldest Vulkan submission not finished, or twice the emulation thread's wait
+for the GPU's threads, whichever is larger). While it is on, a frame is left
+out when the host is 8 ms or more behind, the emulation is 8 ms or more
+behind real time and under 90 % of full speed, and the frame before was
+drawn. The last two conditions are dArkOS's, and so is the rest of this
+list; each item is something the port did wrong on the console first:
+
+- A frame left out is a present held. In a libretro core retro_run then went
+  on to the next frame, so two emulated frames ran in one refresh of the
+  display and a game at full speed with the frame skip on ran at 150 %
+  (Luigi's Mansion 2's opening screens). The core now keeps the emulation's
+  lead or lag against real time at each emulated refresh, and a held present
+  ends retro_run with a duplicate frame unless the emulation is behind.
+- The wait in the present is RetroArch's vertical sync as much as the GPU
+  (11.5 ms a refresh in a game at full speed). It is not counted as the
+  host being behind.
+- Frames were left out whenever the GPU lagged, also at full speed:
+  Castlevania: Mirror of Fate at 60 frames a second with Mali at 90 % lost
+  four or five pictures a second for nothing. Hence "behind real time".
+- Near full speed a left-out frame buys little here. RetroArch runs the core
+  once a display refresh, and a left-out frame with the next one takes two
+  refreshes unless both fit in one; at speed s a frame left out buys
+  2 x (1/s - 1) refreshes: a whole one at 67 %, a fifth at 90 %, a twelfth
+  at 96 %. With the limit at 96 % Castlevania lost 20-27 pictures in 20 s of
+  play around two seconds at 92-95 %. Hence "under 90 %".
+- GammaOS leaves a game under half speed alone (a load, a menu). Luigi's
+  Mansion 2's title screen sits at a fifth of full speed with the GPU the
+  limit, so that clause is gone; the host's lag as measured here is zero in
+  a load.
+- A safeguard: no new picture for five frames while frames are left out
+  draws four frames in a row, and a second time within 3 s rests the frame
+  skip for 10 s. A frame left out for 8 refreshes with no top screen swap to
+  end it is ended.
+
+**Where it does nothing.**
+
+- A game at full speed or near it. Super Mario 3D Land and Sonic Generations
+  never turn it on. Castlevania: Mirror of Fate in play, with the frame skip
+  and without in turns: 59.5 and 58.8 retro_run calls a second against 59.7
+  and 59.5; in the last 20 s of each run no frame is left out in one and 11
+  in the other, in half a second under 90 %.
+- A game that hands both eyes to the screen in one transfer: the Luigi's
+  Mansion remake (512x400 onto 480x400) and Sonic Lost World (480x400 onto
+  480x400). The decision is made at a frame's first transfer out of a buffer
+  of the top screen's size (240x400), and that never comes. The same in
+  GammaOS. Both games hold full speed here; taking a two-eye buffer for a
+  screen's picture would run the leave-out rules on a path no picture test
+  has seen, so it waits (TODO.md).
+- RetroArch's fast forward, slow motion, frame stepping and rewind (asked of
+  RetroArch every 16th retro_run), so measurements without the 60 fps limit
+  stay comparable; the OpenGL renderer (only the Vulkan one holds a present).
+
+**What it costs where it works.** Pictures: Luigi's Mansion 2's title screen
+shows 10.9 a second instead of 12.5. Castlevania's eight heavy seconds after
+a state load run at 68-83 % with 23-35 pictures a second, against 59-69 %
+with 35-41: the CPU is the limit there as well, and a left-out frame buys
+less than a refresh.
+
+**The switch:** Quick Menu → Core Options → Graphics → Frame Skip, Auto
+(default) or Off, read at each frame.
+
+**A refresh that showed the picture before its own**
+(`azahar-patch-071-swap-before-present.patch`; every 3DS game, with the
+frame skip or without). With the GPU's thread (the asynchronous GPU of 049),
+the game's buffer swap is applied at the vertical blank and was queued for
+that thread, and the present of the same refresh followed on the emulation
+thread at once, reading the framebuffer registers the other thread was about
+to write. Which came first was a matter of a thread's wake-up, so a present
+showed either the buffer swapped in at its refresh or the one before; each
+change of that order is a picture shown for two refreshes and another not
+shown at all. Luigi's Mansion 2, from the frame skip's trace: in the opening
+screens at full speed 298 presents showed their own refresh's swap and 23
+the one before, with a change of order every 0.4 s; on the title screen
+1130 the one before and 214 their own, 408 changes in 28 s. Now the swap is
+applied on the emulation thread when the GPU's thread has nothing queued or
+running (the case at the vertical blank, where it is drained first), and the
+thread is drained once more right before the present. After it all 1425
+presents of a run of the title screen show their own swap. GammaOS's
+synchronous present has the same order of events (told on 2026-12-20). The
+frame skip's safeguard above tripped on this: a few presents in a row on the
+wrong side showed no new picture for five frames.
+
+**A log line was a printf format**
+(`azahar-patch-070-log-line-not-a-format.patch`). The libretro log backend
+handed each finished line to RetroArch's log callback as the format string,
+so a "%" in a line was read as a conversion:
+"speed 151 % active 1" came out as "speed 151  0x1.565707320293p+583ctive 1",
+and a line with "%s" in it (a file name, a title) would have read whatever
+was on the stack. The line now goes through "%s".
+
+**Checked on the console** (2026-12-20; malisx2, NCE, 60 fps limit, the SoC
+at 54-62 C before each run and the CPU at its full 2016 MHz; test builds
+without the image's profile):
+
+- The table above, and the five other games: the Luigi's Mansion remake 59.8,
+  Super Mario 3D Land 60.0, Sonic Generations 59.9, Sonic Lost World 60.0 and
+  Castlevania as above, in retro_run calls a second. The emulation thread's
+  CPU time a frame in Castlevania is the same with the frame skip allowed and
+  not (11.5-11.9 ms and 11.5-12.1 ms over four runs).
+- Blue frames (the test of "3DS: a blue top screen after a state load":
+  Super Mario 3D Land, the owner's state loaded 25 times, every frame of the
+  7 s after each load captured): none in Auto, where nothing is left out in
+  that game, and none with every other frame left out by force (1729 of
+  6886 frames).
+- With every other frame left out by force, screenshots at six moments of
+  Castlevania, Super Mario 3D Land and Sonic Generations: the picture is
+  whole, and Sonic Generations' own clock goes on at full speed.
+- A save and a load in play in the Luigi's Mansion remake and in
+  Castlevania: the game goes on.
+- The switch: with Frame Skip Off in the core options, Luigi's Mansion 2's
+  title screen runs at 21 % and the log says "not allowed at frame 13 (the
+  core option is Off)".
+- RetroArch's fast forward switched on in Castlevania: "not allowed at frame
+  2712 (RetroArch fast forward, slow motion, frame stepping or rewind)".
+- The five games, the forced runs, the blue frame test and the saves were run
+  before the speed limit joined the rule; the code that leaves a frame out is
+  the same. Not checked: HDMI.
+
+**Reading the speed.** With presents held, retro_run calls a second are no
+longer the game's speed: a retro_run may hold two emulated frames, or end
+without a new picture. The core's log has the truth (`HW_GPU`, "frame skip:"):
+on and off with the speed and the lags, and every 2 s while the frame skip is
+allowed a line with the emulated refresh reached ("to frame N"), the frames
+turned and left out and why. Speed is the refresh counter against the
+clock.
+
+**Test switches** (environment): `sys_gammaos_azahar_nano_frameskip=0` or
+`1` (over the core option), `_frameskip_force=1` (every other frame from the
+start, whatever the speed), `_frameskip_deep`, `_frameskip_sampled=0`,
+`_frameskip_screen_only=0`, `_frameskip_keep_new=1`,
+`_frameskip_draw_overrules=0` (the patch's header).
+
+## 3DS: 40 fps for 13 seconds after a state load and again every 75 seconds: the dead work tracker's walk (2026-12-20) — in 1.14
+
+**What was seen.** With the realtime audio's loop gone (the next section),
+the Luigi's Mansion remake still ran at 39-40 fps for the first twelve
+seconds after a state load, with the CPU and the GPU far from busy. A trace
+of 170 s showed the same phase coming back in the middle of play:
+
+| the remake, retro_run calls per second after LOAD_STATE | seconds 5-17 | 80-93 | 154-168 | between |
+|---|---|---|---|---|
+| before | 39-40 | 39-40 | 39-40 | 56-60 |
+| with 067 | 53-60 | 56-60 | 56-60 | 56-60 |
+
+**Why.** GammaOS's dead work tracker (`Pica::DeadWork`, in
+`azahar-patch-000`) leaves out GPU work whose result is never displayed. It
+learns a frame's sequence of operations first: for 300 frames after a start
+or a state load, and, when it learned nothing, again for 300 after each rest
+of 3600. It is told of every CPU access to memory the rasterizer has cached,
+and for a read it asked whether one of the last two frames' operations wrote
+there by walking all of them, each with its written ranges. A read of such
+memory is itself added to the frame's operations, so the walk grows with the
+reads. The remake reads cached memory all the time: perf on the emulation
+thread, 6 s after a state load, had 35 % of the samples in
+`DeadWork::OnCpuRead`, against 0.65 % once the tracker rests. GammaOS's
+current tree has the same walk (told on 2026-12-20; they take the fix).
+
+**The fix:** `azahar-patch-067-dead-work-written-set.patch`. What each of
+the two frames' operations write is also kept as an interval set, changed
+where the lists are, and the question is asked of the two sets. The answer
+is the same.
+
+**Checked on the console** (2026-12-20, 60 fps limit, the owner's states):
+the table above; Castlevania 59.1, Super Mario 3D Land 60.0, Sonic
+Generations 60.0, Sonic Lost World 60.1, Luigi's Mansion 2's title screen
+18.0, as without the patch; three saves and loads in play in the remake and
+in Castlevania. Castlevania's own seconds at 33-40 fps after a state load
+are not this: its profile there is the same as later in play.
+
+**How it was found:** `linux-perf` unpacked into `/home/ark/comptest/perf`
+(from Debian's packages, with its libraries beside it), `perf record -F 1999
+-t <RetroArch's main thread>` for 5 s, started 6 s after LOAD_STATE. The
+off-CPU profile and the signal counts taken before it showed only that the
+thread was busy, not where.
+
+## 3DS: the Luigi's Mansion remake at 56 fps where the CPU and GPU had room: list interrupts late in emulated time (2026-12-20) — in 1.14
+
+**What was seen.** From the owner's state the remake held 56.3-56.7 fps
+over 15 s (with 060 and 066), in short dips to 46-53 fps around a stall of
+120-170 ms, with RetroArch at 82 % of a core and the GPU at 50-65 %.
+
+**Why.** Under the asynchronous GPU (mode 3) the game is told a command list
+is done when it submits it, as often as a scan of the list finds interrupt
+requests. The scan misses some (a compare value set by an earlier list, a
+list that calls another). Such an interrupt reached the game only when the
+worker got there, and meanwhile the idle game let the emulated clock skip
+ahead: the interrupt came late in emulated time and the frame took a
+refresh more.
+
+**The fix** is GammaOS's (azahar-nano 1.0.9), ported:
+`azahar-patch-062-learned-list-interrupts-owed-wait.patch` counts what a
+list really raises and uses that the next time the same list is submitted,
+and lets the idle game wait for a list that still owes it an interrupt
+instead of skipping the clock. With it comes
+`azahar-patch-061-idle-rewind-spin-turns.patch`, their run loop's idle
+rewind and spin turns. Each has its switch in the environment
+(`sys_gammaos_azahar_nano_learn_irq`, `_owed_wait`, `_idle_rewind`,
+`_spin_turns`, `=0` turns one off).
+
+**Checked on the console** (2026-12-20, the owner's states):
+
+| the remake, 15 s from 25 s after the load | core frames/s |
+|---|---|
+| 060 + 066 | 56.3, 56.7, 56.5 |
+| + 061 + 062 | 59.7, 59.7 |
+| the same, 062's switches off | 55.7 |
+| the same, 061's switches off | 59.8 |
+| fast forward, 061 + 062 on / off | 82.5 / 78.5 |
+
+Castlevania 59.4 (59.6 against 59.5 in fast forward: the GPU is its limit),
+Super Mario 3D Land 60.0 (119.2 against 118.2), Sonic Generations 59.8,
+Sonic Lost World 60.0: as before. Saves and loads in play pass. The gain is
+062's; 061 alone showed none in this place.
+
+**What it costs where the GPU is the limit.** Luigi's Mansion 2's title
+screen (the GPU at 92-95 %) shows 12.4 emulated refreshes a second against
+17.9 without 062, at the same 6.0-6.2 game frames a second: the game now
+takes two refreshes a frame, as on the console, instead of three, and the
+emulated time slows down instead. Either of 062's switches alone does it.
+GammaOS has 24 % of full speed on that screen on this console and brings it
+to 51-57 % with its frame skip.
+
+## 3DS: 43 or 21 fps for seconds after a state load or a stall: realtime audio against RetroArch's audio wait (2026-12-20) — in 1.14
+
+**What was seen.** The owner: "the fps always drops for the first few seconds
+after a save state is loaded". Counted (retro_run calls second by second from
+the load on, RG52 Mini, malisx2, NCE):
+
+| Super Mario 3D Land, after LOAD_STATE | retro_run per second |
+|---|---|
+| before | 8 0 0 1 14 21 21 21 22 25 29 31 39 43 43 43 56 60 |
+| Realtime Audio disabled | 8 0 0 1 22 51 60 59 60 60 |
+| with 066 (Realtime Audio enabled) | 11 0 0 1 23 55 58 58 58 60 |
+
+Twelve seconds at 21 and then 43 fps in a game that takes a fifth of the
+CPU and half of the GPU. The same plateaus, 43 and 28-31, showed in the
+Luigi's Mansion remake in the middle of play after a stall of 120-170 ms,
+and made its speed look random (46.2 to 54.7 fps over the same 15 seconds).
+
+**Why.** Realtime Audio (`azahar-patch-016`, on by default here) makes the
+DSP's tick follow the frame time: a frame that took 1.4 times its length is
+followed by 1.4 times the sound, so a slow game still gets a frame's worth
+of sound per frame of real time. The frame time is the wall time between two
+frames, and under RetroArch that includes the time its audio write waits:
+with audio sync the sound goes into a buffer of fixed size, and the write
+waits inside the frame while the buffer is full. That is a loop: the wait
+makes the frame longer, the longer frame makes more sound, the sound waits
+again. The buffer gets full after any stall longer than itself, because the
+sound owed for the stall arrives afterwards at up to four times the rate.
+The waiting writer is woken once an ALSA period, 1024 frames at 44.1 kHz =
+23.2 ms, so the game stays at one period a frame (43 fps) or two (21.5), and
+leaves only as RetroArch's rate control (0.5%) drains the buffer.
+
+**The fix:** `azahar-patch-066-realtime-audio-frontend-wait.patch`. The core
+measures the time RetroArch's audio callback takes; a call of more than
+0.5 ms is a wait, and the realtime audio's frame time leaves it out, down to
+the nominal frame and no further (with audio sync as the only limiter the
+wait is the frame limiter). The wait is RetroArch saying it has sound
+enough; it is not the game being slow. A full buffer now drains by itself
+within a few frames. Realtime Audio stays on and does what it was taken
+for (the sound of a game below full speed).
+`sys_gammaos_azahar_nano_audio_wait_out=0` in the environment turns the fix
+off for tests; the log says every 600 frames in how many the write waited.
+
+**Checked on the console** (2026-12-20, test builds with the stats patch,
+60 fps limit, from the owner's states):
+
+| the Luigi's Mansion remake, 15 s, 25 s after the load | core frames/s, three runs |
+|---|---|
+| before (060 only) | 49.2, 46.2, 54.7 |
+| Realtime Audio disabled | 56.4, 56.4, 56.9 |
+| 066, its switch off | 53.4, 49.1, 50.6 |
+| 066 | 56.3, 56.7, 56.5 |
+
+Castlevania 59.6 with it and 59.4 without (it never waits there: 5 frames
+in 600). Super Mario 3D Land 60.0 both ways once past the load.
+
+**How to tell this kind of fault.** A RetroArch core that sits at exactly 43
+or 21.5 fps with the CPU and the GPU far from busy is paced by the audio
+write. Averages over a window hide it; counts per second show the plateau.
+
+**Still open: the remake's first seconds after a state load.** For about 12
+seconds after the load its long frames take the emulation thread 30-33 ms of
+CPU instead of 15-17, and the game runs at 40 fps, with Realtime Audio off
+too. It is not page faults or signals (1 SIGSEGV and 10 faults in 2 s; the
+thread runs 76% of the time). A profiler on the console is the next step
+(TODO.md).
+
+## 3DS: Castlevania: Mirror of Fate at a quarter of its speed: two game frames in every refresh (2026-12-20) — in 1.14
+
+**What was seen.** Castlevania: Lords of Shadow – Mirror of Fate ran at 15-20
+core frames a second in play (the owner's save state, malisx2, the GPU at
+98-99%), where GammaOS's azahar-nano on the same console ran the same place
+at full speed; the difference showed already in the opening with the bats.
+
+**Why.** The asynchronous GPU (mode 3) tells the game a display transfer is
+done as soon as it is queued. A game that is not tied to the display then
+copies a second image to the top screen before the display has shown the
+first, and does all of a frame's work two or three times in one refresh.
+Counted in that place ("gpu work per frame", a stats build): 11-17 render
+passes, 16-25 command lists and two images for each screen in every refresh,
+against 6 passes, 9 lists and one image of one game frame. The GPU made its
+37-40 game frames a second, but they were 15-20 refreshes, and the game's
+clock goes by refreshes.
+
+**The fix:** `azahar-patch-060-image-pacing.patch`, GammaOS's image pacing
+(azahar-nano, `video_core/gpu.cpp`; theirs since 1.0.9) ported to our tree. A
+transfer or texture copy into a top screen buffer other than the one filled
+since the last refresh is told done at the next refresh instead of at once;
+the game waits for that, and draws one frame a refresh. A state load forgets
+a held copy, and a state save raises its interrupt first (GammaOS's cases: a
+game that drew two images a refresh for 300 refreshes after a load, and one
+frozen after loading a state saved with a copy held). It is on for every
+game; there is no option, as there is nothing to choose.
+`sys_gammaos_azahar_nano_image_pace=0` in the environment turns it off for
+tests.
+
+| Castlevania, the owner's state, NCE, malisx2 28600a5 | core frames/s | GPU |
+|---|---|---|
+| without (the switch at 0) | 15.1 (25%) | 98-99% |
+| with 060, 60 fps limit | 59.4-59.6 (99-100%) | 94-95% |
+| with 060, RetroArch's fast-forward | 59.6 | 95-96% |
+
+With it the game is at the GPU's limit: fast-forward gives no more than
+100%.
+
+**Checked on the console** (2026-12-19/20, a build as it would ship, then
+stats builds):
+- the six 3DS games on the test card, 60 fps limit: Castlevania 59.5, the
+  Luigi's Mansion remake 44.4, Sonic Generations 59.9, Sonic Lost World 60.0,
+  Super Mario 3D Land 60.0, Luigi's Mansion 2's start 18.0 (once its
+  pipelines are compiled); no crash lines, the owner's states untouched.
+  Super Mario 3D Land with fast-forward 117.9 (197%), as before;
+- which games it acts in: the core logs the first image it holds and every
+  3600th. Castlevania holds one in every refresh. Luigi's Mansion 2's start
+  holds one now and then (a test build's counter: a second image in 1-3
+  refreshes of 600). The Luigi's Mansion remake, Sonic Generations, Sonic
+  Lost World and Super Mario 3D Land never do, so for them nothing changes;
+- three states saved and loaded in play in Castlevania (slot 5, a stats
+  build): the game goes on after each load (117 draws and 6 passes in every
+  refresh, 62-63 refreshes a second), and the pacing with it;
+- a variant that holds only while a game is steadily ahead (a second image in
+  three refreshes in a row) measured the same everywhere (Castlevania
+  59.5-59.6) and was not taken: GammaOS's rule as it is.
+
+**The Luigi's Mansion remake was not at full speed, and that was not this.**
+From the owner's state it ran at 42-55 core frames a second from run to run
+(pacing on: 48.3, 48.9, 42.1, 52.4; off: 49.6, 42.6), with the GPU at 30-60%
+and RetroArch's main thread at 47% of a core. It makes no second image. The
+spread was the realtime audio's loop with RetroArch's audio wait ("3DS: 43
+or 21 fps for seconds after a state load or a stall" above). What was first
+suspected, a 30 fps game whose long refresh (15.6-21 ms of CPU, the next
+2.6 ms) misses its vblank, is not it: the swapchain's queue of three images
+takes that pattern, and that phase runs at 60.
+
+**Tried with it, not taken: depth-only draws kept in the open pass**
+(candidate 065). Luigi's Mansion 2 alternates draws that write no colour with
+draws that do, on the same buffers, and each change ended the render pass:
+28.7 passes a refresh. Keeping the colour attachment for those draws brings
+it to 8.7 passes, and the speed stays at 18.0 fps with the GPU at 94%: the
+start of that game is bound by its fragment shaders (malisx2's counters:
+36 core cycles a quad over 2.0 M quads a frame), not by the passes.
+
+## 3DS: a blue top screen after a state load; old states; cheat events (2026-12-19) — in 1.14
+
+**A blue top screen for a few frames** after a state is loaded, found by the
+owner in Super Mario 3D Land (world 3-4, whose clear colour is a flat blue),
+seen before NCE and more often with it. Fixed by azahar-patch-055
+(rk3562_core_builds 3fc0c7a). With "disable right eye render" on (the
+libretro default), two mechanisms of azahar-nano leave the right eye out,
+and both guess which passes are the right eye's before the transfer that
+would show them: the command list disabler (after the top screen was drawn
+and transferred, it cuts the next lists that draw only top-screen-sized
+passes until the frame ends) and the rasterizer's skip (it learns the
+pattern "left transfer, draws, transfer to the right framebuffer"). When the
+guess fails, a left-eye pass is left out and its target, holding only the
+clear colour, is shown. The disabler's rule ended at the buffer swap, which
+applies at a vblank, so a game that submits the next frame's left eye before
+that vblank had it cut, more often with NCE, which runs ahead; and neither
+mechanism was reset at a state load. Now:
+- a transfer of a target whose passes were left out goes only to a right-eye
+  framebuffer; anywhere else it is dropped and the screen keeps its last
+  image for a frame;
+- the disabler cuts nothing between a right transfer and the next left one;
+- while the rasterizer skips, another screen's pass in the eye target is
+  drawn;
+- both reset at a state load, and the rasterizer's skip waits for the
+  left/right pair in 8 frames in a row (`sys_gammaos_azahar_nano_eye_confirm=N`).
+
+Checked on the console: the owner's state, 25 loads each, the panel grabbed at
+60 fps for 7 s after each load. Before: 112 blue frames in 18 of the 25 loads,
+in runs of 2 to 11, 0.3 to 2 s after the game went on. After: none, the drops
+about twice a load. The owner saw none on malisx2 or Arm's driver. Super
+Mario 3D Land stays at 60 fps (the GPU at 45% against 40%); Castlevania
+15.5 against 15.6 frames a second. GammaOS's azahar-nano showed the same
+flash (from the rasterizer's skip, never reset at a load) and none with the
+change. Not this bug: on GammaOS the first one or two frames after a load
+have red and blue swapped on malisx2 (an RGB565 upload into an AFBC image;
+the malisx2 session has a fix, not pinned yet).
+
+**Old save states** (azahar-patch-056). Azahar adds members to saved
+classes without versions, and 2127.0 added many; a state from 2126.2 (dArkOS
+before 1.13) or older was read misaligned and RetroArch aborted a moment after
+the load. Now such a state is refused at the load with an error in the log
+("which saves other data than this core"), RetroArch says the load failed and
+the game goes on. States of 2127.0.1 (1.13) and 2127.1.1 load. When Azahar
+moves to a new release, compare the serialization code and keep the old
+revisions in the list only if nothing saved changed.
+
+**Cheat run events** (azahar-patch-057). Each state load added one more
+"CheatCore::run_event" to the event queue, and a saved state carried them
+all on (the owner's Super Mario 3D Land state held 27): with cheats on, each
+code ran that many times as often. Now the cheat engine unschedules its event
+before it schedules it; a state saved after four loads holds one. Upstream
+Azahar (master 9103e90, 2026-12-11) still has it; GammaOS took the fix.
+
+## 3DS: the game's code on the CPU itself (NCE); the Luigi's Mansion remake's black screen (2026-12-18) — in 1.14
+
+**What it is.** Azahar translates a 3DS game's ARM11 code with its recompiler
+(dynarmic). The RG52 Mini's Cortex-A53 runs 32-bit ARM code itself, and from
+1.14 the kernel lets the emulator's thread do so: the prctl `PR_RG52_NCE`
+(kernel_rk3562 71bd6f158 and d2c382c93; option `0x52474e00` returns the
+interface, 2; how to carry it to another kernel:
+`tools/testing/rg52_nce/PORTING.md` there, dcec254ea, gammaosnext's) switches the thread into AArch32 user mode on the guest's code,
+whose memory is a view of the guest's RAM in the low 4 GiB of the process. A
+system call, an undefined instruction, a fault, a signal or the instruction
+budget brings the thread back to Azahar. It is gammaosnext's in-process mode
+of GammaOS's azahar-nano, ported as recipe patches 049-052 and 054 (the
+owner, 2026-12-18: NCE goes in):
+- 049: the native execution; the game's reads of the system tick answered in
+  the guest (a trampoline per call site and a routine at 0x10000) — without
+  that Sonic Generations ran at 40 fps;
+- 050: the kernel's config and shared pages in the guest's RAM;
+- 051: system calls that change nothing (an ArbitrateAddress signal nobody
+  waits for, a WaitSynchronization already met) answered without leaving the
+  guest's run;
+- 052: the core option (below);
+- 054: gammaosnext's fix for the asynchronous GPU: what a queued transfer
+  writes to the guest's RAM is held until the GPU's thread has run it
+  (below). A first fix, 053 (the Luigi's Mansion remake without the
+  asynchronous GPU), was dropped for it on 2026-12-19, as GammaOS dropped
+  its own.
+
+On a kernel without the prctl (1.13's) the recompiler runs as before.
+
+**What it gives** (malisx2, in the game from a save state, measured from 25 s
+after its load, cooled below 62 C):
+- Super Mario 3D Land with the frame limit off (RetroArch's fast-forward):
+  122-125 core frames a second against 116-118 on the recompiler; about five
+  of them are 051's (124.7 against 118.1 with `_nce_answer=0`).
+- At 60 fps every variant holds a flat 60; RetroArch at 70% of a core with NCE
+  against 81% on the recompiler (95% on Arm's driver).
+- For 11-14 s after a state is loaded every variant runs at 20-50 fps while
+  the code is compiled or mapped again; that is not NCE's.
+
+Checked on the console: Super Mario 3D Land, Sonic Generations, the Luigi's
+Mansion remake, Castlevania.
+
+**Castlevania: Lords of Shadow – Mirror of Fate was slower with NCE**
+(2026-12-19, the owner's save state, 60 fps limit, malisx2): 15.4 core frames
+a second against 20.4 on the recompiler, the GPU at 98-99% in both. The
+cause was not NCE's: the game drew two or three of its frames in every
+refresh, with either CPU, and 060 ends that (59.5 core frames a second;
+"3DS: Castlevania: Mirror of Fate at a quarter of its speed" above). What
+was measured before that fix, and read then as the cost of NCE's clock: one
+cycle for each instruction it ran (`_nce_ticks_per_kiloinstr`, default
+1000), where the recompiler's table charges this game two to three on
+average, so the guest's CPU looks faster and the game does more work, the
+GPU's too, in each emulated frame:
+| run | core frames/s |
+|---|---|
+| recompiler | 20.4 |
+| NCE (as shipped) | 15.4 |
+| NCE, `_nce_ticks_per_kiloinstr=2000` | 18.5 |
+| NCE, `_nce_ticks_per_kiloinstr=3000` | 19.7 |
+| NCE, `_nce_count=0` (host time) | 22.7 |
+The holds (054) and the clock reads in the guest change nothing here (15.8
+and 15.5). Counting instructions was gammaosnext's choice for Donkey Kong
+Country Returns 3D, whose threads wait on each other in loops. With 060
+there is no reason left to turn NCE off for this game.
+
+**The option.** Quick Menu → Core Options → CPU → Native CPU Execution (NCE):
+Enabled (the default) or Disabled, from the game's next start. For tests the
+environment comes first: `sys_gammaos_azahar_nano_nce=0` or `1`, and
+`persist_gammaos_azahar_nano_nce=0` turns it off under Enabled (the Linux
+build reads GammaOS's properties from the environment, dots as
+underscores). The port's other switches, for tests only, are
+`sys_gammaos_azahar_nano_nce_clock=0` (the tick through Azahar),
+`_nce_answer=0` (051 off), `_nce_count=0`, `_nce_ticks_per_kiloinstr=N` and
+`_jit_warm_nce=1`. NCE runs when the log has "native: in-process, the guest
+runs on the emulation thread", and the process has maps of the guest's RAM
+below 4 GiB and a perf_event file (the instruction counter).
+
+**CP15 barriers.** 32-bit ARM code written for ARMv6/v7 (a game's, or any
+armhf program's) uses `MCR p15, 0, Rt, c7, c10, 4/5` and `c7, c5, 4` as its
+barriers. The kernel emulated them, and logged each one. The image's
+`/etc/sysctl.d/99-cp15-barrier.conf` (from `finishing_touches-rk3562.sh`)
+sets `abi.cp15_barrier = 2`, so the A53 runs them itself: gammaosnext
+measured 6% with NCE.
+
+**The Luigi's Mansion remake's black screen** (00040000001D1900, 1D1A00,
+1D1800, 1D4F00), fixed by 054. Under NCE its screen stayed black, with RetroArch at 17% of a
+core and unmapped reads at 0x4-0x48 from PC 0x002CE634 a second after the
+start. It is not NCE's bug. gammaosnext traced it on 2026-12-18 to
+azahar-nano's asynchronous GPU in mode 3, the default on Mali, where
+interrupts are raised at submit:
+- The game reads memory whose content depends on how far the GPU's worker
+  thread has got in host time.
+- When the guest runs ahead of the worker (under NCE, or with GammaOS's JIT
+  warm-up), it takes another path and submits a null command list.
+- Deterministic file system replies (`deterministic_async_operations`) made
+  the good and bad traces identical up to call 39870, and the screen still
+  went black.
+
+On the console, 40 s a run:
+| run | result |
+|---|---|
+| NCE, async GPU 3 | black |
+| NCE, async GPU 0 | plays (RetroArch at 82-84% of a core) |
+| recompiler, async GPU 3 or 0 | plays |
+
+The first fix, 053, set the asynchronous GPU to 0 for these four titles.
+054 is gammaosnext's general one (their azahar-gpu-hold.diff and its review
+delta; four points of our review went into both trees):
+- When a fill, a display transfer or a texture copy whose output is in the
+  guest's RAM is queued, its output pages are held: the page table sends
+  every access of the guest to them through the slow path, which waits for
+  the GPU's thread first. A page is let go once the job that held it has run
+  (the queue's jobs are numbered).
+- While a page is held, the rasterizer's own changes to its page table entry
+  are only recorded, and applied when it is let go.
+- A transfer whose output format is above RGBA4 is not held: it runs on the
+  emulation thread after a wait, as before.
+- The held-page map starts empty with each game (a libretro core loads the
+  next game in the same process).
+- `sys_gammaos_azahar_nano_gpu_hold=0` turns it off, for tests. The log
+  counts it: `gpu holds: N so far (...), P pages held now, W CPU accesses
+  waited`.
+
+On the console (nce8-nce10, NCE, malisx2):
+| run | result |
+|---|---|
+| the remake, mode 3 with the holds | plays (RetroArch at 96% of a core; 1024 holds, 211 waits in 30 s) |
+| the remake, mode 3, `_gpu_hold=0` | black, the same unmapped reads |
+| Super Mario 3D Land, frame limit off, holds on / off | 122.6 / 121.1 core frames/s |
+| Sonic Generations, frame limit off, holds on / off | 89.6 / 89.1 |
+| nce10 (the series as committed): the remake / Super Mario 3D Land / Sonic Generations | plays (95%) / 119.6 / 89.2 |
+GammaOS measured the same (Super Mario 3D Land 61.8 against 60.8, Luigi's
+Mansion 2 32.8 against 29.9). Every game keeps mode 3;
+`sys_gammaos_azahar_nano_async_gpu=N` still sets another for tests.
+
+**A black remake is not always the GPU's thread: the system region.** With
+the 3DS's region set to Japan the European remake (the owner's Russian ROM)
+draws nothing after its start. GammaOS showed it black on 2026-12-20, three
+runs of three and without a write to the null page, with region Japan left
+in the owner's settings; with Auto it starts. The same in this core with
+Quick Menu → Core Options → System → 3DS System Region at Japan
+(`citra_region_value`): no draw in the 24 s before a state is loaded, where
+with Auto the game draws from the fourth second; a state loaded then runs at
+59.8, as it carries a started game. Auto is the default and the image does
+not set the option, so look at it before the holds when a game stays black.
+
+## Ports: a generic pad was no controller on cards written from 1.13 (2026-11-28) — fixed for 1.14
+
+The stable PortMaster 2026.06.23, which images up to 1.8 and from 1.13 install,
+starts SDL's mapping file for a port (`/tmp/gamecontrollerdb.txt`,
+`SDL_GAMECONTROLLERCONFIG_FILE`) empty, and `mapper.py` then adds the pads of
+`~/.config/emulationstation/es_input.cfg`, which has the console's controls
+alone. So in a port SDL knows a pad only from its own built-in mappings, or
+when the pad reports `BTN_GAMEPAD` and gets an automatic one. A generic USB pad
+does neither (DragonRise's 0079:0006, cheap SNES-style pads, an 8BitDo in
+D-input mode): it was no game controller, and with ES's HIDE BUILT-IN GAMEPAD
+on AUTO (the default since 1.11), which hides the console's controls while a
+pad ES knows is in, the port had no controller at all. The 2026.11 beta that
+images 1.9 to 1.12 installed starts the file from PortMaster's whole
+`gamecontrollerdb.txt` (about 1800 mappings), the only difference in
+`get_controls` between the two. Found by the check of the 1.13 release
+(the review's finders, then on the console).
+
+On a card written from the 1.13 image, two virtual pads (uinput) and the
+image's SDL asked what a port's `get_controls` leaves it (2026-11-28):
+
+| `get_controls` | HIDE BUILT-IN GAMEPAD | Xbox 360 pad | DragonRise 0079:0006 | the console's controls |
+|---|---|---|---|---|
+| 2026.06 (cards from 1.13) | AUTO | controller (SDL's own mapping) | not a controller | hidden |
+| 2026.06 | NO | controller | not a controller | controller |
+| whole database (1.9 to 1.12, and the fix) | AUTO | controller | controller ("USB gamepad") | hidden |
+| whole database | NO | controller | controller | controller |
+
+The Xbox 360 pad's buttons are right in all four (A, B, the shoulders: SDL's
+built-in mapping or PortMaster's, both label-true). So the pads SDL knows
+(Xbox 360 and XInput ones, ShanWan, the PlayStation and Switch pads) were not
+touched; the unknown generic ones were.
+
+The fix: `portmaster-e2big.sh` patches 2026.06's `get_controls` to start the
+file from the whole database, as 2026.11 does (`control_fulldb`, at boot and
+whenever PortMaster rewrites `control.txt`). The E2BIG guards already cut the
+exported variable down to `mapper.py`'s lines, as with 2026.11. A card with
+the beta has the line already and is left as it is. Tried on copies of
+`control.txt` (2026.06 as installed, 2026.06 patched by 1.12's script, the
+beta): each gets every part once, a second run changes nothing.
+
+The same commit brings up to date the pad-hiding block that 1.11 and 1.12 put
+into a 2026.06 `control.txt`: it lacked `*/PortMaster.sh*` in its case, so on
+a card first written from an image up to 1.8 and still on the stable channel,
+PortMaster's own menu got the console's controls hidden while a pad was in.
+1.13 had changed the block but wrote it only into a file without one.
+
+## DSperate 4.0.2: the picture on its side (2026-11-26) — fixed in 1.13
 
 The owner saw it on the second 1.13 test build: the two DS screens side by
 side but turned on their side, in a strip in the middle of the panel.
@@ -1093,7 +1774,7 @@ side but turned on their side, in a strip in the middle of the panel.
 * The A/B of 4.0.2 (2026-11-25) compared frame rates only. Its screen grab
   already showed the turned picture.
 
-## DSperate: the 3D at 2x by default — for 1.13
+## DSperate: the 3D at 2x by default — in 1.13
 
 DSperate 3.5.0 draws the 3D layer on the GPU at 1, 2 or 4 times the DS's
 resolution (`video.gpu3d_scale`, "no finer than the view shows": on the
@@ -1120,7 +1801,188 @@ beats an upscale of the 1x frame (as for the PSP), and DSperate presents
 through its own KMS output, past the Vulkan layer, so the layer could not
 upscale it anyway.
 
-## NPU UPSCALE: the 3DS, the PSP, PS1 and the 16-bit consoles enlarged on the NPU — for 1.13
+## NPU UPSCALE: ragged letters in RetroArch's notifications (2026-12-20) — in 1.14
+
+With NPU UPSCALE on, the letters of RetroArch's notifications ("State
+loaded" and the like) and of its FPS counter came out ragged in a 3DS game
+on the panel (the owner, 2026-12-19, Super Mario 3D Land), and a longer
+notification turned the whole picture into the game's own, not enlarged, for
+as long as it showed.
+
+RetroArch draws its widgets at the window's resolution (1280x720) over the
+game's picture. The layer gives the network the first pixel of every 3x3
+block, so the network got a ninth of each letter and enlarged that; above 1%
+of the blocks not one colour the layer showed the whole picture as drawn
+instead. A model cannot mend it: retraining on such pairs was tried first, as
+the owner asked (22.4 -> 25.1 dB on the letters, still ragged, the game
+0.1-0.2 dB worse). The information is not in the frame the network gets.
+
+Now (the AI-SR session's change to `vk-rotate-layer`, seven files; no model
+or weights are involved): where the program drew at its own resolution over
+the frame, those pixels are shown as the program drew them, and the
+network's output everywhere else.
+- In place (the 3DS on the panel, `x3:400x240`): a frame with blocks not one
+  colour, under the limit, is drawn by a second pipeline (`sr_frame_osd.frag`)
+  that takes the program's own pixel wherever the pixel's block or one beside
+  it is not one colour. The block test has a third point from a step of 3 up;
+  the limit above which the whole picture is shown as drawn is a twelfth of
+  the blocks (8000 of 96000) instead of 1%: a line of RetroArch's letters is
+  500-1800 blocks, four notifications at once about 7000, RetroArch's menu
+  95456.
+- Resampled (fit, fill, a TV; the PSP's `x3:480x272:a2:fit`): the decode pass
+  marks such blocks in the decoded frame's alpha and `sr_rect_osd.frag` shows
+  the program's picture there. The limit stays 1%.
+- A frame with no such block goes through the pipelines it always did.
+- `DARKOS_NPU_SR_OSD=0` turns it off. With `DARKOS_NPU_SR_STATS=1` one more
+  line every 5 s: "presents with the program's own drawing shown: in places
+  N, the whole picture M".
+- While a notification slides in, its edge can be a frame or two late (the
+  marks are the ones of the frame the network saw).
+
+Measured on the console (Super Mario 3D Land, the panel, Mali at 900 MHz, 60
+fps in every window, one run each):
+| Mali load | before | now |
+|---|---|---|
+| the game alone | 41.8% | 43.2% (the spread of runs) |
+| a notification every 2.5 s | 46.4% | 52.7% |
+| RetroArch's FPS counter on | 47.2% | 51.1% |
+The notification's box on the screen against what RetroArch drew: 1.4 levels
+on average and 0.3-0.5% of the pixels over 8 levels, where it was 7.8 levels
+and 10.3%. The owner watched the run: the emulator's text very good, the game
+enlarged as before; the cost while a notification shows is accepted
+(2026-12-20). Daxter in PPSSPP, started as from ES: 60 fps and Mali 32.3%
+against 33.1%, the frames through the old pipelines (PPSSPP drew nothing of
+its own over them in the run, its FPS counter did not show with either
+layer).
+
+Not checked: a TV (there a notification lies across the frame's edge), and
+PPSSPP's own messages over the frame (TODO.md).
+
+## NPU UPSCALE did nothing for the PSP in 1.13 (2026-11-28) — fixed for 1.14
+
+In 1.13's image the PSP's launcher has no NPU part: with NPU UPSCALE ON for
+PSP or PSP Minis the game starts as without it, PPSSPP's own picture, no
+message. The other systems are not affected (their launchers are the three
+RetroArch ones, which the image has as in the tree).
+
+The build installs `ppsspp/ppsspp.sh.rg52mini` as `/usr/local/bin/ppsspp.sh`
+when the unit has such a file (`build_ppssppsa.sh`), and the NPU part
+(435872a, 88b4def, then 7cbb169) went into `ppsspp/ppsspp.sh`, the other
+devices' launcher, which this image never gets. Found on 2026-11-28, after the
+release, by looking for each runtime file changed since 1.12 in the 1.13
+image: that one alone was not there. The image's `ppsspp.sh` is 1.12's byte
+for byte, so the PSP itself runs as in 1.12.
+
+Why every check passed: on the owner's console the launcher with the NPU part
+was put in by hand on 2026-11-23, from `ppsspp/ppsspp.sh`, and no update took
+it away again. A package carries only what differs between two images, and
+`ppsspp.sh` does not differ between 1.12's and 1.13's; the script of the first
+test update reasoned "it differs from 1.12, so the package replaces it", which
+holds for a file the new image changes and for no other. So the PSP rows of
+the NPU checks, on the panel and on a TV, and of every smoke run since then
+ran that hand-put file (with `--fullscreen`, where the image's launcher has
+`--xres 1280 --yres 720`), and the post-build check compared the RetroArch
+launchers, `nds.sh` and `darkos-npusr` with the tree, not `ppsspp.sh`. The
+"ld.so warning in every PSP run on a TV" that 7cbb169 answered was that file's
+too: the image's launcher preloads nothing.
+
+The fix: the same part in `ppsspp/ppsspp.sh.rg52mini`. A run with the upscale
+starts PPSSPP with `--fullscreen`, the screen's own mode, which is what
+`darkos-npusr` reckons the picture's size from, on a TV too, and how the part
+was tried all along; a run without it starts as before. `ppsspp/ppsspp.sh` is
+back to what 1.12 had.
+
+Checked on 2026-11-28 on a card written from the 1.13 image (the owner's new
+dual-boot card), each run as ES starts the game (Ape Escape Racing's demo),
+the launcher bound over the image's for the run, on the panel:
+
+| launcher | NPU UPSCALE | PPSSPP started with | `DARKOS_NPU_SR` | NPU interrupts in 5 s | fps |
+|---|---|---|---|---|---|
+| the image's (1.13) | ON | `--xres 1280 --yres 720` | none | 0 | 60.0 |
+| fixed | OFF | `--xres 1280 --yres 720` | none | 0 | 59.9 |
+| fixed | ON | `--fullscreen --appendconfig=/tmp/darkos-npusr-ppsspp.ini` | `x3:480x272:a2:fit` | 300 | 59.9 |
+
+With PPSSPP alone ended by SIGTERM in the game, as `killer_daemon` ends it on
+the hotkey, the launcher went on: `darkos-npusr`'s record gone,
+`ppsspp.ini.sdl` with the owner's keys again (2x render, no integer scale;
+only the run count and the recent list differ, as after any game), the game's
+own `<ID>_ppsspp.ini` as it was. A record left by a run killed whole (the
+test harness stops the launcher with the game) was cleared by
+`darkos-npusr restore`, the ini files as saved before. On stubs the part
+starts PPSSPP with the right arguments in each case (off, on, the helper
+answering one line or refusing, no helper, a record left over). Not run: on a
+TV (the part is the one tried there on 2026-11-25, from the other file), PSP
+Minis.
+
+What it leaves to do: a check after a test update that the console's system
+files are the image's (TODO.md, "For 1.14"), so a file put in by hand cannot
+stand in for one the image lacks.
+
+## NPU UPSCALE: what the review of 1.13 found in its native code (2026-11-28) — fixed for 1.14
+
+The review of 1.13 read `npusr-gles/npusr_gles.c`, the layer's NPU part and
+the kernel's `rknpu` change whole. Nothing crashed or hung in normal play;
+what it found shows on a TV, in screens of sizes the models do not know, and
+when the NPU or the GPU fails. The owner: fix it for 1.14.
+
+The GLES library (PS1 and the 16-bit consoles in RetroArch's `gl`):
+
+- A viewport of the whole window is never taken for the frame. On a 1080p TV
+  1920x1080 is 3 x 640x360, so RetroArch's menu or a notice drawn last made
+  the frame "640x360": no upscale for that frame, and a size without a model
+  kept one of the six places in the engine table for the session (now ten).
+- A frame-sized viewport of a size the models do not know (PS1's 512 or 640
+  wide, PAL's 256 lines, a hi-res SNES frame) is shown as the program drew it.
+  The last 3x rectangle stood in for it however old, and a dark screen with a
+  little text passed the 1% count of non-flat blocks, enlarged from the wrong
+  rectangle.
+- On a TV a 640x480 frame scaled x2 has the viewport of a 320x240 one scaled
+  x4 (1280x960). The count read each block at its centre and one pixel to the
+  right: in an x2 frame both pixels are one source pixel, so it never saw
+  detail and the NPU enlarged every other pixel. A block of an even scale now
+  takes its left neighbour, which an x2 frame's pixel boundary separates.
+- The NPU's picture is shown only while it is at most five frames old: after a
+  size change the other size's old picture does not come back, and an NPU that
+  stops answering gives the program's own picture back instead of a frozen
+  upscaled one.
+- The symbols are looked up once, not on every swap until the geometry is
+  found.
+
+The Vulkan layer (3DS, PSP):
+
+- The same age limit (five presents).
+- A slot whose prep is not finished in a second stays busy until its fence
+  signals: it was released, and the next present could reset a fence still in
+  flight and overwrite the input under the GPU.
+- After a failed `QueueSubmit` the fences reset for it are signalled by empty
+  submissions: the next present of that image, and the swapchain's
+  destruction, waited for them for ever.
+- At `vkDestroyDevice` an NPU thread that does not stop within 2 s stays on
+  the exit list (exit() still waits for it before librknnrt's destructors), and
+  the layer is linked `-z nodelete`, so the thread never runs in unloaded code.
+- `DARKOS_NPU_SR` has to name a frame size (`:<W>x<H>`) before the layer takes
+  a TV's surface: the GLES library's `x3:auto` did, for a pass that upscaled
+  nothing.
+
+The kernel (`kernel_rk3562` 3845295e6): the task object of a submit has to be
+one of the caller's own GEM objects, looked up and referenced under the handle
+table's lock (a freed or foreign one: -EINVAL, "invalid task object"); and
+`rknpu_job_abort` waits for the interrupt handler (`synchronize_irq`) and
+then takes the core off the job before freeing it ("A timed-out NPU job hung
+the console", in the next section).
+
+Checked on 2026-11-28 on a card written from the 1.13 image, the fixed
+libraries bound over the image's and the fixed module loaded first after a
+boot: `npusr/tests/npu_stale_test.c` got both its submits refused (an address
+that is no object of the caller, an object freed just before; the module as
+shipped crashed on such a submit); 3DS, PSP, PS1 in `retroarch32`, Mega Drive
+and SwanStation with NPU UPSCALE at 60 fps, the NPU at 600 MHz and as fast as
+before (3DS 7.9 ms a job, PS1 6.5, PSP 10.7), "too old" 0, nothing in the
+kernel log; Mega Drive and 3DS without it at 60 fps, the NPU idle. Not run: a
+TV (the geometry changes are for it), an NPU job that times out, a failed
+submit.
+
+## NPU UPSCALE: the 3DS, the PSP, PS1 and the 16-bit consoles enlarged on the NPU — in 1.13
 
 The RK3562 has a 1 TOPS NPU that nothing used: the vendor's firmware and
 every image up to 1.12 kept it off. NPU UPSCALE lets it enlarge an
@@ -1273,6 +2135,19 @@ drawn.
   that never calls `vkDestroyDevice`. A side finding: after `rmmod rknpu`
   and a reload its governor keeps the NPU at 300 MHz (the module stays
   loaded in normal use).
+  **The review of 2026-11-28 doubts that c0c1473 closed the path of that
+  crash** (read, not run). The trace fits a stale `task_obj_addr`: the
+  driver takes the raw kernel pointer of the task buffer from the ioctl and
+  takes a reference without checking that the object is alive
+  (`rknpu_job_alloc`), so a submit after the program's buffers were freed
+  gives "refcount_t: addition on 0" and then a NULL `kv_addr` in
+  `rknpu_job_subcore_commit_pc`. Until 1.14 what kept that path shut was our
+  libraries stopping their NPU thread before librknnrt frees anything
+  (`npu_stop`, the layer's `atexit()`). And the `irq_entry` reset leaves a
+  window: between the handler's two takes of `irq_lock` an abort still sees
+  the job marked and frees it while the core keeps pointing at it. Both
+  fixed in kernel_rk3562 3845295e6 for 1.14 ("NPU UPSCALE: what the review of
+  1.13 found in its native code", above).
 - *The runtime and the models*: Rockchip's `librknnrt.so` 2.5.0, fetched by
   `build_npusr.sh` from rknn-toolkit2's release and checked by sha256 (its
   license allows distribution with applications for Rockchip's chips and
@@ -1291,15 +2166,19 @@ drawn.
   drawn shapes and text, 224 screenshots of free games (each file's game,
   licence and source in `npusr/models/gt/freeshots-manifest.json`), frames of
   the owner's games and scikit-image's sample photographs. One x3 network for
-  every size; the x4 has two blocks more. The PSP's x2 is still the earlier
-  kind: trained by `npusr/models/s2d_distill.py` from a bicubic start, with
-  ESPCN (TF-ESPCN, Apache 2.0) as the teacher, on screenshots of the owner's
-  PSP and 3DS games, scikit-image's sample photographs and drawn shapes and
-  text. No network in the image started from another network's weights or
+  every size; the x4 has two blocks more. The PSP's x2 is of the same kind
+  since 2026-12-19 (the owner's word), with a fixed bicubic branch added to
+  its output (`s2d_gt.py --anchor`; 5 blocks) and true 2x targets; until then
+  it was trained by `npusr/models/s2d_distill.py` with ESPCN (TF-ESPCN, Apache
+  2.0) as the teacher (`s2d_x2_v7.pt`, kept, not installed). Against an honest
+  2x render of Super Mario 3D Land (the scene never trained on, INT8): 32.51 dB
+  against the old x2's 31.22 and bicubic's 30.83; the NPU takes 8.2 ms instead
+  of 7.4 (480x272 at 600 MHz). Nothing installed descends from ESPCN any more.
+  No network in the image started from another network's weights or
   saw an image dataset (a first try started from weights taken out of another
   device's firmware and saw BSDS300, which is for non-commercial research
   only; it was dropped). `s2d_rknn.py` makes each .rknn from the weights kept
-  beside it (`x3_b7_gtr_last.pt`, `x4_b9_gtr_last.pt`, `s2d_x2_v7.pt`) byte for
+  beside it (`x3_b7_gtr_last.pt`, `x4_b9_gtr_last.pt`, `x2_a5_q_last.pt`) byte for
   byte; the owner's game frames (training and calibration) are not in the
   sources, the calibration frames' sha256 are
   (`npusr/models/gt/calib-mix.SHA256SUMS`), and `npusr/models/gt/` has the
@@ -1739,7 +2618,7 @@ in neither does anything else use GPIO0_C1 (its other functions, `npu-pins`
 and `can1m1`, are unused; no GPIO user). The NPU is powered only when NPU
 UPSCALE is turned on.
 
-## RetroArch's shaders on the Mali-G52: GLSL presets that do not compile, slang ones that crashed (2026-11-24) — the crash fixed for 1.13
+## RetroArch's shaders on the Mali-G52: GLSL presets that do not compile, slang ones that crashed (2026-11-24) — the crash fixed in 1.13
 
 Found while comparing NPU UPSCALE with RetroArch's shaders (above).
 
@@ -1789,9 +2668,39 @@ Found while comparing NPU UPSCALE with RetroArch's shaders (above).
   The owner asked for the slang shaders in the image (so that no one has
   to fetch them): `build_retroarch.sh` puts them in since 2026-11-25 (one
   copy, 84 MB, for both 64-bit RetroArchs; the GLSL clones' `.git`, 24 MB
-  each, left out).
+  each, left out). 1.13 has upstream's 02bf134 (2026-11-20), still upstream's
+  head on 2026-11-28.
+- **New sets, checked (2026-11-28, for 1.14).** The review of 1.13 asked
+  whether to pin the slang shaders; the owner: take the new ones, "but
+  checked: remember there were errors that made them not work here". The
+  build takes upstream's head (or `SLANG_COMMIT`, a pin for a set found
+  broken) and names the commit in its log; before a release
+  `tools/slangcheck/slangdeps.py` lists the presets the new set changes
+  against the previous image's (any file RetroArch reads for a preset: the
+  `.slangp`, its `#reference`s, the passes with their `#include`s, the
+  textures), and `tools/slangcheck/slangcheck.py` loads each in RetroArch's
+  Vulkan driver on the console, with the old set and with the new one, over
+  RetroArch's network commands (`SET_SHADER`, then `GET_STATUS`, answered
+  once the preset is loaded or refused; then two seconds of drawing): `ok`,
+  `fail` with RetroArch's error lines, `crash`, `hang` (OTA.md, "Release
+  procedure"; tools/slangcheck/README.md). Every preset at each release
+  would take hours: crt-geom loads in 1.1 s, xbr-lv3 2.2, scalefx 2.4,
+  crt-royale 21.4, a Mega Bezel preset 47.2. On 1.13's set those all load
+  and draw (xbr-lv3 and scalefx crashed 1.22.2 before patch 0027); a preset
+  naming a missing file gives "[Slang] Failed to open shader file", one with
+  a syntax error glslang's "compilation terminated", both `fail`.
+  - The update kept a user's own copies of these shaders (fetched with the
+    Online Updater) and put the image's beside each that differed as
+    `.ota-new` (thousands from 1.12 to 1.13, which RetroArch never reads);
+    from 1.14 every package removes them (`ota/hooks/all-drop-shader-leftovers.sh`,
+    the owner's word of 2026-11-28; the GLSL folders of both RetroArchs too,
+    since they follow upstream as well). The same hook removes the GLSL
+    clones' `.git` that images up to 1.12 left on the cards they made (24 MB
+    for each RetroArch; an update never looks into a `.git`) and the
+    Sharp-Shimmerless clone's inside, when their origin is the image's clone;
+    the build leaves that one out too from 1.14.
 
-## OpenEnroth (Might and Magic VII): clicks missed the cursor (2026-11-21) — fixed for 1.12
+## OpenEnroth (Might and Magic VII): clicks missed the cursor (2026-11-21) — fixed in 1.12
 
 Seen by the owner with PortMaster's OpenEnroth port and a Russian CD copy of
 the game: the cursor moved, the intro could be skipped, but a click on a menu
@@ -2257,10 +3166,28 @@ driver for it; MALI in a PS2 game's EMULATOR SETTINGS still takes Arm's). 1.4
 ships d398141, and ARMSX2's launcher sets `MALISX2_V7_FP16=1` (fragment shader
 arithmetic in FP16 where nothing needs 32 bits): God of War another 5-8%, Jak
 level (TODO.md, "malisx2 for 1.4").
-Azahar and Dolphin stay on libmali: Castlevania 13-20% slower on malisx2, the
-ND Demo 41.4 fps against 45.7 (figures of 1.3 and 1.4; on 0.5.0, in 1.9, the
-smoke set's scenes are level on the two drivers, and libmali stays ahead at
-2x-3x resolution in Azahar, below).
+Dolphin stays on libmali: the ND Demo 41.4 fps against 45.7 (figures of 1.3
+and 1.4). Azahar stayed on it up to 1.13 (Castlevania 13-20% slower on malisx2
+in 1.3 and 1.4; on 0.5.0, in 1.9, the smoke set's scenes level on the two
+drivers, and libmali ahead at 2x-3x resolution, below). **Since 1.14 the 3DS
+core draws with malisx2** (0.7.1; the owner, 2026-12-18): the same fps with
+less CPU, as Arm's driver keeps a thread of its own busy (`mali-cmar-backend`,
+8-15% of a core). RetroArch's start script (`/usr/local/bin/retroarch`) sets
+`DARKOS_VULKAN=malisx2` for `azahar_libretro.so` when it is not set, since a
+vulkan.conf line names a program and would move every RetroArch core; MALI in
+the 3DS system's VULKAN DRIVER takes Arm's driver back. Measured on 2026-12-18
+(1.14's core, the panel, as ES starts a game, 3 rounds each after a warm-up;
+CPU as a share of the four cores): Castlevania 59.1-60.0 fps on both, CPU
+31-34% on libmali against 26-27%; Super Mario 3D Land 60 on both, 18-20%
+against 15-18%; Sonic Generations 60 on both, 15-16% against 12-13%; Luigi's
+Mansion 59.8 on both, 19% against 15-19%. The stutter seen there on 2026-12-17
+(47-53 fps in two malisx2 runs) did not come back in four runs in a row, the
+first one cold. NPU UPSCALE on malisx2: 60 fps, the NPU at 60 jobs a second, as
+on libmali. Quitting by the hotkey ends the game cleanly on both drivers. Left
+open: the first malisx2 run of Castlevania in a series (the warm-up, after
+another game) was slow in its first seconds on both days (31-43-57 fps over
+15 s; 39 fps on 2026-12-17), the runs after it were not; malisx2 keeps pipeline
+caches of its own, so after the update every game builds them once.
 
 The choice below replaces the old "Vulkan Driver Toggle" tool, which is no
 longer in the image.
@@ -2515,6 +3442,120 @@ and no device lost, Castlevania's and Mario's shaders the same to the byte.
 Which 1555 formats Azahar and PPSSPP now pick was not looked into; the owner
 played 3DS and PSP games on this build on 2026-11-17 and saw no change in
 their menus and 2D pictures.
+
+**malisx2 867b5fd (2026-12-20, in master for 1.14)**, 28600a5 with one
+compiler commit (Mesa 96d7aa42, branch `rg52mini-20261220` of
+mamaich/armsx2-turnip-rg52mini): a texel buffer fetch in a fragment shader
+compiles to one LD_ATTR. The malisx2 session's A/B on the console, the rounds
+at equal clocks (CPU 1800/2016 MHz, GPU 900 MHz): Castlevania: Lords of Shadow
+- Mirror of Fate, GPU busy time 16.64 and 16.63 ms a frame before, 15.74 and
+15.71 after (-5.5%), the fragment slot -6%, the grabs match; Luigi's Mansion 2,
+18.56 and 18.57 fps before, 19.45 and 19.41 after (+4.7%), GPU busy time -4 to
+-5%. Their tbtest gives the CPU's values bit for bit, out of bounds reads
+included; fitest, fitest2, bctest, rbtest and ztest pass, no GPU fault.
+`BIFROST_MESA_DEBUG=nobufattr` turns the change off. The same profile
+(`malisx2-20261216`). A new shader cache ID (driverInfo s656aa265b46a), so
+each game compiles its pipelines once more.
+
+**malisx2 28600a5 (2026-12-19, in master for 1.14 until 2026-12-20)**, 0.7.1 with the malisx2
+session's work of that day, the same profile (`malisx2-20261216`). Mesa
+5697a07a: one more compiler commit, the liveness pass keeps its SSA live count
+along, so Super Mario 3D Land's 855 pipelines compile cold in 7.6 s instead of
+10.2 with the same code out (3978 stages compared). e602b16: on v7 an upload
+into a sampled AFBC image of a BGR-ordered format (`R5G6B5_UNORM_PACK16`, which
+the hardware holds as B5G6R5, and `B8G8R8A8`) is a render pass whose target
+took the image's own swizzle on top of the shader's stored order, so red and
+blue came out exchanged. Azahar uploads its RGB565 screens as they are after a
+state load: in Super Mario 3D Land about ten frames with red and blue
+exchanged (blue coins, a grey-blue floor) in 12 to 18 of 25 loads on 0.7.1,
+none in 8 loads on the fix (kmsgrab at 60 fps; the owner saw it too). The
+copy pass now writes the plane in the format's RGB twin; the malisx2
+session's rbtest checks full and partial 565 and 8888 uploads bit for bit.
+Their A/B against 0.7.1 (770ef92): God of War 21.6 against 21.9 fps, Jak and Daxter
+16.78 against 16.84, Castlevania 16.84 against 16.80, Super Mario 3D Land
+uncapped 121.8 against 123.1, all within the spread (Castlevania on the
+recompiler with the frame limit on, ours: 20.9 against 20.3 on 9e123e0); fitest, bctest, ztest
+pass, no GPU fault. A new shader cache ID (driverInfo s40787f1642ab), so each
+game compiles its pipelines once more.
+
+**malisx2 0.7.1 (9e123e0, in master for 1.14 until 2026-12-19).** Upstream's 0.6.2, 0.7.0 and
+0.7.1 (11f03ca) merged by the malisx2 session (b802f9f), handed over on
+2026-12-16; the owner: "if within the noise, we update". For v7: draw jobs of
+a pass overlap (no Dependency 2 on the previous job) under a controller that
+steps in only while the host's waits on the GPU take over 5% of a 100 ms
+window (level 0, the old chain, otherwise; `MALISX2_JM_OVERLAP=0/1/2` pins a
+level, `MALISX2_MEASURE=overlap` logs it), our IDVS jobs following it as
+upstream's tiler jobs do; timestamps where Arm's driver puts them; null
+descriptors (a null dynamic uniform buffer pointed at address 0); subgroup
+operations, fp16, int64 and 16-bit shader inputs and outputs, Vulkan 1.3
+shader features, depth clip enable, `VK_EXT_host_image_copy`,
+`VK_KHR_pipeline_executable_properties`, 64-bit buffer and shared atomics;
+1555 render targets written as A1B5G5R5 (the channels were swapped), RGB16
+filtered nearest only; a command buffer twice in one submit no longer loses
+the device; shader TLS buffers from a device pool by size class; multiview;
+AFBC read four blocks a call in copies; the `MEM_ALLOC` fallback on kbase
+without `MEM_ALLOC_EX`. Mesa moved to upstream Mesa of 2026-12-03 (bmdhacks
+2b7d7b5) with our 15 compiler changes unchanged (`git range-diff`: all
+equal): branch rg52mini-20261216 of our Mesa fork, 027bf0f.
+`VK_EXT_extended_dynamic_state3` (new upstream) is hidden on v7 unless
+`MALISX2_V7_EDS3=1` (afeafe6): the Azahar libretro core puts it in its own
+list whenever the physical device offers it, but under RetroArch the device
+is RetroArch's, created through the libretro negotiation without it, so the
+function pointers stay null and the first `vkCmdSetColor...EXT` jumps to 0
+(Super Mario 3D Land and Luigi's Mansion crashed in 8 to 14 s, with 1.13's
+core and a bench build alike). The real fix is in the core (ask for the
+extension in the negotiation, or not use it under RetroArch): TODO.md. The
+profile is new (2026-12-16's, the same training set, taken on afeafe6;
+2026-11-27's would lose 24.6% of its weight on this code: the draw path and
+Mesa's NIR algebraic matching). driverInfo says 0.7.1
+(`v1.r44p1-malisx2.0.7.1.s2fda1a333c79`); the pipeline cache UUID changes
+(c1c65322-088e-9347-a791-a9225707b6b2), so each game compiles its pipelines
+once more after the update. The launchers are unchanged. The malisx2
+session's numbers on the console, 2026-12-16 (the console freshly flashed,
+newer ARMSX2 and Azahar than on 2026-11-27, so not comparable with those),
+its build of afeafe6 with the new profile against e7778ed with 2026-11-27's
+(LTO and a profile in both, warm, two rounds with the order turned): God of
+War 27.13/26.04 fps against 26.43/27.01, Jak and Daxter 16.67/16.76 against
+16.62/16.72, Castlevania 51.9/50.7 ms of GPU a frame against 49.1/51.3,
+Metroid Prime 37.74/37.25 against 37.20/36.95, all within the spread; the ND
+Demo 35.34/35.34 against 33.98/33.67, 4% faster in every round. The overlap
+controller leaves level 0 only in Castlevania (level 2 in 340 windows of 346),
+within the spread there. fitest, bctest and the depth-copy test pass, no GPU
+fault, no kbase job error. Left for the 1.14 build: its library against the
+session's (9d4c0e56...), `vulkaninfo`'s UUID, a smoke run on both drivers.
+
+**malisx2 0.6.1 (ea6960d, in master for 1.14 until 0.7.1 replaced it on
+2026-12-16).** Upstream's 0.6.0 and 0.6.1
+(9fbc7da) merged by the malisx2 session (c37d311), handed over on 2026-11-28;
+the owner the same day: into 1.14, or a newer one if it comes soon. For v7:
+forward pixel kill only for draws whose blending writes every colour target;
+the job manager's atom stride probed on any kernel (on the RG52 Mini the log
+says "64-byte atoms (stock kbase): the kernel refused stride 72", as meant);
+formats with a 3, 6 or 12 byte texel are vertex formats only;
+`VK_KHR_maintenance4`, `format_feature_flags2`, `copy_commands2`,
+`load_store_op_none`, pipeline creation feedback and cache control, host
+query reset. AFBC D32 depth planes are copied as upstream copies them
+(e7778ed: as R32F depth through the copy pass's depth target, where ours went
+as RGBA8 blocks through a colour target; the copy test reads back the same
+bits either way, and no game of the set makes such a copy); AFBC for sampled
+textures stays ours (upstream compresses attachments only). The rest is for
+other GPUs (Vulkan 1.2/1.3 on v9-v12, geometry and tessellation on v10-v12).
+Mesa as in 0.5.1 (75e8561). The profile is new (2026-11-27's, the same
+training set, taken on c37d311; 2026-11-17's would lose 0.2% of its weight on
+this code). driverInfo says 0.6.1; the shader cache ID changes
+(1e9d66c5-40fc-9b3e-1417-abc041016fbb), so each game compiles its pipelines
+once more after the update. The launchers are unchanged. The malisx2
+session's numbers on the console, 2026-11-27, its build of c37d311 with the
+new profile against 1.11's code with 2026-11-17's (LTO and a profile in
+both, warm, two rounds with the order turned): God of War 17.74/18.07/18.22
+against 17.15/17.92/17.82, Jak and Daxter 14.36/14.21/14.41 against
+14.39/14.36/14.30, Castlevania on 1.13's Azahar 48.5-48.9 ms of GPU a frame
+against 47.8-50.0, the ND Demo and Metroid Prime level: all within the
+spread. The same GPU memory, fitest 7/7 and 12/12 indirect, bctest 6/6 and
+the depth-copy test pass, no GPU fault, no device lost, the shaders of
+Castlevania and Super Mario 3D Land the same to the byte as 1.11's. Left for
+the 1.14 build: its library against the session's (fc2f4e8b...), `vulkaninfo`'s
+UUID, a smoke run on both drivers.
 
 **Arm's driver against malisx2 in Azahar at a raised resolution (2026-11-09).**
 Super Mario 3D Land as ES starts it, flips over 30 s, the owner's settings with
@@ -2795,8 +3836,14 @@ library and with the new one, and the same after EmulationStation is stopped,
 so it does not come from this patch.
 
 Programs that bundle their own libSDL2 still need the variable, and so do
-images up to v10062026. Upstream SDL2 (release-2.32.x) and SDL3 (main) still
-have the re-raising handler.
+images up to v10062026. Upstream SDL2 (release-2.32.x) and SDL3 (release-3.4.22)
+still have the re-raising handler.
+
+The SDL3 in the image (1.14 on, `build_sdl3.sh`) carries the same change,
+`sdl3/sdl3-patch-0005-evdev-kbd-chain-signals.patch`, checked with the same
+kind of program (TODO.md, "SDL3 itself"). SDL3 mutes the console keyboard, and
+installs these handlers, only while it sees a keyboard; on the RG52 Mini with
+none plugged in it touches neither.
 
 ## Build flags targeted the wrong CPU
 
@@ -3823,7 +4870,8 @@ dual-boot card GammaOS's `n3ds` is an alias of it. Encrypted dumps do not run.
   3DS mode: RetroArch quits.
 - **Stopped by SIGTERM** (`systemctl stop`, as the test scripts end a game),
   about one stop in two ends in dynarmic's "Unhandled SIGSEGV at pc ...", with
-  1.7's retroarch as with 1.8's (2026-11-08; the core is the same file). Not
+  1.7's retroarch as with 1.8's (2026-11-08; the core is the same file), and
+  with 1.13's 2127.0.1 (both stops of its smoke, 2026-11-27). Not
   seen while playing; a quit from RetroArch's menu was not tried for it. The
   stack (an LD_PRELOAD reporter, 2026-11-09): `exit()` -> `Core::System::~System`
   -> `~KernelSystem` -> `~ThreadManager` -> `Kernel::Thread::Stop` ->
@@ -4505,7 +5553,7 @@ today's master; they were not looked at.
   the message says `ignored`. `cleanup_filesystem.sh` removes eatmydata while
   `LD_PRELOAD` still names it. The loader carries on with a real `fsync`.
 
-## J2ME: both cores on the system OpenJDK 21 — not in the images from 1.7 to 1.11, fixed for 1.12
+## J2ME: both cores on the system OpenJDK 21 — not in the images from 1.7 to 1.11, fixed in 1.12
 
 **Found on 2026-11-21: the fix below never reached an image.** `finishing_touches-rk3562.sh`
 ran `patch-freej2me.py` and then, further down, copied `scripts/freej2me.sh`
@@ -4922,6 +5970,18 @@ the GPU is the limit, so the image starts the core at `armn64_resolution =
 `es_systems.cfg` and sets that option once in a kept core options file.
 RetroArch's vulkan driver and the core's standalone app were tried and left.
 TODO.md, "Upstream updates for 1.9", has the table and what was tried.
+
+1.14 keeps armN64 2c1889c. Its author renamed it arqN64 (with armGBA, which
+1.14 takes as arqGBA), and arqN64 1.8.1 draws through his shared gfx library.
+In RetroArch 1.22's gl driver its picture was noise around a corner: gfx leaves
+the GL scissor test on with its own box, and RetroArch 1.22 draws its frame
+without turning it off (its master does). A patch of ours (`arqn64-patch-0003`,
+kept with the recipe in the build host's `~/rg52/sess19/oe/arqn64-parked`)
+turns it off for every frame handed over, and the picture is whole; but the core
+is slower: Zelda 46.5 fps against 58.3, AeroGauge 42.3 against 59.9, Air Boarder
+43.5 against 50.4, with its new Edge Coverage on, as it comes; with it off 56.5,
+55.9 and 45.2. The owner (2026-12-17): armN64 stays (TODO.md, "Upstream
+updates for 1.14").
 
 ## Options -> Update passed over a damaged package without a word — fixed in 1.9
 

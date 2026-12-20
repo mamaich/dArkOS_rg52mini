@@ -246,6 +246,24 @@ if __name__ == "__main__":
                 y0 = int(rng.integers(0, l.shape[0] - CS + 1)); x0 = int(rng.integers(0, l.shape[1] - CS + 1))
                 prs.append((l[y0:y0 + CS, x0:x0 + CS].copy(), h[y0 * 3:(y0 + CS) * 3, x0 * 3:(x0 + CS) * 3].copy()))
         save("real", prs)
+    if S == 2 and want("real"):   # (18.12) настоящие пары 1x -> честный 2x (pairs.npz: s0, s9; сцена s2 отложена)
+        rng = np.random.default_rng(8); prs = []
+        for k in ("s0", "s9"):
+            l, h = Yrgb(P[f"{k}-k40_f1"]), Yrgb(P[f"{k}-k40_f2"])
+            for _ in range(int(N * 0.03) // 2):
+                y0 = int(rng.integers(0, l.shape[0] - CS + 1)); x0 = int(rng.integers(0, l.shape[1] - CS + 1))
+                prs.append((l[y0:y0 + CS, x0:x0 + CS].copy(), h[y0 * 2:(y0 + CS) * 2, x0 * 2:(x0 + CS) * 2].copy()))
+        save("real", prs)
+    if S == 2 and want("real4") and os.path.exists(f"{A}/cap/pairs4.npz"):
+        # (18.12) настоящий вход 1x, цель — честный 4x с телевизора, уменьшенный по площади до 2x (s2 отложена)
+        P4 = np.load(f"{A}/cap/pairs4.npz"); rng = np.random.default_rng(9); prs = []
+        ks = [k[:-3] for k in P4.files if k.endswith("_f4") and k[0] == "s" and not k.startswith("s2-") and "-k3_" not in k]
+        for k in ks:
+            l = Yrgb(P4[f"{k}_f1"]); h = cv2.resize(Yrgb(P4[f"{k}_f4"]), (l.shape[1] * 2, l.shape[0] * 2), interpolation=cv2.INTER_AREA)
+            for _ in range(int(N * 0.05) // len(ks)):
+                y0 = int(rng.integers(0, l.shape[0] - CS + 1)); x0 = int(rng.integers(0, l.shape[1] - CS + 1))
+                prs.append((l[y0:y0 + CS, x0:x0 + CS].copy(), h[y0 * 2:(y0 + CS) * 2, x0 * 2:(x0 + CS) * 2].copy()))
+        save("real4", prs)
     if S == 3 and want("real4") and os.path.exists(f"{A}/cap/pairs4.npz"):
         # настоящий вход 1x, цель — честный 4x, уменьшенный по площади до 3x (слегка сглаженный): новые сцены SM3DL с телевизора
         P4 = np.load(f"{A}/cap/pairs4.npz"); rng = np.random.default_rng(7); prs = []

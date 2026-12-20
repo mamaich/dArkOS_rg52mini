@@ -24,7 +24,7 @@ next one.
 | | |
 |---|---|
 | `ota/make-ota.py` | builds a package from two release images (runs in the build host, as root) |
-| `ota/rg52mini.json` | the feed the devices read: every package published so far (42 with 1.11), one entry each; `make-ota.py --feed` adds an entry and replaces one with the same two builds |
+| `ota/rg52mini.json` | the feed the devices read: every package published so far (46 with 1.13), one entry each; `make-ota.py --feed` adds an entry and replaces one with the same two builds |
 | `ota/hooks/<version>[-name].sh` | scripts a release needs run after its files are in place |
 | `ota/hooks/all-<name>.sh` | scripts every package runs, after the release's own, in name order (`all-fix-root-dir.sh`, `all-gpu-links.sh`, `all-keep-quickmode.sh`, `all-ldconfig.sh`, `all-merge-dpkg.sh`) |
 | `scripts/rk3562/darkos-ota` | the client, `/usr/local/sbin/darkos-ota` on the device |
@@ -305,6 +305,32 @@ may change, so the client checks free space and assumes no sizes.
    version after the old one, oldest first), so a hook has to work on any
    later build too. Up to 2026-10-26 make-ota took the new release's hooks
    only; the 1.1 → 1.3 package lost nothing by it, since 1.2 had none.
+   The other way round too: every runtime file changed since the previous
+   release (`git diff --name-status v<N-1> HEAD`, the scripts, launchers and
+   configs that go into the image) has to be found in the new image with its
+   new content (sha256 of `git show HEAD:<file>` against the image's files).
+   A file the image does not take is a change that reaches no one: where a
+   plain file has a twin with the unit's name (`ppsspp/ppsspp.sh.rg52mini`),
+   the build installs the twin. 1.13 shipped the PSP's NPU UPSCALE in the
+   plain launcher and so not at all (KNOWN-ISSUES.md, "NPU UPSCALE did nothing
+   for the PSP in 1.13").
+   And a test update on the console proves only what the package carries:
+   `darkos-ota` looks at the files in its manifest, so a file put on the
+   console by hand that the two images do not differ in stays and stands in
+   for the image's. Before the release's checks, compare the console's system
+   files with the new image's (or test on a card written from the image).
+   RetroArch's slang shaders follow upstream's head (the owner, 2026-11-28:
+   the new ones, but checked), so they are in the list whenever upstream
+   moved; the build's log names the commit taken. Then
+   `tools/slangcheck/slangdeps.py <old>/home/ark/.config/retroarch/shaders/shaders_slang
+   <new>/home/ark/.config/retroarch/shaders/shaders_slang -o changed.txt` (the
+   two images mounted) lists the presets the new set changes, new ones
+   included, and on the console `sudo tools/slangcheck/slangcheck.py --root
+   <set> --list changed.txt --out <set>.tsv` loads each in RetroArch's Vulkan
+   driver, once with the old set and once with the new (both copied to
+   `comptest`, the new image's RetroArch). A preset that works with the old
+   set and fails, crashes or hangs with the new one holds the release: pin
+   `SLANG_COMMIT` in `build_retroarch.sh` at the old commit, or find out why.
 3. Upload the package as an asset of the release, next to the image volumes.
 4. Only then commit and push `ota/rg52mini.json`; devices see the update from
    that moment.

@@ -19,10 +19,10 @@ its unrolled 32- and 24-bit loops are kept; the run calls KeepMaskedBits, with
 the same prefetch, so each word written is upstream's.
 
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-index afcdba7..d9d65f6 100644
+index 9ebb87d..35499a3 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-@@ -12723,6 +12723,29 @@ static __fi GSVector4i KeepMaskedBits(const GSVector4i& old, const GSVector4i& m
+@@ -14397,6 +14397,29 @@ static __fi GSVector4i KeepMaskedBits(const GSVector4i& old, const GSVector4i& m
  #endif
  }
  
@@ -52,7 +52,7 @@ index afcdba7..d9d65f6 100644
  void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r, u32 vert_color)
  {
  	GL_INS("HW: ClearGSLocalMemory(): %08X %d,%d => %d,%d @ BP %x BW %u %s", vert_color, r.x, r.y, r.z, r.w, off.bp(),
-@@ -12777,14 +12800,7 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
+@@ -14451,14 +14474,7 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
  				GSVector4i* const ptr_end = ptr + iterations_per_page;
  				if (drawing_mask)
  				{
@@ -68,7 +68,7 @@ index afcdba7..d9d65f6 100644
  				}
  				else
  				{
-@@ -12805,14 +12821,7 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
+@@ -14479,14 +14495,7 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
  				m_mem.MarkPageRangeWritten(current_page, pages_wide);
  				GSVector4i* ptr = reinterpret_cast<GSVector4i*>(m_mem.vm8() + current_page * GS_PAGE_SIZE);
  				GSVector4i* const ptr_end = ptr + iterations_per_page;
@@ -84,7 +84,7 @@ index afcdba7..d9d65f6 100644
  			}
  		}
  		else if (format == GSLocalMemory::PSM_FMT_16)
-@@ -12836,11 +12845,7 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
+@@ -14510,11 +14519,7 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
  				GSVector4i* const ptr_end = ptr + iterations_per_page;
  				if (converted_mask)
  				{

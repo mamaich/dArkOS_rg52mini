@@ -43,6 +43,7 @@ enterprise
 famicom
 fds
 gameandwatch
+gamate
 gamegear
 gametank
 gb

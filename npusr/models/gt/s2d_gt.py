@@ -25,8 +25,11 @@ ap.add_argument("--dither", type=float, default=0.12, help="доля входо�
 ap.add_argument("--actcap", type=float, default=0.0, help="штраф за активации скрытых слоёв выше этого значения (0 — нет): уже диапазоны INT8")
 ap.add_argument("--capw", type=float, default=1.0)
 ap.add_argument("--tag", required=True)
+ap.add_argument("--hclip", type=float, default=0.0, help="hidden activations clamp(0, H) instead of ReLU (bounded ranges for INT8), 0 = ReLU")
+ap.add_argument("--anchor", action="store_true", help="fixed bicubic branch from the s2d input added to the last conv (residual learning)")
 a = ap.parse_args()
-S, C, NB = a.scale, a.ch, a.blocks; CAP = a.actcap
+S, C, NB = a.scale, a.ch, a.blocks; CAP = a.actcap; ANCH = a.anchor
+ACT = (lambda t: t.clamp(0, a.hclip)) if a.hclip > 0 else F.relu
 KI = 2; R = KI * S
 OUT = "/home/mamaich/rg52/aisr/train/s2d"; GT = "/home/mamaich/rg52/aisr/train/gt"; tag = a.tag
 dev = "cuda"; torch.manual_seed(0)
@@ -63,7 +66,8 @@ class Student(nn.Module):
         super().__init__()
         self.c = nn.ModuleList([nn.Conv2d(KI * KI, C, 3, padding=1)] + [nn.Conv2d(C, C, 3, padding=1) for _ in range(NB)] + [nn.Conv2d(C, R * R, 3, padding=1)])
         self.qat = False
-        self.fq = nn.ModuleList([FQ() for _ in range(NB + 2)])
+        self.fq = nn.ModuleList([FQ() for _ in range(NB + 2 + (2 if ANCH else 0))])
+        self.register_buffer("A", torch.zeros(R * R, KI * KI, 3, 3))
 
     def conv(self, k, x):
         cv = self.c[k]
@@ -82,21 +86,29 @@ class Student(nn.Module):
             if CAP > 0 and self.training:
                 e = F.relu(t.abs() - CAP); self.pen = self.pen + e.pow(2).mean() + 0.02 * e.amax()
             return t
+        x_in = x
         x = q(0, cap(self.conv(0, x)))
-        for k in range(1, NB + 1): x = q(k, cap(F.relu(self.conv(k, x))))
+        for k in range(1, NB + 1): x = q(k, cap(ACT(self.conv(k, x))))
         x = self.conv(NB + 1, x)
+        if ANCH:
+            b = F.conv2d(x_in, fqw(self.A) if self.qat else self.A, padding=1)
+            if self.qat: x = q(NB + 2, x); b = q(NB + 3, b)
+            x = x + b
         if self.qat: return q(NB + 1, x.clamp(0, 1))
         return x.clamp(0, 1) if clamp else x
 
     @torch.no_grad()
     def calibrate(self, frames):
         was, self.qat = self.qat, False
-        lo = [float("inf")] * (NB + 2); hi = [-float("inf")] * (NB + 2)
+        nf = len(self.fq); lo = [float("inf")] * nf; hi = [-float("inf")] * nf
         for y in frames:
             x = F.pixel_unshuffle(y, KI)
             t = [self.c[0](x)]
-            for k in range(1, NB + 1): t.append(F.relu(self.c[k](t[-1])))
-            t.append(self.c[-1](t[-1]).clamp(0, 1))
+            for k in range(1, NB + 1): t.append(ACT(self.c[k](t[-1])))
+            r_ = self.c[-1](t[-1])
+            if ANCH:
+                b_ = F.conv2d(x, self.A, padding=1); t.append((r_ + b_).clamp(0, 1)); t.append(r_); t.append(b_)
+            else: t.append(r_.clamp(0, 1))
             for k, v in enumerate(t): lo[k] = min(lo[k], v.min().item()); hi[k] = max(hi[k], v.max().item())
         for k, f in enumerate(self.fq):
             f.lo.fill_(lo[k]); f.hi.fill_(hi[k]); f.n.fill_(1); f.frozen = True
@@ -125,6 +137,7 @@ if a.init_bicubic:
             for k in range(NB + 1):
                 st.c[k].weight[ch, :, :, :] = 0; st.c[k].weight[ch, ch, 1, 1] = 1.0
         T = st.c[-1].weight; T[:, NI:] *= 0.1; T[:, :NI] = 0
+        if ANCH: T = st.A   # the bicubic kernel goes into the fixed branch, the trainable tail starts near zero
         for dy in range(R):
             ty = (dy + 0.5) * KI / R - 0.5
             for dx in range(R):

@@ -13,3 +13,6 @@ dArkOS is a Linux distribution that is made up of many open-source components.  
 Copyright 2021-present dArkOS
 
 Original software and scripts developed by the dArkOS team are licensed under the terms of the [MIT License](https://choosealicense.com/licenses/mit/).
+
+### NPU UPSCALE models (RG52 Mini)
+The neural networks trained for NPU UPSCALE (their weights, the `.rknn` models made from them and the scripts that make them) are under the MIT License too, for use in any project: see [npusr/models/LICENSE](npusr/models/LICENSE), which lists the files and what is not covered (TF-ESPCN and the earlier networks learned from it: Apache License 2.0).

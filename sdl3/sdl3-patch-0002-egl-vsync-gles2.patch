@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dArkOS <dArkOS@localhost>
+Date: Fri, 18 Dec 2026 09:11:20 +0300
+Subject: [PATCH] EGL/KMSDRM: vsync always on, GLES2 by default
+
+SDL2's sdl2-patch-0001-egl: the swap interval starts and stays at 1, and
+the default GL profile is GLES 2.0 unless SDL_DEFAULT_CONTEXT_PROFILE is set.
+---
+ src/video/SDL_egl.c                   |  5 +++--
+ src/video/kmsdrm/SDL_kmsdrmopengles.c | 17 ++++++++++++-----
+ 2 files changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/src/video/SDL_egl.c b/src/video/SDL_egl.c
+index e26d31ca0..fb27c586c 100644
+--- a/src/video/SDL_egl.c
++++ b/src/video/SDL_egl.c
+@@ -1111,8 +1111,9 @@ SDL_GLContext SDL_EGL_CreateContext(SDL_VideoDevice *_this, EGLSurface egl_surfa
+         return NULL;
+     }
+ 
+-    // The default swap interval is 1, according to the spec, but SDL3's policy is to default vsync to off by default.
+-    _this->egl_data->egl_swapinterval = 0;
++    /* The default swap interval is 1, according to the spec, but SDL3's policy is to default vsync to off by default.
++       dArkOS: on, as in our SDL2 (sdl2-patch-0001-egl); KMSDRM keeps it at 1. */
++    _this->egl_data->egl_swapinterval = 1;
+ 
+     if (!SDL_EGL_MakeCurrent(_this, egl_surface, (SDL_GLContext)egl_context)) {
+         // Delete the context
+diff --git a/src/video/kmsdrm/SDL_kmsdrmopengles.c b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+index d3797a538..15a29b11e 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmopengles.c
++++ b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+@@ -54,11 +54,16 @@ void KMSDRM_GLES_DefaultProfileConfig(SDL_VideoDevice *_this, int *mask, int *ma
+     /* if SDL was _also_ built with the Raspberry Pi driver (so we're
+        definitely a Pi device) or with the ROCKCHIP video driver
+        (it's a ROCKCHIP device),  default to GLES2. */
+-#if defined(SDL_VIDEO_DRIVER_RPI) || defined(SDL_VIDEO_DRIVER_ROCKCHIP)
+-    *mask = SDL_GL_CONTEXT_PROFILE_ES;
+-    *major = 2;
+-    *minor = 0;
++    /* dArkOS (from JohnnyonFlame's SDL2 change): GLES2 by default on any
++       device, unless SDL_DEFAULT_CONTEXT_PROFILE is set. */
++#if !defined(SDL_VIDEO_DRIVER_RPI) && !defined(SDL_VIDEO_DRIVER_ROCKCHIP)
++    if (!SDL_getenv("SDL_DEFAULT_CONTEXT_PROFILE"))
+ #endif
++    {
++        *mask = SDL_GL_CONTEXT_PROFILE_ES;
++        *major = 2;
++        *minor = 0;
++    }
+ }
+ 
+ bool KMSDRM_GLES_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+@@ -89,8 +94,10 @@ bool KMSDRM_GLES_SetSwapInterval(SDL_VideoDevice *_this, int interval)
+         return SDL_SetError("EGL not initialized");
+     }
+ 
++    /* dArkOS: always vsync, as in our SDL2 (no async page flips that tear on
++       the RGA-rotated panel). */
+     if (interval == 0 || interval == 1) {
+-        _this->egl_data->egl_swapinterval = interval;
++        _this->egl_data->egl_swapinterval = 1;
+     } else {
+         return SDL_SetError("Only swap intervals of 0 or 1 are supported");
+     }

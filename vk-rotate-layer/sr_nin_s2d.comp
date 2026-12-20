@@ -7,7 +7,14 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(set = 0, binding = 0) uniform sampler2D nat;
 layout(std430, set = 0, binding = 1) writeonly buffer Nin { uint v[]; } nin;
-layout(std430, set = 0, binding = 2) buffer Cnt { uint n; } cnt;
+layout(std430, set = 0, binding = 2) buffer Cnt { uint n; uint dl; uint dc; } cnt;
+// The native frame prepped before this one, and how many cells differ from it - dl in the luma (what the NPU
+// sees), dc with the same luma in the colour or in the one-colour flags. Both 0: the program presented the same
+// frame again (a 30 fps game at 60 presents, a pause), and the NPU's last output still fits - it is not run
+// (npusr.inc.c, DARKOS_NPU_SR_SKIP). With DARKOS_NPU_SR_SKIP=0, and no DARKOS_NPU_SR_DIFF=1 to count them all the
+// same, the constant is false and none of it is compiled.
+layout(set = 0, binding = 3) uniform sampler2D prev;
+layout(constant_id = 0) const bool DIFF = false;
 layout(push_constant) uniform PC { int GW, GH, wstride; float iw, ih; } p;   // iw, ih: 1/W, 1/H
 
 void main()
@@ -22,4 +29,15 @@ void main()
     uint nf = uint(4.5 - (f.x + f.y + f.z + f.w));
     nf = subgroupAdd(nf);   // one atomic a subgroup (sr_prep.comp)
     if (subgroupElect() && nf > 0u) atomicAdd(cnt.n, nf);
+    if (DIFF) {
+        bool l = any(notEqual(textureGather(prev, uv, 3), y));
+        bool c = !l && (any(notEqual(textureGather(prev, uv, 2), f)) ||
+                        any(notEqual(textureGather(prev, uv, 0), textureGather(nat, uv, 0))) ||
+                        any(notEqual(textureGather(prev, uv, 1), textureGather(nat, uv, 1))));
+        uint nl = subgroupAdd(l ? 1u : 0u), nc = subgroupAdd(c ? 1u : 0u);
+        if (subgroupElect()) {
+            if (nl > 0u) atomicAdd(cnt.dl, nl);
+            if (nc > 0u) atomicAdd(cnt.dc, nc);
+        }
+    }
 }

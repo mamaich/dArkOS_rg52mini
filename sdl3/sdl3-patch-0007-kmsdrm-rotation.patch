@@ -1,0 +1,417 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dArkOS <dArkOS@localhost>
+Date: Fri, 18 Dec 2026 09:16:46 +0300
+Subject: [PATCH] KMSDRM: a portrait DSI panel shown landscape, turned by the
+ Rockchip RGA
+
+SDL2's sdl2-patch-0004-odroidgoa-kmsdrm (dArkOS's 0005-kmsdrm-rotation) for
+SDL3. Handhelds such as the RG52 Mini have a 720x1280 DSI panel mounted
+sideways. On such a connector (DSI, its mode portrait) SDL reports the modes
+with width and height swapped, the GBM surface the program draws to is
+landscape, and on every page flip the RGA turns the frame by 90 degrees into
+one of three scanout buffers of the panel's own size. Vulkan windows are
+left alone, as in SDL2.
+
+Built only when CMake finds rga/RgaApi.h and librga
+(SDL_VIDEO_DRIVER_KMSDRM_RGA). The RGA pass is in the legacy page flip path:
+a rotating window always uses it, whatever SDL_KMSDRM_ATOMIC says. The
+panel orientation property reads 0 there, since SDL turns the picture
+itself. Unlike SDL2, the buffers are freed with the last window, and the
+row length of the source is taken from each buffer.
+---
+ cmake/sdlchecks.cmake                         |   8 +
+ include/build_config/SDL_build_config.h.cmake |   1 +
+ src/video/kmsdrm/SDL_kmsdrmopengles.c         |  12 +-
+ src/video/kmsdrm/SDL_kmsdrmsym.h              |   1 +
+ src/video/kmsdrm/SDL_kmsdrmvideo.c            | 182 +++++++++++++++++-
+ src/video/kmsdrm/SDL_kmsdrmvideo.h            |  21 ++
+ 6 files changed, 216 insertions(+), 9 deletions(-)
+
+diff --git a/cmake/sdlchecks.cmake b/cmake/sdlchecks.cmake
+index 960729b09..b68a7a1f6 100644
+--- a/cmake/sdlchecks.cmake
++++ b/cmake/sdlchecks.cmake
+@@ -1420,6 +1420,14 @@ macro(CheckKMSDRM)
+         sdl_link_dependency(kmsdrm-libdrm LIBS PkgConfig::PC_LIBDRM PKG_CONFIG_PREFIX PC_LIBDRM PKG_CONFIG_SPECS ${PKG_CONFIG_LIBDRM_SPEC})
+         sdl_link_dependency(kmsdrm-gbm LIBS PkgConfig::PC_GBM PKG_CONFIG_PREFIX PC_GBM PKG_CONFIG_SPECS ${PKG_CONFIG_GBM_SPEC})
+       endif()
++      # dArkOS: Rockchip's RGA turns every frame onto a portrait DSI panel
++      find_path(RGA_INCLUDE_DIR rga/RgaApi.h)
++      find_library(RGA_LIBRARY rga)
++      if(RGA_INCLUDE_DIR AND RGA_LIBRARY)
++        set(SDL_VIDEO_DRIVER_KMSDRM_RGA 1)
++        set(HAVE_KMSDRM_RGA TRUE)
++        sdl_link_dependency(kmsdrm-rga LIBS ${RGA_LIBRARY} INCLUDES ${RGA_INCLUDE_DIR})
++      endif()
+     endif()
+   endif()
+ endmacro()
+diff --git a/include/build_config/SDL_build_config.h.cmake b/include/build_config/SDL_build_config.h.cmake
+index d7bb97bb8..12de521d6 100644
+--- a/include/build_config/SDL_build_config.h.cmake
++++ b/include/build_config/SDL_build_config.h.cmake
+@@ -406,6 +406,7 @@
+ #cmakedefine SDL_VIDEO_DRIVER_KMSDRM 1
+ #cmakedefine SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC @SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC@
+ #cmakedefine SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC_GBM @SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC_GBM@
++#cmakedefine SDL_VIDEO_DRIVER_KMSDRM_RGA 1
+ #cmakedefine SDL_VIDEO_DRIVER_N3DS 1
+ #cmakedefine SDL_VIDEO_DRIVER_NGAGE 1
+ #cmakedefine SDL_VIDEO_DRIVER_OFFSCREEN 1
+diff --git a/src/video/kmsdrm/SDL_kmsdrmopengles.c b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+index 15a29b11e..634e4c9cc 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmopengles.c
++++ b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+@@ -442,6 +442,12 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
+     }
+ 
+     // Get an actual usable fb for the next front buffer.
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++    if (viddata->rga_rotation_active) {
++        // dArkOS: the frame turned onto the portrait panel by the RGA
++        fb_info = KMSDRM_RotateToFB(_this, windata->next_bo);
++    } else
++#endif
+     fb_info = KMSDRM_FBFromBO(_this, windata->next_bo);
+     if (!fb_info) {
+         return SDL_SetError("Could not get a framebuffer");
+@@ -516,7 +522,11 @@ bool KMSDRM_GLES_SwapWindow(SDL_VideoDevice *_this, SDL_Window * window)
+ 
+     if (windata->swap_window == NULL) {
+         SDL_VideoData *viddata = _this->internal;
+-        if (viddata->is_atomic) {
++        bool rotating = false;
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++        rotating = viddata->rga_rotation_active; // dArkOS: the RGA pass is in the legacy path only
++#endif
++        if (viddata->is_atomic && !rotating) {
+             // We want the fenced version by default, but it needs extensions.
+             if ( (SDL_GetHintBoolean(SDL_HINT_VIDEO_DOUBLE_BUFFER, false)) || (!SDL_EGL_HasExtension(_this, SDL_EGL_DISPLAY_EXTENSION, "EGL_ANDROID_native_fence_sync")) ) {
+                 windata->swap_window = KMSDRM_GLES_SwapWindowDoubleBuffered;
+diff --git a/src/video/kmsdrm/SDL_kmsdrmsym.h b/src/video/kmsdrm/SDL_kmsdrmsym.h
+index dd8412c29..7aee156fb 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmsym.h
++++ b/src/video/kmsdrm/SDL_kmsdrmsym.h
+@@ -113,6 +113,7 @@ SDL_KMSDRM_SYM(struct gbm_device *,gbm_create_device,(int fd))
+ SDL_KMSDRM_SYM(unsigned int,gbm_bo_get_width,(struct gbm_bo *bo))
+ SDL_KMSDRM_SYM(unsigned int,gbm_bo_get_height,(struct gbm_bo *bo))
+ SDL_KMSDRM_SYM(uint32_t,gbm_bo_get_stride,(struct gbm_bo *bo))
++SDL_KMSDRM_SYM(int,gbm_bo_get_fd,(struct gbm_bo *bo)) // dArkOS: the RGA rotation
+ SDL_KMSDRM_SYM(uint32_t,gbm_bo_get_format,(struct gbm_bo *bo))
+ SDL_KMSDRM_SYM(union gbm_bo_handle,gbm_bo_get_handle,(struct gbm_bo *bo))
+ SDL_KMSDRM_SYM(int,gbm_bo_write,(struct gbm_bo *bo, const void *buf, size_t count))
+diff --git a/src/video/kmsdrm/SDL_kmsdrmvideo.c b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+index bcace39eb..8deab75e4 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.c
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+@@ -742,6 +742,119 @@ static void KMSDRM_FBDestroyCallback(struct gbm_bo *bo, void *data)
+     SDL_free(fb_info);
+ }
+ 
++/* dArkOS (SDL2's sdl2-patch-0004-odroidgoa-kmsdrm, here 0005-kmsdrm-rotation):
++   a handheld's portrait DSI panel is shown landscape. SDL reports its modes
++   with width and height swapped, the GBM surface the program draws to is
++   landscape, and on every page flip the RGA turns the frame by 90 degrees
++   into one of RGA_BUFFERS_MAX scanout buffers of the panel's own size.
++   Not for Vulkan windows. */
++bool KMSDRM_IsRotatedConnector(const drmModeConnector *conn)
++{
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++    return conn && conn->connector_type == DRM_MODE_CONNECTOR_DSI &&
++           conn->count_modes > 0 && conn->modes[0].hdisplay < conn->modes[0].vdisplay;
++#else
++    return false;
++#endif
++}
++
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++static void KMSDRM_DeinitRotateBuffer(SDL_VideoDevice *_this)
++{
++    SDL_VideoData *viddata = _this->internal;
++    int i;
++
++    if (!viddata->rga_rotation_active) {
++        return;
++    }
++    for (i = 0; i < RGA_BUFFERS_MAX; ++i) {
++        if (viddata->rga_buffer_prime_fds[i] >= 0) {
++            close(viddata->rga_buffer_prime_fds[i]);
++            viddata->rga_buffer_prime_fds[i] = -1;
++        }
++        if (viddata->rga_buffers[i]) {
++            KMSDRM_gbm_bo_destroy(viddata->rga_buffers[i]);
++            viddata->rga_buffers[i] = NULL;
++        }
++    }
++    if (viddata->rga_src.fd >= 0) {
++        close(viddata->rga_src.fd);
++        viddata->rga_src.fd = -1;
++    }
++    c_RkRgaDeInit();
++    viddata->rga_rotation_active = false;
++}
++
++/* frame_w x frame_h: the panel's own (portrait) mode */
++static bool KMSDRM_InitRotateBuffer(SDL_VideoDevice *_this, int frame_w, int frame_h)
++{
++    SDL_VideoData *viddata = _this->internal;
++    int aligned_h = frame_h;
++    int i;
++
++    if (aligned_h % 32 != 0) {
++        aligned_h = (frame_h + 32) & ~31;
++    }
++
++    if (c_RkRgaInit() < 0) {
++        return SDL_SetError("KMSDRM: RGA init failed");
++    }
++
++    for (i = 0; i < RGA_BUFFERS_MAX; ++i) {
++        viddata->rga_buffer_prime_fds[i] = -1;
++    }
++    viddata->rga_src.fd = -1;
++    viddata->rga_rotation_active = true; // for the cleanup below
++
++    for (i = 0; i < RGA_BUFFERS_MAX; ++i) {
++        viddata->rga_buffers[i] = KMSDRM_gbm_bo_create(viddata->gbm_dev, frame_w, aligned_h,
++                                                       GBM_FORMAT_XRGB8888, GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
++        if (!viddata->rga_buffers[i]) {
++            KMSDRM_DeinitRotateBuffer(_this);
++            return SDL_SetError("KMSDRM: could not create the RGA buffers");
++        }
++        viddata->rga_buffer_prime_fds[i] = KMSDRM_gbm_bo_get_fd(viddata->rga_buffers[i]);
++    }
++    viddata->rga_buffer_index = 0;
++
++    SDL_zero(viddata->rga_src);
++    viddata->rga_src.fd = -1;
++    viddata->rga_src.mmuFlag = 1;
++    viddata->rga_src.rotation = HAL_TRANSFORM_ROT_90;
++    // the landscape surface; its row length is taken from each buffer
++    rga_set_rect(&viddata->rga_src.rect, 0, 0, frame_h, frame_w, aligned_h, frame_w, RK_FORMAT_BGRA_8888);
++
++    SDL_zero(viddata->rga_dst);
++    viddata->rga_dst.fd = -1;
++    viddata->rga_dst.mmuFlag = 1;
++    rga_set_rect(&viddata->rga_dst.rect, 0, 0, frame_w, frame_h, frame_w, frame_h, RK_FORMAT_BGRA_8888);
++
++    return true;
++}
++
++/* Turn the frame the program has drawn onto the next scanout buffer and give
++   the framebuffer to flip to. */
++KMSDRM_FBInfo *KMSDRM_RotateToFB(SDL_VideoDevice *_this, struct gbm_bo *bo)
++{
++    SDL_VideoData *viddata = _this->internal;
++    struct gbm_bo *rga_bo;
++
++    if (viddata->rga_src.fd >= 0) {
++        close(viddata->rga_src.fd);
++    }
++    viddata->rga_src.fd = KMSDRM_gbm_bo_get_fd(bo);
++    viddata->rga_src.rect.wstride = KMSDRM_gbm_bo_get_stride(bo) / 4;
++    viddata->rga_dst.fd = viddata->rga_buffer_prime_fds[viddata->rga_buffer_index];
++    if (c_RkRgaBlit(&viddata->rga_src, &viddata->rga_dst, NULL) < 0) {
++        SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: RGA blit failed");
++    }
++
++    rga_bo = viddata->rga_buffers[viddata->rga_buffer_index];
++    viddata->rga_buffer_index = (viddata->rga_buffer_index + 1) % RGA_BUFFERS_MAX;
++    return KMSDRM_FBFromBO(_this, rga_bo);
++}
++#endif // SDL_VIDEO_DRIVER_KMSDRM_RGA
++
+ KMSDRM_FBInfo *KMSDRM_FBFromBO(SDL_VideoDevice *_this, struct gbm_bo *bo)
+ {
+     SDL_VideoData *viddata = _this->internal;
+@@ -1362,8 +1475,13 @@ static void KMSDRM_AddDisplay(SDL_VideoDevice *_this, drmModeConnector *conn, dr
+     modedata->mode_index = mode_index;
+ 
+     display.internal = dispdata;
+-    display.desktop_mode.w = dispdata->mode.hdisplay;
+-    display.desktop_mode.h = dispdata->mode.vdisplay;
++    if (KMSDRM_IsRotatedConnector(conn)) { // dArkOS: portrait panel shown landscape
++        display.desktop_mode.w = dispdata->mode.vdisplay;
++        display.desktop_mode.h = dispdata->mode.hdisplay;
++    } else {
++        display.desktop_mode.w = dispdata->mode.hdisplay;
++        display.desktop_mode.h = dispdata->mode.vdisplay;
++    }
+     CalculateRefreshRate(&dispdata->mode, &display.desktop_mode.refresh_rate_numerator, &display.desktop_mode.refresh_rate_denominator);
+     display.desktop_mode.format = SDL_PIXELFORMAT_ARGB8888;
+     display.desktop_mode.internal = modedata;
+@@ -1379,6 +1497,9 @@ static void KMSDRM_AddDisplay(SDL_VideoDevice *_this, drmModeConnector *conn, dr
+     }
+ 
+     orientation = KMSDRM_CrtcGetOrientation(viddata->drm_fd, crtc->crtc_id);
++    if (KMSDRM_IsRotatedConnector(conn)) {
++        orientation = 0; // dArkOS: SDL turns the picture itself
++    }
+     display_properties = SDL_GetDisplayProperties(display_id);
+     SDL_SetNumberProperty(display_properties, SDL_PROP_DISPLAY_KMSDRM_PANEL_ORIENTATION_NUMBER, orientation);
+ 
+@@ -1800,6 +1921,20 @@ static void KMSDRM_GetModeToSet(SDL_Window *window, drmModeModeInfo *out_mode)
+     }
+ }
+ 
++/* dArkOS: the size of the GBM surface, landscape on a rotated panel */
++static void KMSDRM_GetSurfaceSize(SDL_Window *window, const drmModeModeInfo *mode, int *w, int *h)
++{
++    SDL_DisplayData *dispdata = SDL_GetDisplayDriverDataForWindow(window);
++
++    if (KMSDRM_IsRotatedConnector(dispdata->connector.connector)) {
++        *w = mode->vdisplay;
++        *h = mode->hdisplay;
++    } else {
++        *w = mode->hdisplay;
++        *h = mode->vdisplay;
++    }
++}
++
+ static void KMSDRM_DirtySurfaces(SDL_Window *window)
+ {
+     SDL_WindowData *windata = window->internal;
+@@ -1813,7 +1948,11 @@ static void KMSDRM_DirtySurfaces(SDL_Window *window)
+        or SetWindowFullscreen, send a fake event for now since the actual
+        recreation is deferred */
+     KMSDRM_GetModeToSet(window, &mode);
+-    SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, mode.hdisplay, mode.vdisplay);
++    {
++        int w, h;
++        KMSDRM_GetSurfaceSize(window, &mode, &w, &h);
++        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, w, h);
++    }
+ }
+ 
+ /* This determines the size of the fb, which comes from the GBM surface
+@@ -1866,9 +2005,16 @@ bool KMSDRM_CreateSurfaces(SDL_VideoDevice *_this, SDL_Window *window)
+ 
+     bool tried_setting_format = false;
+     const uint32_t surface_flags = GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING;
++    const bool rotated = KMSDRM_IsRotatedConnector(dispdata->connector.connector);
++    int surface_w, surface_h;
+     for (int i = 0; i < SDL_arraysize(gbm_formats); i++) {
+         const uint32_t surface_fmt = gbm_formats[i].fmt;
+ 
++        // dArkOS: the RGA reads the surface as 32-bit BGRA in memory
++        if (rotated && surface_fmt != GBM_FORMAT_ARGB8888 && surface_fmt != GBM_FORMAT_XRGB8888) {
++            continue;
++        }
++
+         //SDL_Log("KMSDRM: Trying format GBM_FORMAT_%s", gbm_formats[i].name);
+ 
+         if (!KMSDRM_gbm_device_is_format_supported(viddata->gbm_dev, surface_fmt, surface_flags)) {
+@@ -1885,11 +2031,12 @@ bool KMSDRM_CreateSurfaces(SDL_VideoDevice *_this, SDL_Window *window)
+            FIXME: How do we do that now? Can we get a better idea at the higher level?
+          */
+         KMSDRM_GetModeToSet(window, &dispdata->mode);
++        KMSDRM_GetSurfaceSize(window, &dispdata->mode, &surface_w, &surface_h);
+ 
+-        windata->gs = KMSDRM_gbm_surface_create(viddata->gbm_dev, dispdata->mode.hdisplay, dispdata->mode.vdisplay, surface_fmt, surface_flags);
++        windata->gs = KMSDRM_gbm_surface_create(viddata->gbm_dev, surface_w, surface_h, surface_fmt, surface_flags);
+         if (!windata->gs && errno == ENOSYS) {
+             // Try again without the scanout flags, needed on NVIDIA drivers
+-            windata->gs = KMSDRM_gbm_surface_create(viddata->gbm_dev, dispdata->mode.hdisplay, dispdata->mode.vdisplay, surface_fmt, 0);
++            windata->gs = KMSDRM_gbm_surface_create(viddata->gbm_dev, surface_w, surface_h, surface_fmt, 0);
+         }
+         if (!windata->gs) {
+             SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: gbm_surface_create(GBM_FORMAT_%s) failed.", gbm_formats[i].name);
+@@ -1926,7 +2073,7 @@ bool KMSDRM_CreateSurfaces(SDL_VideoDevice *_this, SDL_Window *window)
+ 
+         result = true;
+ 
+-        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, dispdata->mode.hdisplay, dispdata->mode.vdisplay);
++        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, surface_w, surface_h);
+ 
+         break;
+     }
+@@ -2055,8 +2202,13 @@ bool KMSDRM_GetDisplayModes(SDL_VideoDevice *_this, SDL_VideoDisplay *display)
+         }
+ 
+         SDL_zero(mode);
+-        mode.w = conn->modes[i].hdisplay;
+-        mode.h = conn->modes[i].vdisplay;
++        if (KMSDRM_IsRotatedConnector(conn)) { // dArkOS: portrait panel shown landscape
++            mode.w = conn->modes[i].vdisplay;
++            mode.h = conn->modes[i].hdisplay;
++        } else {
++            mode.w = conn->modes[i].hdisplay;
++            mode.h = conn->modes[i].vdisplay;
++        }
+         CalculateRefreshRate(&conn->modes[i], &mode.refresh_rate_numerator, &mode.refresh_rate_denominator);
+         mode.format = SDL_PIXELFORMAT_ARGB8888;
+         mode.internal = modedata;
+@@ -2131,6 +2283,11 @@ void KMSDRM_DestroyWindow(SDL_VideoDevice *_this, SDL_Window *window)
+            added to the windows list. */
+         if (viddata->num_windows <= 1) {
+ 
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++            // dArkOS: the RGA's scanout buffers, while the GBM device is still there
++            KMSDRM_DeinitRotateBuffer(_this);
++#endif
++
+             // Unload EGL/GL library and free egl_data.
+             if (_this->egl_data) {
+                 SDL_EGL_UnloadLibrary(_this);
+@@ -2280,6 +2437,15 @@ bool KMSDRM_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Propert
+         if (!KMSDRM_CreateSurfaces(_this, window)) {
+             return false;
+         }
++
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++        // dArkOS: the scanout buffers the RGA turns each frame into
++        if (!viddata->rga_rotation_active && KMSDRM_IsRotatedConnector(dispdata->connector.connector)) {
++            if (!KMSDRM_InitRotateBuffer(_this, dispdata->mode.hdisplay, dispdata->mode.vdisplay)) {
++                return false;
++            }
++        }
++#endif
+     } // NON-Vulkan block ends.
+ 
+     /* Add window to the internal list of tracked windows. Note, while it may
+diff --git a/src/video/kmsdrm/SDL_kmsdrmvideo.h b/src/video/kmsdrm/SDL_kmsdrmvideo.h
+index 715404978..1c973c65a 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.h
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.h
+@@ -35,6 +35,12 @@
+ #include <gbm.h>
+ #include <EGL/egl.h>
+ #include <EGL/eglext.h>
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++#include <rga/RgaApi.h>
++
++/* dArkOS: scanout buffers the RGA turns each frame into (portrait DSI panel) */
++#define RGA_BUFFERS_MAX 3
++#endif
+ 
+ #ifndef DRM_FORMAT_MOD_INVALID
+ #define DRM_FORMAT_MOD_INVALID 0x00ffffffffffffffULL
+@@ -117,6 +123,16 @@ struct SDL_VideoData
+     bool gbm_init;
+ 
+     bool is_atomic;  // true if atomic interfaces are supported.
++
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++    /* dArkOS: a portrait DSI panel shows a landscape GBM surface turned by
++       the RGA into one of these buffers on every page flip. */
++    struct gbm_bo *rga_buffers[RGA_BUFFERS_MAX];
++    int rga_buffer_prime_fds[RGA_BUFFERS_MAX];
++    int rga_buffer_index;
++    bool rga_rotation_active;
++    rga_info_t rga_src, rga_dst;
++#endif
+ };
+ 
+ struct SDL_DisplayModeData
+@@ -205,6 +221,11 @@ typedef struct KMSDRM_PlaneInfo
+ // Helper functions
+ extern bool KMSDRM_CreateSurfaces(SDL_VideoDevice *_this, SDL_Window *window);
+ extern KMSDRM_FBInfo *KMSDRM_FBFromBO(SDL_VideoDevice *_this, struct gbm_bo *bo);
++// dArkOS: a portrait DSI panel shown landscape through the RGA
++extern bool KMSDRM_IsRotatedConnector(const drmModeConnector *conn);
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++extern KMSDRM_FBInfo *KMSDRM_RotateToFB(SDL_VideoDevice *_this, struct gbm_bo *bo);
++#endif
+ extern KMSDRM_FBInfo *KMSDRM_FBFromBO2(SDL_VideoDevice *_this, struct gbm_bo *bo, int w, int h);
+ extern bool KMSDRM_WaitPageflip(SDL_VideoDevice *_this, SDL_WindowData *windata);
+ 
