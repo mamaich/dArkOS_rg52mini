@@ -1,0 +1,248 @@
+RG52 Mini: allow selecting the optional Metal frontend without overwriting ThemeSet.
+
+Only applied by the RG52 build. Keep game launch, menus and metadata in ES.
+Load the matching module only on request, leaving XML themes independent of Skia.
+
+--- a/es-app/CMakeLists.txt
++++ b/es-app/CMakeLists.txt
+@@ -134,8 +134,10 @@
+ #-------------------------------------------------------------------------------
+ # define target
+ include_directories(${COMMON_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+-add_executable(emulationstation ${ES_SOURCES} ${ES_HEADERS})
+-target_link_libraries(emulationstation ${COMMON_LIBRARIES} es-core)
++add_executable(emulationstation ${CMAKE_SOURCE_DIR}/metal/MetalHost.cpp ${ES_SOURCES} ${ES_HEADERS})
++target_link_libraries(emulationstation ${COMMON_LIBRARIES} es-core ${CMAKE_DL_LIBS})
++set_target_properties(emulationstation PROPERTIES ENABLE_EXPORTS ON)
++add_subdirectory("${CMAKE_SOURCE_DIR}/metal" "${CMAKE_BINARY_DIR}/metal-build")
+ 
+ # special properties for Windows builds
+ if(MSVC)
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -1,3 +1,4 @@
++#include "MetalBridge.h"
+ #include <string>
+ #include "FileData.h"
+ 
+@@ -283,7 +284,8 @@
+ 	AudioManager::getInstance()->deinit();
+ 	VolumeControl::getInstance()->deinit();
+ 
+-	bool hideWindow = Settings::getInstance()->getBool("HideWindow");
++	const auto metal = MetalHost::visible(window) ? MetalHost::api : nullptr;
++	bool hideWindow = metal || Settings::getInstance()->getBool("HideWindow");
+ 	window->deinit(hideWindow);
+ 
+ 	std::string command = getSystemEnvData()->mLaunchCommand;
+@@ -318,6 +320,7 @@
+ 	
+ 
+ 
++	if (metal) metal->prepare(command, governor);
+ 	command = Utils::String::replace(command, "%GOVERNOR%", governor);
+ 	command = Utils::String::replace(command, "%EMULATOR%", emulator);
+ 	command = Utils::String::replace(command, "%CORE%", core);
+@@ -368,7 +371,9 @@
+ 	else
+ 		unsetenv("DARKOS_NPU_UPSCALE");
+ 
++	if (metal) metal->gameStart();
+ 	int exitCode = runSystemCommand(command, getDisplayName(), hideWindow ? NULL : window);
++	if (metal) metal->gameEnd();
+ 	unsetenv("DARKOS_VULKAN");
+ 	unsetenv("DARKOS_HIDE_PAD");
+ 	unsetenv("DARKOS_NPU_UPSCALE");
+@@ -379,7 +384,7 @@
+ 
+ 	Scripting::fireEvent("game-end");
+ 
+-	window->init(hideWindow);
++	if (!window->init(hideWindow) && metal) { MetalHost::select(false); return; }
+ 
+ 	VolumeControl::getInstance()->init();
+ 	AudioManager::getInstance()->init();	
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -1,3 +1,4 @@
++#include "MetalBridge.h"
+ #include <string>
+ #include "guis/GuiMenu.h"
+ #include "guis/GuiTools.h"
+@@ -1225,19 +1226,31 @@
+ 	auto themeSets = ThemeData::getThemeSets();
+ 	auto system = ViewController::get()->getState().getSystem();
+ 
+-	if (!themeSets.empty())
++	const bool allowMetal = MetalHost::available();
++	if (!themeSets.empty() || allowMetal)
+ 	{
+ 		std::map<std::string, ThemeSet>::const_iterator selectedSet = themeSets.find(Settings::getInstance()->getString("ThemeSet"));
+ 		if (selectedSet == themeSets.cend())
+ 			selectedSet = themeSets.cbegin();
+ 
+ 		auto theme_set = std::make_shared< OptionListComponent<std::string> >(mWindow, _("THEME"), false);
++		if (allowMetal)
++			theme_set->add("RG52 Metal", MetalHost::id, MetalHost::active());
+ 		for (auto it = themeSets.cbegin(); it != themeSets.cend(); it++)
+-			theme_set->add(it->first, it->first, it == selectedSet);
++			theme_set->add(it->first, it->first, it == selectedSet && !MetalHost::active());
+ 
+ 		s->addWithLabel(_("THEME"), theme_set);
+ 		s->addSaveFunc([s, theme_set, window]
+ 		{
++			const auto selection = theme_set->getSelected();
++			if (selection == MetalHost::id) {
++				if (!MetalHost::active()) MetalHost::select(true);
++				return;
++			}
++			if (MetalHost::active()) {
++				MetalHost::chooseTheme(selection);
++				return;
++			}
+ 			std::string oldTheme = Settings::getInstance()->getString("ThemeSet");
+ 			if (oldTheme != theme_set->getSelected())
+ 			{
+@@ -1268,10 +1281,10 @@
+ 			}
+ 		});
+ 	
+-		bool showThemeConfiguration = system->getTheme()->hasSubsets() || system->getTheme()->hasView("grid");
++		bool showThemeConfiguration = system && system->getTheme() && (system->getTheme()->hasSubsets() || system->getTheme()->hasView("grid"));
+ 		if (showThemeConfiguration)
+ 		{
+-			s->addSubMenu(_("THEME CONFIGURATION"), [this, s, theme_set]() { openThemeConfiguration(mWindow, s, theme_set); });
++			s->addSubMenu(_("THEME CONFIGURATION"), [this, s, theme_set]() { if (theme_set->getSelected() != MetalHost::id) openThemeConfiguration(mWindow, s, theme_set); });
+ 		}
+ 		else // GameList view style only, acts like Retropie for simple themes
+ 		{
+--- a/es-app/src/main.cpp
++++ b/es-app/src/main.cpp
+@@ -1,3 +1,4 @@
++#include "MetalBridge.h"
+ #include <string>
+ //EmulationStation, a graphical front-end for ROM browsing. Created by Alec "Aloshi" Lofquist.
+ //http://www.aloshi.com
+@@ -405,6 +406,7 @@
+ 
+ int main(int argc, char* argv[])
+ {
++	if (argc == 3 && !strcmp(argv[1], "--metal-check")) return MetalHost::check(argv[2]);
+ 	srand((unsigned int)time(NULL));
+ 
+ #if WIN32
+@@ -557,9 +559,9 @@
+ 	if (errorMsg == NULL)
+ 	{
+ 		if (Utils::FileSystem::exists(InputManager::getConfigPath()) && InputManager::getInstance()->getNumConfiguredDevices() > 0)
+-			ViewController::get()->goToStart(true);
++			MetalHost::start(&window);
+ 		else
+-			window.pushGui(new GuiDetectDevice(&window, true, [] { ViewController::get()->goToStart(true); }));		
++			window.pushGui(new GuiDetectDevice(&window, true, [&window] { MetalHost::start(&window); }));		
+ 	}
+ 
+ 	//generate joystick events since we're done loading
+@@ -597,9 +599,10 @@
+ 		int processStart = SDL_GetTicks();
+ 
+ 		SDL_Event event;
+-		bool ps_standby = PowerSaver::getState() && (int) SDL_GetTicks() - ps_time > PowerSaver::getMode();
+-
+-		if (ps_standby ? SDL_WaitEventTimeout(&event, PowerSaver::getTimeout()) : SDL_PollEvent(&event))
++		const bool metal = MetalHost::visible(&window);
++		bool ps_standby = !metal && PowerSaver::getState() && (int) SDL_GetTicks() - ps_time > PowerSaver::getMode();
++
++		if (metal && MetalHost::api->idle() ? SDL_WaitEventTimeout(&event,65) : ps_standby ? SDL_WaitEventTimeout(&event, PowerSaver::getTimeout()) : SDL_PollEvent(&event))
+ 		{
+ 			do
+ 			{
+@@ -642,12 +645,18 @@
+ 
+ 		processAudioTitles(&window);
+ 
++		MetalHost::update(&window);
+ 		window.update(deltaTime);
+ 		window.render();
+ 		
+ 		Log::flush();
+ 
+ 		int processDuration = SDL_GetTicks() - processStart;
++		if (MetalHost::visible(&window)) {
++			if (processDuration < 0) lastTime = ps_time = SDL_GetTicks();
++			else if (processDuration < 15 && (!MetalHost::api->moving() || !SDL_GL_GetSwapInterval()))
++				SDL_Delay(15 - processDuration);
++		}
+ 		
+ #ifdef WIN32		
+ 		if (processDuration < timeLimit)
+@@ -660,7 +669,8 @@
+ 		int swapStart = SDL_GetTicks();
+ #endif
+ 
+-		Renderer::swapBuffers();				
++		Renderer::swapBuffers();
++		MetalHost::presented(&window);
+ /*
+ #ifdef WIN32	
+ 		int swapDuration = SDL_GetTicks() - swapStart;
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -1,3 +1,4 @@
++#include "MetalBridge.h"
+ #include <string>
+ #include "Window.h"
+ 
+@@ -137,13 +138,13 @@
+ 		mClock->setColor(0x777777FF);
+ 	}
+ 
+-	if (Settings::getInstance()->getBool("VolumePopup") && (mVolumeInfo == nullptr))
++	if (!MetalHost::visible(this) && Settings::getInstance()->getBool("VolumePopup") && (mVolumeInfo == nullptr))
+ 		mVolumeInfo = std::make_shared<VolumeInfoComponent>(this);
+ 
+ 	if (mBatteryIndicator == nullptr)
+ 		mBatteryIndicator = std::make_shared<BatteryIndicatorComponent>(this);
+ 
+-	if (Settings::getInstance()->getBool("BrightnessPopup") && (mBrightnessInfo == nullptr))
++	if (!MetalHost::visible(this) && Settings::getInstance()->getBool("BrightnessPopup") && (mBrightnessInfo == nullptr))
+ 		mBrightnessInfo = std::make_shared<BrightnessInfoComponent>(this);
+ 
+ 
+@@ -319,10 +320,10 @@
+ 			deltaTime = mAverageDeltaTime;
+ 	}
+ 
+-	if (Settings::getInstance()->getBool("VolumePopup") && mVolumeInfo)
++	if (!MetalHost::visible(this) && Settings::getInstance()->getBool("VolumePopup") && mVolumeInfo)
+ 		mVolumeInfo->update(deltaTime);
+ 
+-	if (Settings::getInstance()->getBool("BrightnessPopup") && mBrightnessInfo)
++	if (!MetalHost::visible(this) && Settings::getInstance()->getBool("BrightnessPopup") && mBrightnessInfo)
+ 		mBrightnessInfo->update(deltaTime);
+ 
+ 	mFrameTimeElapsed += deltaTime;
+@@ -431,6 +432,10 @@
+ 		auto& bottom = mGuiStack.front();
+ 		auto& top = mGuiStack.back();
+ 
++		if (MetalHost::visible(this)) {
++			top->render(transform);
++			return;
++		}
+ 		bottom->render(transform);
+ 		if(bottom != top)
+ 		{
+@@ -920,10 +925,10 @@
+ 		mClock->applyTheme(theme, "screen", "clock", ThemeFlags::ALL ^ (ThemeFlags::TEXT));
+ 	}
+ 
+-	if (Settings::getInstance()->getBool("VolumePopup"))
++	if (!MetalHost::visible(this) && Settings::getInstance()->getBool("VolumePopup"))
+ 		mVolumeInfo = std::make_shared<VolumeInfoComponent>(this);
+ 
+-	if (Settings::getInstance()->getBool("BrightnessPopup"))
++	if (!MetalHost::visible(this) && Settings::getInstance()->getBool("BrightnessPopup"))
+ 		mBrightnessInfo = std::make_shared<BrightnessInfoComponent>(this);
+ 
+ 	if (mBatteryIndicator)

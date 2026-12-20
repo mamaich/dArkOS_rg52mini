@@ -1,0 +1,13 @@
+function ck(ok,msg){if(!ok)throw Error(msg)}
+let origE=_host,clipsE=[],replyE=[];
+_host=(op,...a)=>{if(op==='video'&&a[0])clipsE.push(a[0]);if(op==='optionStart')return true;if(op==='optionReply'){replyE.push(a[0]);return true}return origE(op,...a)}
+for(let j=0;j<5;j++)catalog.push({sys:'psp',id:'g'+j,title:'Демо '+j,ref:j,year:['2004','—','1989','1997','—'][j],video:'file'+j+'.mp4'})
+prefs.videos=true;prefs.covers=true;prefs.shutters=false;boot();frameAt(0);listFor('psp');render();frameAt(999);ck(!clipsE.length,'early');frameAt(1000);ck(clipsE.length===1&&clipsE[0]==='file0.mp4','first video');
+frameAt(1100,'DOWN');frameAt(2100,'DOWN');ck(clipsE.length===1,'stale video on exact deadline')
+frameAt(3100);ck(clipsE.at(-1)==='file2.mp4','last video')
+for(let k=3;k<=4;k++){filter.sort=k;setView();ck(view.map(x=>x.year).join()===(k===3?'2004,1997,1989,—,—':'1989,1997,2004,—,—'),'dates including unknown year')}
+filter=fresh();setView()
+let keyCountE=0
+for(let j=0;j<9;j++){prefs.lang=j;options();search();for(let x=0;x<modal.names.length;x++){modal.layout=x;for(let row of keyRows()){for(let c of row){if(c.length===1){q.value='';q.select();typeKey(c);ck(q.value===c,'key '+c);keyCountE++}}}typeKey('layout')}exitSearch(false);optionRun('wifiJoin');optionInput('Test');for(let c of 'aB7#!%?& +/@')typeKey(c);let expected=q.value;ck(expected==='aB7#!%?& +/@','characters');exitSearch(true);ck(!q.value&&q.hidden&&JSON.parse(replyE.at(-1))===expected,'secret submit');optionJob=null;modal=null;optionRun('wifiJoin');optionInput('Test');typeKey('x');exitSearch(false);ck(!q.value&&q.hidden&&JSON.parse(replyE.at(-1))==='','secret cancel');optionJob=modal=null}
+prefs.lamps=true;initLights();ck(ledIds.includes(lampColor()),'malformed lamp state');prefs.lamps={level:1,effect:91,hue:19,follow:2};initLights();ck(ledIds.includes(lampColor())&&lampProgram().mode>0,'lamp range');prefs.playMS={g0:60000,g1:'bad',g2:-1,g3:0.5};normalizeDurations();refreshStats();ck(stats.ms===60000&&stats.unique===1,'bad duration');
+_host('print','PASS media deadline, year sorting, profile recovery, '+keyCountE+' keyboard symbols in layouts, accept/cancel and clear in 9 locales')

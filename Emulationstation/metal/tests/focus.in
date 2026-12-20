@@ -1,0 +1,9 @@
+prefs.theme=1;for(const sys of ['psp','dreamcast','gba','pico-8','3ds','scummvm','wolf'])for(let i=0;i<5;i++)catalog.push({sys,id:sys+i,title:'Test '+i,count:0,last:0,ref:i});boot();frameAt(0,'',{battery:90,net:true});
+function tapP(k){frameAt(now+75,k)}
+function assertP(cond,why){if(!cond)throw Error(why)}
+for(const [i,name] of ['stats','apps','settings'].entries()){for(const dir of ['LEFT','RIGHT']){  tapP('DOWN');for(let n=0;n<i;n++)tapP('RIGHT');tapP('A');assertP(page===name,name);tapP('B');assertP(page==='home'&&!inMenu&&tab===0,'focus '+name);  const prev=target;tapP(dir);frameAt(now+450);assertP(target===mod(prev+(dir==='LEFT'?-1:1),ids.length)&&!inMenu,'slide '+name+' '+dir) }}
+tapP('START');tapP('B');assertP(!inMenu&&page==='home','START B')
+tapP('START');tapP('UP');tapP('UP');tapP('A');pickMenu(menusByPage.system.indexOf('confirmOff'));tapP('')
+@yesP
+for(let i=0;i<9;i++){prefs.lang=i;options();for(const b of [true,false]){prefs.confirmOff=b;assertP(currentRows()[cursor()][1]===T(b?'answerYes':'answerNo'),'toggle');for(let bits=0;bits<8;bits++){prefs.quick={panelMenu:!!(bits&1),audioMenu:!!(bits&2),led:!!(bits&4)};quickInput('open');assertP(quickRoot.at(-1)==='toHome'&&!quickRoot.includes('shutdown'),'no quick off');quickInput('UP');quickInput('A');assertP(quickConfirm===1,'confirm exit');quickInput('B')}}}
+_host('print','PASS back + both directions from 3 tabs, yes/no, 8 quick configurations x 9 languages')

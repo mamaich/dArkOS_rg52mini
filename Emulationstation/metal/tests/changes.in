@@ -1,0 +1,14 @@
+prefs.theme=1;catalog.push({sys:'ports',id:'easy',title:'EasyPSP',count:0,last:0,ref:0});appGames.push({title:'menu',sys:'scummvm',utility:'scummMenu',ref:1});boot();frameAt(0,'',{battery:90,net:true})
+function ckD(x,y){if(!x)throw Error(y)}
+let origD=_host,requestsD=[];_host=(a,...p)=>{if(['rescan','power','restart'].includes(a)){requestsD.push(a);return}return origD(a,...p)}
+function keyboardD(i,secret){if(secret)optionInput('Wi-Fi');else search();const names=modal.names;for(let n=0;n<names.length;n++){if(names[n]==='123')continue;modal.layout=n;modal.row=1;modal.col=1;q.value='';q.select();padAction('L1');ckD(names[modal.layout]==='123'&&selectedKey()==='1','L1');padAction('A');typeKey('@');padAction('L1');ckD(modal.layout===n&&modal.row===1&&modal.col===1&&q.value==='1@','return');modal.row=keyRows().length-1;modal.col=keyRows().at(-1).indexOf('symbols');padAction('A');ckD(names[modal.layout]==='123','onscreen');typeKey('symbols');ckD(modal.layout===n,'symbol return');padAction('Y');ckD(q.value==='1','erase');padAction('R1');ckD(q.value==='1 ','space');padAction('X');ckD(n!==modal.layout,'layout')}exitSearch(false);if(secret)ckD(!q.value,'secret retained')}
+for(let i=0;i<9;i++){prefs.lang=i;options();page='system';positions.system=menusByPage.system.indexOf('refreshGames');ckD(positions.system===3&&T('refreshGames')!=='refreshGames','refresh');accept();ckD(requestsD.pop()==='rescan','rescan');page='apps';ckD(currentRows()[0][0]===T('scummMenu'),'utility');listFor('ports');keyboardD(i,false);keyboardD(i,true);prefs.confirmOff=true;for(let j of [0,1]){page='home';powerMenu();positions.power=j;accept();ckD(modal.choice===1,'power');back();ckD(!modal,'cancel');page='home';quickInput('POWER');if(j)quickInput('RIGHT');quickInput('A');ckD(hudConfirm&&quickConfirm===1,'power hud');quickInput('B');quickInput('B');ckD(!requestsD.length,'unexpected action')}}
+prefs.lang=0;options();page='home';openPage(3);page='system';positions.system=3;render()
+@scanD
+page='home';powerMenu();accept();render()
+@powerD
+back();page='home';listFor('ports');search();render()
+@keysD
+padAction('L1');render()
+@symbolsD
+_host('print','PASS keyboard, password, rescan, utilities, power & HUD in 9 locales')

@@ -16,3 +16,9 @@ Original software and scripts developed by the dArkOS team are licensed under th
 
 ### NPU UPSCALE models (RG52 Mini)
 The neural networks trained for NPU UPSCALE (their weights, the `.rknn` models made from them and the scripts that make them) are under the MIT License too, for use in any project: see [npusr/models/LICENSE](npusr/models/LICENSE), which lists the files and what is not covered (TF-ESPCN and the earlier networks learned from it: Apache License 2.0).
+
+#### Optional RG52 Metal dependencies
+
+* [QuickJS](https://bellard.org/quickjs/) 2025-09-13-2, MIT.
+* [SkiaSharp native Linux assets](https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux.NoDependencies/2.88.9) 2.88.9, MIT and bundled third-party notices. The build copies these and the QuickJS license into /usr/share/rg52-metal/licenses/.
+* [Tektur](https://github.com/google/fonts/tree/main/ofl/tektur), SIL Open Font License 1.1. See [the bundled license](Emulationstation/metal/ui/media/OFL.txt).

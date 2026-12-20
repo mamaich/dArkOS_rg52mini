@@ -1,0 +1,107 @@
+let callsQ=[],ramReads=0,battReads=0,cpuReads=0,memQ=838861,plugQ=true,hotQ=true,oldQ=_host,allowQ=true
+_host=(a,...z)=>{if(a==='smartCPU'){callsQ.push(z[0]);return allowQ}if(a==='hudMemory'){ramReads++;return memQ}if(a==='hudCPU'){cpuReads++;return [100,2016000,hotQ]}if(a==='hudBattery'){battReads++;return 100}if(a==='hudPowered')return plugQ;return oldQ(a,...z)}
+prefs.theme=1;for(const sys of ['psp','dreamcast','gba','pico-8','3ds','scummvm','wolf'])for(let i=0;i<5;i++)catalog.push({sys,id:sys+i,title:'Test '+i,count:0,last:0,ref:i});boot();frameAt(0,'',{battery:90,net:true});
+function tapQ(k){frameAt(now+100,k)}
+function requireQ(b,msg){if(!b)throw Error(msg)}
+function pickQ(k){pickMenu(menusByPage[page].indexOf(k));tapQ('A')}
+tapQ('START');pickQ('system');requireQ(callsQ.join()==='true'&&menuKey()==='smartCPU','load default')
+@smartQ
+tapQ('LEFT');requireQ(callsQ.at(-1)===false&&prefs.smartCPU===false,'disabled');resumeNative();requireQ(callsQ.at(-1)===false,'kept disabled')
+@smartOffQ
+allowQ=false;tapQ('A');requireQ(modal&&prefs.smartCPU===false,'failed write');tapQ('B');allowQ=true;tapQ('RIGHT');requireQ(prefs.smartCPU===true,'enabled');resumeNative();requireQ(callsQ.at(-1)===true,'game return');pickQ('quickTitle');tapQ('UP');requireQ(menuKey()==='ramHUD'&&quickVisible('ramHUD')&&currentRows().length===8,'RAM row')
+@ramSettingsQ
+tapQ('A');requireQ(!quickVisible('ramHUD'),'toggle off');render();quickInput('open');quickDraw();requireQ(!ramReads,'no RAM read')
+@ramOffQ
+tapQ('A');requireQ(quickVisible('ramHUD'),'toggle on');prefs.quick={clockHUD:true,batteryHUD:true};quickInput('open');render();quickDraw()
+@ramFullQ
+let boxesQ=[],measuredQ=0,origTextQ=Context.prototype.fillText,labelsQ=[],squeezedQ=new Map()
+Context.prototype.fillText=function(s,x,y,max=5000){s=String(s);const w=this.measureText(s).width,len=Math.min(w,max),a=x-({left:0,center:.5,right:1})[this.textAlign]*len;requireQ(a>=24&&a+len<=244&&y>=40&&y<=57,'header bounds '+[s,a,y]);for(const b of boxesQ)requireQ(Math.abs(b[2]-y)>11||a+len+1<=b[0]||a>=b[1]+1,'header overlap '+[s,b]);boxesQ.push([a,a+len,y,s]);labelsQ.push(s);if(w>max)squeezedQ.set(s,Math.round(100*max/w))}
+function checkHeaderQ(lang,bits,style,p){prefs.lang=lang;prefs.quick={clockHUD:!!(bits&1),cpuTemp:!!(bits&4),cpuFreq:!!(bits&8),ramHUD:!!(bits&16)};prefs.batteryHUD=bits&2?style:'off';plugQ=p;hotQ=p;ramReads=cpuReads=battReads=0;boxesQ=[];labelsQ=[];if(bits&2)boxesQ.push([bits&1?177:222,bits&1?198:243,bits&28?43:51,'icon']);quickStatus();requireQ(ramReads===+(!!(bits&16))&&cpuReads===+(!!(bits&12))&&battReads===+(!!(bits&2)),'hidden read '+[bits,ramReads,cpuReads,battReads]);requireQ(labelsQ.some(x=>x.startsWith('RAM '))===!!(bits&16),'RAM selection');if(bits&16)requireQ(labelsQ.includes(lang===1?'RAM 0.8':'RAM 0,8'),'RAM locale');const metrics=boxesQ.filter(b=>b[2]===56);requireQ(metrics.length===(!!(bits&4))+(!!(bits&8))+(!!(bits&16)),'metric row');for(let i=0;i<metrics.length;i++)requireQ(Math.abs(metrics[i][0]-(i?metrics[i-1][1]+11:26))<0.1,'metric gap '+bits);measuredQ++}
+for(let lang=0;lang<9;lang++)for(quickPage of ['','panelMenu','audioMenu'])for(let bits=0;bits<32;bits++)for(let style of ['icon','text'])for(let p of [true,false])checkHeaderQ(lang,bits,style,p)
+memQ=-1;boxesQ=[];labelsQ=[];quickStatus();requireQ(labelsQ.includes('RAM —'),'missing metric')
+Context.prototype.fillText=origTextQ
+_host('print','PASS smart on/off/return, RAM, HUD layouts '+measuredQ+' compressed '+JSON.stringify([...squeezedQ]))
+prefs.lang=0;prefs.quick={batteryHUD:false,clockHUD:false,cpuTemp:false,cpuFreq:false,ramHUD:true};memQ=838861;quickInput('open');render();quickDraw()
+@ramOnlyQ
+prefs.quick={clockHUD:true,batteryHUD:true};prefs.lang=3;hotQ=false;quickInput('open');quickInput('A');render();quickDraw()
+@ramDEQ
+
+prefs.lang=0;plugQ=true;hotQ=true;quickInput('open');
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:false,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ0
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:false,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ1
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:false,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ2
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:false,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ3
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:true,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ4
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:true,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ5
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:true,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ6
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:true,cpuFreq:false,ramHUD:false};render();quickDraw()
+@headerQ7
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:false,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ8
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:false,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ9
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:false,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ10
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:false,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ11
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:true,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ12
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:true,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ13
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:true,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ14
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:true,cpuFreq:true,ramHUD:false};render();quickDraw()
+@headerQ15
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:false,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ16
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:false,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ17
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:false,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ18
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:false,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ19
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:true,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ20
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:true,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ21
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:true,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ22
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:true,cpuFreq:false,ramHUD:true};render();quickDraw()
+@headerQ23
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:false,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ24
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:false,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ25
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:false,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ26
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:false,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ27
+prefs.quick={clockHUD:false,batteryHUD:false,cpuTemp:true,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ28
+prefs.quick={clockHUD:true,batteryHUD:false,cpuTemp:true,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ29
+prefs.quick={clockHUD:false,batteryHUD:true,cpuTemp:true,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ30
+prefs.quick={clockHUD:true,batteryHUD:true,cpuTemp:true,cpuFreq:true,ramHUD:true};render();quickDraw()
+@headerQ31
+
+prefs.lang=0;modal=null;page='system';positions.system=0;options();render()
+@arrowsQ
+page='audioMenu';positions.audioMenu=1;render()
+@arrowsAudioQ
+page='idleMenu';positions.idleMenu=0;render()
+@arrowsSleepQ
+page='design';positions.design=3;render()
+@arrowsDesignQ
+listFor('psp');filters();render()
+@arrowsFilterQ
+modal=null;page='system';positions.system=0;render()
+const downQ=buttons.find(b=>b.w===26&&b.y<75);requireQ(downQ&&downQ.x>410,'short arrow hit');downQ.run();requireQ(!prefs.smartCPU,'short hit action')
+_host('print','PASS arrow decrement on smart toggle')

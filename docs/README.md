@@ -669,6 +669,8 @@ and not installed.
 
 In master for 1.14, not released yet (VERSION says 1.14):
 
+- Candidate for testing — [RG52 Metal](../Emulationstation/metal/README.md) in UI Settings → Theme. It is opt-in. The last XML set remains available, and switching between frontends restarts ES. Metal can refresh the library without restarting, lists system helpers under Applications and uses L1 for symbols. Limited device checks on 1.13 are documented in the module README.
+
 - The 3DS draws with malisx2 instead of Arm's driver: the same fps in
   Castlevania, Luigi's Mansion, Super Mario 3D Land and Sonic Generations, at
   2-6 points less CPU of the four cores (Arm's driver keeps a thread of its own

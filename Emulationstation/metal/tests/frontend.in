@@ -1,0 +1,23 @@
+let orig=_host,calls=[],themeOK=true
+_host=(op,...args)=>{if(op==='themes')return ['NES-Box','Carbon','es-theme-rg52-metal'];if(op==='theme'){calls.push(args[0]);return themeOK}if(op==='stock')calls.push('stock');if(op==='favorite')calls.push('fav-'+args[0]);return orig(op,...args)}
+function assertM(test,name){if(!test)throw Error(name+' '+[page,section,target,JSON.stringify(modal)])}
+for(const sys of ['psp','dreamcast','gba','pico-8','3ds','scummvm','wolf'])for(let i=0;i<5;i++)catalog.push({sys,id:sys+i,title:'Test '+i,count:i,last:sys==='psp'?i*1000:0,ref:catalog.length})
+prefs.theme=1;prefs.lang=0;prefs.shutters=false;boot();frameAt(0,'',{battery:90,net:true})
+function tapM(k){frameAt(now+100,k);frameAt(now+400)}
+function chooseM(k){pickMenu(menusByPage[page].indexOf(k));tapM('A')}
+tapM('SELECT');assertM(page==='games'&&section==='recent'&&view[0].id==='psp4','SELECT recent')
+@recent
+tapM('Y');assertM(calls[0]==='fav-4','saved favorite')
+tapM('B');assertM(page==='home'&&ids[target]==='recent'&&!inMenu,'back to recent')
+tapM('START');chooseM('system');assertM(menusByPage.system.slice(-2).join()==='interfaceTheme,stockMenu','system order')
+pickMenu(menusByPage.system.indexOf('interfaceTheme'));tapM('')
+@system
+tapM('A');assertM(page==='device'&&currentRows().length===4&&currentRows()[0][0]==='RG52 Metal','Metal and XML')
+@themes
+tapM('DOWN');themeOK=false;tapM('A');assertM(calls.at(-1)==='NES-Box'&&modal,'theme not available')
+tapM('B');themeOK=true;tapM('DOWN');tapM('A');assertM(calls.at(-1)==='Carbon','switch to XML')
+tapM('B');assertM(page==='system'&&menuKey()==='interfaceTheme','back from selection')
+for(let lang=0;lang<9;lang++){prefs.lang=lang;assertM(T('interfaceTheme')!=='interfaceTheme','i18n');update();tapM('');tapM('A');tapM('B')}
+prefs.lang=0;chooseM('stockMenu');assertM(calls.at(-1)==='stock','standard menu')
+tapM('START');prefs.shutters=true;prefs.recent=[];tapM('SELECT');tapM('');assertM(page==='games'&&section==='recent'&&view.length===0,'empty recent');tapM('B');tapM('');assertM(page==='home','back empty')
+_host('print','PASS SELECT recent, Y favorite, B, stock, XML selection, failure and 9 locales')

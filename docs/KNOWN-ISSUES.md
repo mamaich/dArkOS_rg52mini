@@ -5932,3 +5932,20 @@ daemon lives in a unit of its own; until then: run USB Drive Mount again
 after an HDMI plug. The tool itself is upstream's (`dArkOS_Tools/USB Drive
 Mount.sh`), mounts `/dev/sda1` only, as uid 1002 (ArkOS's ark; dArkOS' is
 1000; NTFS, FAT and exFAT give everybody write access anyway).
+
+## Metal test card on RG52 Mini 1.13
+
+In the optional Metal frontend, EasyPSP started under sudo and runuser
+via runport.sh lost the display adapter. The EasyPSP launcher now opts
+into the ark branch via the pm_launch.txt marker. The owner confirmed
+L3 + R3, and hud.log recorded the menu after 2017 ms. The bundled
+DraStic and BigPEmu scripts overwrite LD_PRELOAD independently. Metal
+combines the libraries only for the checked script versions. Their
+actual display planes have not been tested.
+
+The noise gate skipped the fresh installation because it expected the
+post-route DAC setting 252. Both channels actually started at 203.
+Metal now temporarily mutes software volume and restores the original
+gain during wake. On the test console the user confirmed silence at
+level 1. Mixer readings confirmed 203 on both channels on wake.
+The running ES process also reloaded the library without a restart.
