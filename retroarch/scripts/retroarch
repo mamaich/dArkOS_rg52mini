@@ -13,12 +13,18 @@ if [ -x "$bioscheck" ] && ! "$bioscheck" ra "$emulator" "$@"; then
   exit 0
 fi
 
-# dArkOS RG52 Mini: the Azahar (3DS) core on malisx2 gets its vertex shaders' uniform words in the
-# whole 64-word block too (the driver's default is 32 for them: Dolphin loses 2% with 64, Azahar's
-# Castlevania gains 4.5% and Super Mario 3D Land stays as it was). Another driver does not read it;
-# a value already in the environment is kept.
+# dArkOS RG52 Mini: the Azahar (3DS) core draws with malisx2 since 1.14 (Arm's driver before): the
+# same fps in Castlevania, Luigi's Mansion, Super Mario 3D Land and Sonic Generations, with less CPU
+# (Arm's driver has a thread of its own, 8-14% of a core). MALI in the system's EMULATOR SETTINGS
+# (VULKAN DRIVER) sets DARKOS_VULKAN, which is kept; AUTO leaves it unset, so malisx2 here.
+# On malisx2 the core's vertex shaders also get their uniform words in the whole 64-word block (the
+# driver's default is 32 for them: Dolphin loses 2% with 64, Azahar's Castlevania gains 4.5% and
+# Super Mario 3D Land stays as it was). Another driver does not read it; a value already in the
+# environment is kept.
 case "$*" in
-  *cores/azahar_libretro.so*) export MALISX2_V7_UBO_PUSH_VS="${MALISX2_V7_UBO_PUSH_VS:-64}" ;;
+  *cores/azahar_libretro.so*)
+    export DARKOS_VULKAN="${DARKOS_VULKAN:-malisx2}"
+    export MALISX2_V7_UBO_PUSH_VS="${MALISX2_V7_UBO_PUSH_VS:-64}" ;;
 esac
 
 . /usr/local/bin/buttonmon.sh
@@ -27,7 +33,7 @@ Test_Button_X
 if [ "$?" -eq "10" ]; then
   core="$(echo "$@" | grep -o -P '(?<=cores\/).*(?=_libretro.so)')"
   game="$(echo "$@" | grep -o -P '(?<=_libretro.so ).*(?=)')"
-  nonetplay=( "armgba" "arduous" "atari800" "bluemsx" "coolcv" "dosbox" \
+  nonetplay=( "arq_gba" "arduous" "atari800" "bluemsx" "coolcv" "dosbox" \
               "duckstation" "easyrpg" "ecwolf" \
               "fake08" "flycast" "flycast32_rumble" "flycast_rumble" \
               "flycast_xtreme" "freechaf" "freeintv" "fuse" "gambatte" \
@@ -135,7 +141,7 @@ else
   # back to ES in silence; a game that does load this time just runs.
   if [ $rc -eq 1 ] && [ $((SECONDS - start)) -lt 10 ] && [ -x "$bioscheck" ] && "$bioscheck" enabled; then
     log=$(mktemp /tmp/retroarch-failed.XXXXXX)
-    /opt/retroarch/bin/${emulator} -c /home/ark/.config/${emulator}/retroarch.cfg ${ext:+"--appendconfig=$ext"} --verbose "$@" 2>&1 | tail -n 300 > "$log"
+    env "${npuenv[@]}" /opt/retroarch/bin/${emulator} -c /home/ark/.config/${emulator}/retroarch.cfg ${ext:+"--appendconfig=$ext"} --verbose "$@" 2>&1 | tail -n 300 > "$log"
     [ "${PIPESTATUS[0]}" -eq 1 ] && "$bioscheck" failed "$emulator" "$log" "$@"
     rm -f "$log"
   fi

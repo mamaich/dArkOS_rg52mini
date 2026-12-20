@@ -29,6 +29,11 @@ if [ ! -e "$flag" ] && [ -f "$ini" ]; then
   done
   touch "$flag"
 fi
+# Dolphin a33da04 (1.14) has no ALSA sound backend any more, cubeb plays the sound now: an "ALSA"
+# left in a user's ini would fall back to cubeb with a warning at every start.
+if [ -f "$ini" ] && grep -q '^Backend = ALSA$' "$ini"; then
+  sed -i 's/^Backend = ALSA$/Backend = Cubeb/' "$ini"
+fi
 
 /opt/dolphin/dolphin-emu-nogui -p drm -a HLE -e "${1}"
 

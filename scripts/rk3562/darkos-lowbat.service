@@ -1,0 +1,11 @@
+[Unit]
+Description=dArkOS: close the game and power off at 1% battery
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/darkos-lowbat
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

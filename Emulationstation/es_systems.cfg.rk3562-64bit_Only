@@ -1185,7 +1185,7 @@
 				<cores>
 					<core>mgba_rumble</core>
 					<core>mgba</core>
-					<core>armgba</core>
+					<core>arq_gba</core>
 					<core>vbam</core>
 					<core>vba_next</core>
 					<core>gpsp</core>
@@ -2004,6 +2004,25 @@
 		<theme>supervision</theme>
 		<manufacturer>Watara</manufacturer>
 		<release>1992</release>
+		<hardware>handheld</hardware>
+	</system>
+	<system>
+		<name>gamate</name>
+		<fullname>Gamate</fullname>
+		<path>/roms/gamate/</path>
+		<extension>.bin .BIN .gam .GAM .zip .ZIP .7z .7Z</extension>
+		<command>sudo perfmax %GOVERNOR% %ROM%; nice -n -19 /usr/local/bin/%EMULATOR% -L /home/ark/.config/%EMULATOR%/cores/%CORE%_libretro.so %ROM%; sudo perfnorm</command>
+		<emulators>
+			<emulator name="retroarch">
+				<cores>
+					<core>superwhizkid</core>
+				</cores>
+			</emulator>
+		</emulators>
+		<platform>gamate</platform>
+		<theme>gamate</theme>
+		<manufacturer>Bit Corporation</manufacturer>
+		<release>1990</release>
 		<hardware>handheld</hardware>
 	</system>
 	<system>
