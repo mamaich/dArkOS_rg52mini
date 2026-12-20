@@ -277,7 +277,17 @@ the parts that did not change.
   for what it carries; the rest from the image) checked on the console after
   the update's reboot, the differences printed. The post-build check should
   also compare every launcher with the tree, `ppsspp.sh` among them.
-* **malisx2 28600a5** (2026-12-19; the owner, after the red/blue swap of 3DS
+* **malisx2 867b5fd** (2026-12-20; the owner, on the malisx2 session's A/B:
+  "предлагаю malisx2 брать"). **In master**: `MALISX2_COMMIT`
+  867b5fd6c8b4ccd429a7bacc1247d15c57b87bb8 (Mesa 96d7aa42, texel buffer fetches
+  in fragment shaders as one LD_ATTR), the same profile; the only driver change
+  since 28600a5. Their tested LTO+PGO build is b7b7d720...
+  (`~/rg52/malisx2-work/out/libvulkan_malisx2-pgouse-tb.so`, built from 28600a5
+  + Mesa 915103fb, the same tree as 96d7aa42). Left for the build: the recipe's
+  library against theirs (it logs 867b5fd and differs in bytes, another
+  clang), their `tools/tests/tbtest` on the image's own library, `vulkaninfo`,
+  a smoke run on both drivers.
+* **malisx2 28600a5** (replaced by 867b5fd on 2026-12-20; 2026-12-19; the owner, after the red/blue swap of 3DS
   screens after a state load was shown on dArkOS: "делаем правку"). **In
   master**: `MALISX2_COMMIT` 28600a5580106798c716237f00140833ab59f331 (Mesa
   5697a07a), the same profile. The malisx2 session's LTO+PGO build of it,

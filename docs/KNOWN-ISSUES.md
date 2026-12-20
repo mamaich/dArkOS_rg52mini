@@ -3275,7 +3275,21 @@ Which 1555 formats Azahar and PPSSPP now pick was not looked into; the owner
 played 3DS and PSP games on this build on 2026-11-17 and saw no change in
 their menus and 2D pictures.
 
-**malisx2 28600a5 (2026-12-19, in master for 1.14)**, 0.7.1 with the malisx2
+**malisx2 867b5fd (2026-12-20, in master for 1.14)**, 28600a5 with one
+compiler commit (Mesa 96d7aa42, branch `rg52mini-20261220` of
+mamaich/armsx2-turnip-rg52mini): a texel buffer fetch in a fragment shader
+compiles to one LD_ATTR. The malisx2 session's A/B on the console, the rounds
+at equal clocks (CPU 1800/2016 MHz, GPU 900 MHz): Castlevania: Lords of Shadow
+- Mirror of Fate, GPU busy time 16.64 and 16.63 ms a frame before, 15.74 and
+15.71 after (-5.5%), the fragment slot -6%, the grabs match; Luigi's Mansion 2,
+18.56 and 18.57 fps before, 19.45 and 19.41 after (+4.7%), GPU busy time -4 to
+-5%. Their tbtest gives the CPU's values bit for bit, out of bounds reads
+included; fitest, fitest2, bctest, rbtest and ztest pass, no GPU fault.
+`BIFROST_MESA_DEBUG=nobufattr` turns the change off. The same profile
+(`malisx2-20261216`). A new shader cache ID (driverInfo s656aa265b46a), so
+each game compiles its pipelines once more.
+
+**malisx2 28600a5 (2026-12-19, in master for 1.14 until 2026-12-20)**, 0.7.1 with the malisx2
 session's work of that day, the same profile (`malisx2-20261216`). Mesa
 5697a07a: one more compiler commit, the liveness pass keeps its SSA live count
 along, so Super Mario 3D Land's 855 pipelines compile cold in 7.6 s instead of

@@ -111,7 +111,17 @@
 # loads); fps the same as 0.7.1 (770ef92) in their A/B (God of War 21.6 against 21.9,
 # Jak and Daxter 16.78 against 16.84, Castlevania 16.84 against 16.80, Super
 # Mario 3D Land uncapped 121.8 against 123.1, all within the spread); this
-# profile; a new shader cache ID (driverInfo s40787f1642ab).
+# profile; a new shader cache ID (driverInfo s40787f1642ab);
+# 867b5fd (2026-12-20; Mesa 96d7aa42, branch rg52mini-20261220, one compiler
+# commit on 5697a07a: a texel buffer fetch in a fragment shader compiles to one
+# LD_ATTR; BIFROST_MESA_DEBUG=nobufattr turns it off). The malisx2 session's
+# A/B on the console at equal clocks: Castlevania: Lords of Shadow's GPU busy
+# time 16.64 -> 15.74 ms a frame (-5.5%), Luigi's Mansion 2 18.56 -> 19.45 fps
+# (+4.7%); their tbtest bit-exact against the CPU, fitest, fitest2, bctest,
+# rbtest and ztest pass. Nothing else in the driver (dcda299 between the pins
+# is tools and docs); this profile (the new functions have no profile data,
+# which costs compile time only); a new shader cache ID (driverInfo
+# s656aa265b46a).
 # and the work on the driver itself has its own notes and session
 # (T:\Dump\RG52Mini\dArkOS\malisx2\README.md on the owner's PC).
 #
@@ -137,7 +147,7 @@ fi
 MALISX2_REMOTE="https://github.com/mamaich/malisx2-rg52mini"
 # Pinned: a newer commit is a deliberate update (profile retrained, or the
 # functions it changed lose their profile data).
-MALISX2_COMMIT="28600a5580106798c716237f00140833ab59f331"
+MALISX2_COMMIT="867b5fd6c8b4ccd429a7bacc1247d15c57b87bb8"
 MALISX2_SRC="Arkbuild/home/ark/malisx2"
 MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # Profile for clang's profile-guided optimisation: trained by the malisx2
