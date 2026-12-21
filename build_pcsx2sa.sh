@@ -30,7 +30,10 @@ ARMSX2_REMOTE="https://github.com/ARMSX2/ARMSX2"
 # same driver: God of War 49.07 / 48.27 / 47.73 vsyncs a second against 38.73 /
 # 38.87 / 38.73 (+25%), Jak 28.00 / 27.85 / 27.75 against 24.80 / 25.25 /
 # 25.30 (+11%; frames shown 15.7 against 13.6); the same picture, no GPU
-# faults. Its adaptive thread placement (cache/placement/<serial>_<crc>.ini)
+# faults. Those runs were on the title screens (the stand loaded no state);
+# in game, over the same emulated frames (the armsx2 session, 2026-12-21),
+# Jak is 4.2% below 2.9.5 (docs/TODO.md, "For 1.15").
+# Its adaptive thread placement (cache/placement/<serial>_<crc>.ini)
 # chooses the VU1, IOP and GS threads per game: the keys vuThread, iopThread
 # and GSBackThreadMode are replaced by VU1ThreadChoice, IOPThreadChoice and
 # GSSplitChoice (Auto), and 3.0.3 deletes the old ones from a user's PCSX2.ini

@@ -20,15 +20,25 @@ since v1.14). Open, from the checks of 1.14:
   console's state, not the release: to find. There is no shader cache under
   `~/.local/share/dolphin-emu` on that card.
 - ARMSX2: 1.14 ships 3.0.3 (the owner published it so on 2026-12-21). The
-  armsx2 session's counting: 1.14 is not slower than 1.13 as a system, 3.0.3
-  is 3.5% below 2.9.5 in Jak's game, a profile trained in game gained nothing,
-  and 3.0.3 refuses the IOP thread on four equal cores (their iop4 test
-  build: Jak 0 to +5%). The figures in "Upstream updates for 1.14" below and
-  in `build_pcsx2sa.sh`'s comments to be set right once that session settles
-  them.
-- The 75/85 °C trip points throttle PS2 games (the armsx2 session); moving
-  them is a kernel change, the owner's decision (the fan comes in January
-  2027).
+  armsx2 session's count (vsyncs a second over the same emulated frames, in
+  game, from 57-58 °C, image 1.14; 50 is full speed): 1.14 is not slower
+  than 1.13 as a system, but 3.0.3 is 4.2% below 2.9.5 in Jak (33.6 / 33.3
+  against 34.8 / 35.1; the night of 2026-12-20: 3.5%), the same scene in
+  every run. Where 3.0.3 loses is not looked into yet. Not proposed, each
+  measured: the IOP thread on four cores (a trial patch; Jak -1 to -2%, God
+  of War +6.5% with the GS split and from +5 to -4% without; five threads for
+  four cores, upstream's rule holds), SPU2's LightweightMode (Jak +1-2%, no
+  reverb), a profile trained in game (nothing). God of War from its state is
+  no repeatable scene (frames at the same vsync differ in every run), so its
+  figures are indicative only; it is not bound by the EE (the EE waits for
+  the GS 30-47% of its time while the GS thread works 27-56%): what the GS
+  thread waits for is the session's next lead.
+- Throttling: ten minutes of Jak cost 3% (82-83 °C from the fifth minute,
+  the CPU's mean 1995 -> 1790 MHz, the GPU 885 -> 430-870 MHz; the image's
+  governor power_allocator, sustainable_power 685 mW). The armsx2 session
+  advises no change of the 75/85 °C trip points for Jak's sake; a GPU-bound
+  game is not measured yet. Moving them is a kernel change, the owner's
+  decision (the fan comes in January 2027).
 - The image has no libGL, libGLX or libGLdispatch, so its `ffmpeg` does not
   start (so in earlier images too). The build leaves `/root/.cargo` (9 MB)
   and `/usr/include/SDL3` in the image.
@@ -575,7 +585,10 @@ down now; found with a SIGABRT handler preloaded (`oe/armsx2-303/abrt`). On mali
 0.7.1 (3.0.3 draws runs of rows through its vkCmdDrawRunARMSX2) with a profile retrained
 on it, the owner's settings, 3 rounds after a warm-up against 2.9.5 on the same driver
 (`oe/armsx2-night303.sh`): God of War 48.4 vsyncs a second against 38.8 (+25%), Jak
-27.9 against 25.1 (+11%), the same picture, no GPU faults. 3.0.3 places the VU1, IOP
+27.9 against 25.1 (+11%), the same picture, no GPU faults (on the title screens:
+the stand loaded no state, A293_STATE where the launcher reads A293_ARGS, found by the
+armsx2 session on 2026-12-20; its count in game over the same emulated frames has
+Jak 4.2% below 2.9.5: "For 1.15"). 3.0.3 places the VU1, IOP
 and GS threads per game itself (cache/placement); the old on/off keys of a user's
 PCSX2.ini are deleted at its first start (Auto), the template has no vuThread now.
 PPSSPP 2.0 needs SDL3; the owner (2026-12-17): port SDL3 itself, with our SDL2 patches,
