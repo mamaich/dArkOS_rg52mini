@@ -4,8 +4,15 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.15
 
-**Where 1.15 stands** (2026-12-21; VERSION says 1.15, nothing new in master
-since v1.14). Open, from the checks of 1.14:
+**Where 1.15 stands** (2026-12-21; VERSION says 1.15). In master since
+v1.14: Azahar's cover map (`azahar-patch-072`, docs/README.md). Azahar's
+profile was trained before 072 (its functions in `memory.cpp` get none):
+train it again before the release. Next candidate from GammaOS, not ported:
+native execution's handling of cached pages (a write faulting on such a page
+opens it for direct writes, which are found and announced to the renderer
+at GSP cache flushes, every refresh, before a state save and before any
+write-back; the gammaosnext session described it on 2026-12-21). Open, from
+the checks of 1.14:
 
 - J2ME on freej2me (not freej2me-plus, ES's default) holds 42 fps with its
   default `freej2me_fps = "60"`: the Java side sleeps 1000/fps ms for every

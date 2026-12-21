@@ -924,7 +924,15 @@ Dolphin's ND Demo at 46-48 against 50-51 in every smoke from 1.10 to 1.13,
 the same with 1.13's Dolphin, libraries, kernel or rotate layer put back one
 at a time.
 
-In master for 1.15, not released yet (VERSION says 1.15): nothing yet.
+In master for 1.15, not released yet (VERSION says 1.15):
+
+- Azahar: GammaOS's cover map (`azahar-patch-072`, 2026-12-21). A CPU
+  access beside every cached surface, on a page a framebuffer or texture
+  shares with the game's own data, no longer waits for all the GPU worker's
+  queued work. The Luigi's Mansion remake 12% faster in fast forward and
+  8 points of a core lighter at 60 fps; the other five test games the same,
+  the picture the same in all six. `sys_gammaos_azahar_nano_write_cells=0`
+  and `..._read_cells=0` in the environment turn it off.
 
 See TODO.md, "For 1.15", for what is planned.
 
