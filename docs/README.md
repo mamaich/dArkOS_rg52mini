@@ -941,6 +941,11 @@ In master for 1.15, not released yet (VERSION says 1.15):
   panel is 16:9). An ini from an earlier image is switched on once by
   `standalone-pcsx2sa` (flag `.widescreen-patches-on` next to it), so a
   player can turn it off again.
+- PS2: the IOP's DelayThread() waits without the IOP's kernel when no other
+  thread is ready (`pcsx2/patches/pcsx2-0010`, from the armsx2 session). Jak
+  and Daxter's sound module polls with it 3 500 times an emulated second;
+  in game 33.22 -> 35.78 vsync/s (+7.7 %), the picture bit-identical with
+  EECycleSkip=0, five games boot. `PCSX2_DELAYTHREAD_FAST=0` turns it off.
 
 See TODO.md, "For 1.15", for what is planned.
 

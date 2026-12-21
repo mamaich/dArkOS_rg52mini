@@ -7,7 +7,9 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 **Where 1.15 stands** (2026-12-21; VERSION says 1.15). In master since
 v1.14: Azahar's cover map (`azahar-patch-072`, docs/README.md), freej2me's
 frame limiter fixed (60 fps, was 42), ARMSX2's "Apply Widescreen Patches" on
-by default (the owner, 2026-12-21). Azahar's
+by default (the owner, 2026-12-21), ARMSX2's DelayThread() without the IOP's
+kernel (`pcsx2-0010`, Jak +7.7 %; the sound was not listened to, every run at
+volume 0: hear Jak once before the release). Azahar's
 profile was trained before 072 (its functions in `memory.cpp` get none):
 train it again before the release. Next candidate from GammaOS, not ported:
 native execution's handling of cached pages (a write faulting on such a page
