@@ -420,17 +420,24 @@ else
      echo "freej2me-plus produced no jar - not caching, so the next build retries."
    fi
 fi
-if [ -f "Arkbuild_package_cache/${CHIPSET}/freej2me.tar.gz" ] && [ "$(cat Arkbuild_package_cache/${CHIPSET}/freej2me.commit)" == "$(curl -s https://api.github.com/repos/hex007/freej2me/commits/master | jq -r '.sha')" ]; then
+# freej2me's frame limiter: patch-freej2me-fps.py makes "Game FPS Limit 60" (the
+# default) give 60 fps, not 42 (docs/KNOWN-ISSUES.md, "J2ME: freej2me at 42 fps").
+# The cache key carries the patch, so a cached jar from before it is rebuilt.
+FJ_KEY="$(curl -s https://api.github.com/repos/hex007/freej2me/commits/master | jq -r '.sha')+fps-$(sha256sum scripts/rk3562/patch-freej2me-fps.py | cut -c1-12)"
+if [ -f "Arkbuild_package_cache/${CHIPSET}/freej2me.tar.gz" ] && [ "$(cat Arkbuild_package_cache/${CHIPSET}/freej2me.commit)" == "${FJ_KEY}" ]; then
     sudo tar -xvzpf Arkbuild_package_cache/${CHIPSET}/freej2me.tar.gz
 else
+   sudo install -m 755 scripts/rk3562/patch-freej2me-fps.py Arkbuild/home/ark/patch-freej2me-fps.py
    call_chroot "cd /home/ark &&
 		cd ${CHIPSET}_core_builds &&
 		[ -d freej2me ] && rm -rf freej2me || echo \"Cloning into freej2me\" &&
 		git clone --recursive https://github.com/hex007/freej2me.git &&
 		cd freej2me &&
+		python3 /home/ark/patch-freej2me-fps.py src/org/recompile/freej2me/Libretro.java &&
 		ant
 		"
    verify_action
+   sudo rm -f Arkbuild/home/ark/patch-freej2me-fps.py
    sudo mkdir -p Arkbuild/usr/local/bin/freej2me_files/
    sudo cp Arkbuild/home/ark/${CHIPSET}_core_builds/freej2me/build/freej2me-lr.jar Arkbuild/usr/local/bin/freej2me_files/
    if [ -f "Arkbuild_package_cache/${CHIPSET}/freej2me.tar.gz" ]; then
@@ -440,7 +447,7 @@ else
 	  sudo rm -f Arkbuild_package_cache/${CHIPSET}/freej2me.commit
    fi
    sudo tar -czpf Arkbuild_package_cache/${CHIPSET}/freej2me.tar.gz Arkbuild/usr/local/bin/freej2me_files/freej2me-lr.jar
-   sudo curl -s https://api.github.com/repos/hex007/freej2me/commits/master | jq -r '.sha' > Arkbuild_package_cache/${CHIPSET}/freej2me.commit
+   echo "${FJ_KEY}" | sudo tee Arkbuild_package_cache/${CHIPSET}/freej2me.commit > /dev/null
 fi
 
 if [[ "${BUILD_ARMHF}" == "y" ]]; then
