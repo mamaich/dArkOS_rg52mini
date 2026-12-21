@@ -1,0 +1,548 @@
+From: dArkOS RG52 Mini port
+Subject: The IOP's DelayThread() waits without the kernel when no other thread is ready
+
+Jak and Daxter's OVERLORD module polls on the IOP: PollMbx, sceCdDiskReady
+and DelayThread(100), about 3 500 times an emulated second. Every
+DelayThread() is an alarm, a timer interrupt and two thread switches of the
+IOP's kernel; two thirds of the IOP code's time went to the kernel's
+scheduler and interrupts, all of it recompiled code on the EE thread.
+
+The import thbase #33 (DelayThread) now has a handler, as sysmem's Kprintf
+has. When the calling thread is the only one ready besides the idle thread
+and the interrupts are open, the thread stays the running one at the
+import's stub, and the handler moves the IOP's time on as the idle loop's
+fast-forward does (to the next event, within the slice), testing events in
+between. An interrupt is taken with the stub as its return address; when
+another thread has become ready, what is left of the wait goes to the
+kernel's own DelayThread(). A wait lasts max(us x 36.864, the kernel timer's
+shortest alarm, read from its state: 7372 cycles = 200 us) plus 1807 cycles
+for the kernel's code that is not executed: with that the game calls
+DelayThread() as often as with the kernel (17376 17286 17025 17337 calls in
+four five-second reports against 17378 17273 17007 17337). Where the kernel
+keeps its state is read from the code of its DelayThread(); a kernel whose
+code is not that pattern (the thread manager of the Jak and Daxter and God
+of War discs) is left alone. A slice of the IOP's time that begins inside
+such a wait goes without entering the recompiled code (the import's call
+returns 2 for "slice spent", recExecuteBlock asks IopFastDelayInSlice()).
+
+A bug of the first version, found and fixed: Jak's cold boot stopped at
+3.9 s (the IOP jumped to address 1). An interrupt in the wait that switched
+to another thread saved the waiting thread's context right under its stack
+pointer, where the kernel's DelayThread() keeps its own frame. OVERLORD
+hands its other thread a message that lives in that dead part of the stack
+(a local of a function that has returned, at sp-0x10), and a write into it
+landed on the saved Status: the thread came back with the cache isolated,
+its stores went nowhere and it returned to 1. The kernel's layout is now
+kept: a wait that begins writes the five words of DelayThread()'s frame as
+the kernel does (s0..s3 and ra at sp-0x18..sp-0x8), and an interrupt in the
+wait is taken with sp 0x38 lower, so the context lies at sp-0xD0 as with the
+kernel; a mark at the frame's bottom puts sp back when the thread returns to
+the stub. A savestate made meanwhile is fine for this build, with the fast
+wait on or off; a build without this patch would resume such a thread 0x38
+bytes low on its stack.
+
+Measured on an RG52 Mini (image 1.14, 2026-12-21), Jak in game from a state,
+20 s window, this patch on and off (PCSX2_DELAYTHREAD_FAST=0) in the same
+build, cooled to 58 C before each run: 33.22 -> 35.78 vsync/s (+7.7 %, 2+2
+runs); on a warm, throttling console (CPU 1.80-1.87 GHz, GPU 0.62-0.82 GHz):
++4.3 %. The GS thread is then the limit (101-102 %). With EECycleSkip=0 (the
+emulation repeats cycle for cycle) the frame at vsync 1900 is bit-identical
+with and without it. Cold boots with it: Jak and Daxter, God of War demo,
+Burnout 3 demo, SLUS-21224, The Sopranos. God of War rarely sleeps this way
+(165 of 170 waits without the kernel, speed unchanged). Not checked: the
+sound (every run at volume 0) and games other than these five.
+
+PCSX2_DELAYTHREAD_FAST=0 in the environment turns the fast wait off (the
+handler then passes every call to the kernel); PCSX2_DELAYTHREAD_LOG=1 logs
+the calls and what the handler did, about once in five emulated seconds.
+
+diff --git a/pcsx2/IopBios.cpp b/pcsx2/IopBios.cpp
+--- a/pcsx2/IopBios.cpp
++++ b/pcsx2/IopBios.cpp
+@@ -25,6 +25,12 @@
+ #include <fmt/format.h>
+ #include <sys/stat.h>
+ #include <algorithm>
++#include <cstdlib>
++#include <iterator>
++#include <map>
++#include <string>
++#include <utility>
++#include <vector>
+ 
+ #include <fcntl.h>
+ 
+@@ -1312,8 +1318,422 @@
+ 			pc = ra;
+ 			return 1;
+ 		}
++
++		// The wait of DelayThread() without the IOP's kernel (dArkOS RG52 Mini port). A game's IOP module
++		// that has nothing to do often asks again after a very short sleep (OVERLORD of Jak and Daxter:
++		// DelayThread(100), 3 500 times an emulated second), and every such sleep is an alarm, a timer
++		// interrupt and two thread switches of the IOP's kernel, all of it recompiled code on the EE thread.
++		//   PCSX2_DELAYTHREAD_FAST   unset: on, and the kernel's code that is then not executed is charged
++		//                            1807 IOP cycles (see below); 0: off, every DelayThread() goes to the
++		//                            kernel; another number: that many cycles are charged instead
++		//   PCSX2_DELAYTHREAD_LOG=1  about once in five emulated seconds: how often DelayThread() was
++		//                            called, with what and from where, and what this handler did
++		static const bool s_fd_log = [] {
++			const char* e = std::getenv("PCSX2_DELAYTHREAD_LOG");
++			return e && e[0] == '1';
++		}();
++
++		static const s32 s_fd_charge = [] {
++			const char* e = std::getenv("PCSX2_DELAYTHREAD_FAST");
++			if (!e || !e[0])
++				return 1807;
++			const long v = std::atol(e);
++			return (e[0] >= '1' && e[0] <= '9' && v > 0 && v <= 200000) ? static_cast<s32>(v) : -1;
++		}();
++
++		// DelayThread() of the kernel sets an alarm, marks the thread as waiting and switches to the next
++		// ready thread; the alarm's interrupt later makes the thread ready and switches back. When no
++		// other thread is ready, that next thread is the kernel's idle thread, and all of this only lets
++		// time pass with the interrupts open. Then the same is had by staying at the import's stub: the
++		// thread stays the running one for the kernel, time is moved on as the idle loop's fast-forward
++		// does it (to the next event, within the slice's budget), and events are tested in between. An
++		// interrupt is taken with the stub as its return address, so its handler returns into this
++		// handler; if it made another thread ready, the kernel switches to it as it would from any
++		// running thread and comes back to the stub later. Whenever the handler finds that another thread
++		// is ready and this one still has time to wait, it hands what is left to the kernel's own
++		// DelayThread(), so a thread of a lower priority is not kept from running.
++		//
++		// What the kernel keeps where is read from its DelayThread() (the address of its state is loaded
++		// there with lui/addiu, then the current thread is read from its first word); a kernel whose code
++		// does not look like that is left alone. The layout (current thread, next to run, the map of
++		// priorities with a ready thread in four words, idle thread at priority 127) is the one of the
++		// thread manager of the Jak and Daxter and God of War discs (versions 2.1 and later of it).
++		struct FastDelay
++		{
++			bool active = false;
++			u32 thread = 0, stack = 0, back = 0, us = 0, stub = 0;
++			u32 end = 0;   // the IOP cycle the wait ends at
++			s32 total = 0; // its whole length, IOP cycles
++			u64 seen = 0;  // the IOP's clock (64 bits, as psxRegs keeps it) when the handler last left with the wait on
++		};
++		static FastDelay s_fd_wait;
++		static u32 s_fd_ctx = 0, s_fd_ctx_fn = 0, s_fd_ctx_at = 0, s_fd_ctx_words[3] = {};
++		// The kernel's timer does not fire an alarm sooner than a constant of its own after it is set
++		// (200 us = 7372 cycles in the kernels seen; DelayThread(100) therefore lasts 200 us and more).
++		// Measured on Jak and Daxter, a whole turn of its loop with DelayThread(us), in IOP cycles:
++		// 10654 for 100, 14311 for 300, 22247 for 500, 41411 for 1000 = max(us * 36.864, 7372) + 1745
++		// of the kernel's code + 1537 of the game's own, and what interrupts add to the longer ones. Charged
++		// 1807, the game calls DelayThread() as often as with the kernel: 17376 17286 17025 17337 calls in
++		// four five-second reports against the kernel's 17378 17273 17007 17337 (2026-12-21).
++		static u32 s_fd_timer_min = 7372;
++		// taken here; ended here; handed to the kernel midway; interrupts taken while waiting;
++		// not taken: other thread ready, interrupts closed, kernel not recognised, too long, not the recompiler
++		// and: slices of the IOP's time spent in a wait without the recompiled code
++		static u32 s_fd_st[10] = {};
++
++		// The kernel's own DelayThread() has a frame of 0x38 bytes under its caller's stack pointer and writes
++		// s0..s3 and ra at +0x20..+0x30 of it; a thread that waits in it is switched out with its context under
++		// that frame (0xD0 under the caller's sp). A wait taken here had no frame, so an interrupt at the stub
++		// put the thread's context right under the caller's sp, where the kernel's frame would be. Jak and
++		// Daxter's OVERLORD hands another of its threads a message that lives in that dead part of its stack (a
++		// local of a function that has returned before the thread calls DelayThread()), and the message's first
++		// word is written while that other thread runs: the kernel's way that is DelayThread()'s saved s2, here
++		// it was the saved Status, and the cold boot stopped (2026-12-21). So the kernel's layout is kept: a wait
++		// that begins here writes those five words as the kernel would, and an interrupt in the wait is taken
++		// with sp moved under the frame; a mark at its bottom (mark, thread, sp, stub) finds the way back.
++		static const u32 FAST_DELAY_FRAME = 0x38;
++		static const u32 FAST_DELAY_MARK = 0xD31A7F8Au;
++		static u32 s_fd_moved[2] = {}; // contexts put under the kernel's frame; moved back up
++
++		static u32 FastDelayKernelState(u32 stub)
++		{
++			const u32 jump = iopMemRead32(stub);
++			if ((jump >> 26) != 2 || iopMemRead32(stub + 4) != 0x24000021u)
++				return 0;
++			const u32 fn = (stub & 0xF0000000u) | ((jump & 0x03FFFFFFu) << 2);
++			if (fn == s_fd_ctx_fn && s_fd_ctx_at != 0 &&
++				iopMemRead32(s_fd_ctx_at) == s_fd_ctx_words[0] &&
++				iopMemRead32(s_fd_ctx_at + 4) == s_fd_ctx_words[1] &&
++				iopMemRead32(s_fd_ctx_at + 8) == s_fd_ctx_words[2])
++				return s_fd_ctx;
++			s_fd_ctx = 0;
++			s_fd_ctx_fn = fn;
++			s_fd_ctx_at = 0;
++			for (u32 at = fn; at < fn + 0x140; at += 4)
++			{
++				// lui rB, hi ; addiu rB, rB, lo ; lw rT, 0(rB)
++				const u32 w0 = iopMemRead32(at), w1 = iopMemRead32(at + 4), w2 = iopMemRead32(at + 8);
++				const u32 rb = (w0 >> 16) & 31;
++				if ((w0 >> 21) == (0x0Fu << 5) && rb != 0 && (w1 >> 26) == 0x09 && ((w1 >> 21) & 31) == rb &&
++					((w1 >> 16) & 31) == rb && (w2 >> 26) == 0x23 && ((w2 >> 21) & 31) == rb && (w2 & 0xFFFF) == 0)
++				{
++					s_fd_ctx_at = at;
++					s_fd_ctx_words[0] = w0;
++					s_fd_ctx_words[1] = w1;
++					s_fd_ctx_words[2] = w2;
++					s_fd_ctx = ((w0 & 0xFFFFu) << 16) + static_cast<u32>(static_cast<s32>(static_cast<s16>(w1 & 0xFFFF)));
++					// The constant sits in the same state between the shortest alarm the kernel takes
++					// (100 us = 0xE66 cycles) and the clock's rate as it keeps it (0x1200).
++					s_fd_timer_min = 7372;
++					bool found = false;
++					for (u32 k = s_fd_ctx + 0x400; k < s_fd_ctx + 0x600 && !found; k += 4)
++					{
++						if (iopMemRead32(k) == 0xE66u && iopMemRead32(k + 8) == 0x1200u)
++						{
++							const u32 m = iopMemRead32(k + 4);
++							if (m >= 0xE66u && m <= 36864u)
++							{
++								s_fd_timer_min = m;
++								found = true;
++							}
++						}
++					}
++					Console.WriteLn("IOP DelayThread: DelayThread at %08X, the thread manager's state at %08X (read at %08X), its timer's shortest "
++									"wait %u cycles (%s)", fn, s_fd_ctx, at, s_fd_timer_min, found ? "read from it" : "not found, assumed");
++					break;
++				}
++			}
++			if (!s_fd_ctx)
++				Console.WriteLn("IOP DelayThread: DelayThread at %08X is not the code this knows, its waits are left to the kernel", fn);
++			return s_fd_ctx;
++		}
++
++		// The thread is the running one, the next to run is it too, and nothing but the idle thread
++		// (priority 127) is ready.
++		static bool FastDelayOnlyIdleIsReady(u32 ctx, u32 thread)
++		{
++			return thread != 0 && iopMemRead32(ctx) == thread && iopMemRead32(ctx + 4) == thread &&
++				   (iopMemRead32(thread + 0x0c) & 0xFF) == 1 &&
++				   iopMemRead32(ctx + 8) == 0 && iopMemRead32(ctx + 12) == 0 && iopMemRead32(ctx + 16) == 0 &&
++				   iopMemRead32(ctx + 20) == 0x80000000u;
++		}
++
++		static bool FastDelayInterruptsOpen()
++		{
++			return (psxRegs.CP0.n.Status & 0xFE01) >= 0x401;
++		}
++
++		// Is this entry the wait already going on (the handler is entered again after every slice and
++		// every interrupt), or a new call?
++		static bool FastDelayGoesOn(u32 stub)
++		{
++			const FastDelay& w = s_fd_wait;
++			if (!w.active || w.stub != stub || w.stack != sp || w.back != ra || w.us != a0)
++				return false;
++			// The IOP's clock has not moved since the handler left: no code of the IOP has run (every
++			// block adds to the clock), so this is the same thread at the same call.
++			if (psxRegs.cycle == w.seen)
++				return true;
++			if (!s_fd_ctx || iopMemRead32(s_fd_ctx) != w.thread)
++				return false;
++			// a savestate loaded in between leaves an end that has nothing to do with the clock
++			const s32 left = static_cast<s32>(w.end - psxRegs.cycle);
++			return left <= w.total;
++		}
++
++		// A wait that is going on belongs to a thread that another one has pushed aside; that other
++		// thread's calls come here too, find the first thread ready and go to the kernel, and must leave
++		// the first thread's wait as it is.
++		static bool FastDelayBegins(u32 stub)
++		{
++			if (psxCpu != &psxRec)
++			{
++				s_fd_st[8]++;
++				return false;
++			}
++			const u32 us = a0;
++			if (us > 20000)
++			{
++				s_fd_st[7]++;
++				return false;
++			}
++			const u32 ctx = FastDelayKernelState(stub);
++			if (!ctx)
++			{
++				s_fd_st[6]++;
++				return false;
++			}
++			if (!FastDelayInterruptsOpen())
++			{
++				s_fd_st[5]++;
++				return false;
++			}
++			const u32 thread = iopMemRead32(ctx);
++			if (!FastDelayOnlyIdleIsReady(ctx, thread))
++			{
++				static int shown = 0;
++				if (s_fd_log && shown < 6)
++				{
++					shown++;
++					Console.WriteLn("IOP DelayThread: not alone: thread %08X, next %08X, status %02X, ready map %08X %08X %08X %08X", thread,
++						iopMemRead32(ctx + 4), thread ? (iopMemRead32(thread + 0x0c) & 0xFF) : 0xFFu, iopMemRead32(ctx + 8),
++						iopMemRead32(ctx + 12), iopMemRead32(ctx + 16), iopMemRead32(ctx + 20));
++				}
++				s_fd_st[4]++;
++				return false;
++			}
++			FastDelay& w = s_fd_wait;
++			w.active = true;
++			w.thread = thread;
++			w.stack = sp;
++			w.back = ra;
++			w.us = us;
++			w.stub = stub;
++			u32 length = static_cast<u32>((static_cast<u64>(us) * 36864u) / 1000u);
++			if (length < s_fd_timer_min)
++				length = s_fd_timer_min;
++			w.total = static_cast<s32>(length) + s_fd_charge;
++			w.end = psxRegs.cycle + static_cast<u32>(w.total);
++			w.seen = psxRegs.cycle;
++			// what the kernel's DelayThread() writes in its frame (see FAST_DELAY_FRAME)
++			const u32 f = sp - FAST_DELAY_FRAME;
++			for (u32 i = 0; i < 4; i++)
++				iopMemWrite32(f + 0x20 + i * 4, psxRegs.GPR.r[16 + i]);
++			iopMemWrite32(f + 0x30, ra);
++			s_fd_st[0]++;
++			return true;
++		}
++
++		// 1: psxRegs.pc is set, go on from there. 2: the same, and the slice's budget is spent.
++		// 0: the kernel's DelayThread() is to run (a0 is what is left of the wait).
++		static int FastDelayRuns()
++		{
++			FastDelay& w = s_fd_wait;
++			// What the kernel keeps can have changed only if code of the IOP has run since the handler
++			// last looked, and that moves the IOP's clock (an interrupt's handler, another thread). Time
++			// that only this handler moved on needs no second look.
++			bool look = (psxRegs.cycle != w.seen);
++			for (int turn = 0; turn < 64; turn++)
++			{
++				const s32 left = static_cast<s32>(w.end - psxRegs.cycle);
++				if (left <= 0)
++				{
++					w.active = false;
++					s_fd_st[1]++;
++					v0 = 0;
++					pc = ra;
++					return 1;
++				}
++				if (look)
++				{
++					look = false;
++					if (!FastDelayInterruptsOpen() || !FastDelayOnlyIdleIsReady(s_fd_ctx, w.thread))
++					{
++						// the kernel's way costs its own time again, so only what is left beyond that is asked
++						// for (the kernel's timer makes it 200 us at least, so this thread can come back up to
++						// that much later than it would have: a few times in five seconds on Jak)
++						w.active = false;
++						s_fd_st[2]++;
++						const s32 rest = left - s_fd_charge;
++						a0 = (rest > 37) ? static_cast<u32>((static_cast<s64>(rest) * 1000) / 36864) : 1u;
++						return 0;
++					}
++				}
++				if (psxRegs.iopCycleEE <= 0)
++				{
++					pc = w.stub;
++					w.seen = psxRegs.cycle;
++					return 2;
++				}
++				s32 step = (psxRegs.iopCycleEE + 7) >> 3;
++				if (step > left)
++					step = left;
++				const s32 to_event = static_cast<s32>(psxRegs.iopNextEventCycle - psxRegs.cycle);
++				if (to_event < step)
++					step = (to_event > 0) ? to_event : 0;
++				psxRegs.cycle += static_cast<u32>(step);
++				psxRegs.iopCycleEE -= step * 8;
++				if (static_cast<s32>(psxRegs.iopNextEventCycle - psxRegs.cycle) <= 0)
++				{
++					pc = w.stub;
++					iopEventTest();
++					if (pc != w.stub)
++					{
++						// an interrupt: its handler runs now and returns to the stub, into this handler
++						// (the clock moves while it runs, so the kernel's state is looked at again then)
++						s_fd_st[3]++;
++						w.seen = psxRegs.cycle;
++						// the context is to go where the kernel's would be, under its DelayThread() frame (see FAST_DELAY_FRAME)
++						if (sp == w.stack)
++						{
++							const u32 f = w.stack - FAST_DELAY_FRAME;
++							iopMemWrite32(f, FAST_DELAY_MARK);
++							iopMemWrite32(f + 4, w.thread);
++							iopMemWrite32(f + 8, w.stack);
++							iopMemWrite32(f + 12, w.stub);
++							sp = f;
++							s_fd_moved[0]++;
++						}
++						return 1;
++					}
++					// the event test always moves the next event on; should it ever not, time still passes
++					if (step == 0 && static_cast<s32>(psxRegs.iopNextEventCycle - psxRegs.cycle) <= 0)
++					{
++						psxRegs.cycle += 1;
++						psxRegs.iopCycleEE -= 8;
++					}
++				}
++			}
++			pc = w.stub;
++			w.seen = psxRegs.cycle;
++			return 1;
++		}
++
++		// A slice of the IOP's time that begins with the wait going on and nothing run since the handler left
++		// (the same pc, the same clock) needs no recompiled code: the wait is moved on from here, which
++		// saves entering that code, its dispatcher, the stub's block and the way back, some thirty times
++		// in a wait. True when the slice is spent that way; false when code is to run from psxRegs.pc.
++		static bool FastDelayInSliceImpl()
++		{
++			FastDelay& w = s_fd_wait;
++			if (!w.active || pc != w.stub || psxRegs.cycle != w.seen || sp != w.stack)
++				return false;
++			for (;;)
++			{
++				const int r = FastDelayRuns();
++				if (r == 2)
++				{
++					s_fd_st[9]++;
++					return true;
++				}
++				// 1: the wait is over (pc is the caller's) or an interrupt is taken (pc is its vector): code
++				//    is to run; or the loop's turns ran out with the wait still on: once more.
++				// 0 does not come here (the kernel's state is looked at only when the clock has moved); if
++				//    it did, the stub is still where pc is, and its block does the rest.
++				if (r == 1 && w.active && pc == w.stub && psxRegs.cycle == w.seen)
++					continue;
++				return false;
++			}
++		}
++
++		static void FastDelayLog()
++		{
++			{
++				static std::map<std::pair<u32, u32>, u32> counts; // (microseconds, return address) -> calls
++				static u32 last_cycle = psxRegs.cycle;
++				static u32 total = 0;
++				counts[std::make_pair(static_cast<u32>(a0), static_cast<u32>(ra))]++;
++				total++;
++				const u32 passed = psxRegs.cycle - last_cycle;
++				if (passed >= 5u * 36864000u)
++				{
++					std::vector<std::pair<u32, std::pair<u32, u32>>> top;
++					for (const auto& [key, n] : counts)
++						top.emplace_back(n, key);
++					std::sort(top.begin(), top.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
++					std::string line;
++					for (size_t i = 0; i < top.size() && i < 6; i++)
++						line += fmt::format(" {}x DelayThread({}) from {:08X};", top[i].first, top[i].second.first, top[i].second.second);
++					Console.WriteLn("IOP DelayThread: %u calls in %.1f emulated s:%s", total,
++						static_cast<double>(passed) / 36864000.0, line.c_str());
++					if (s_fd_charge >= 0)
++					{
++						const u32* t = s_fd_st;
++						Console.WriteLn("IOP DelayThread: without the kernel %u (ended here %u, handed to the kernel midway %u, interrupts "
++										"taken while waiting %u); left to the kernel: another thread ready %u, interrupts closed %u, "
++										"kernel not recognised %u, longer than 20 ms %u, not the recompiler %u; charged %d cycles; "
++										"slices spent waiting without the recompiled code %u; contexts put under the kernel's frame %u, moved back %u",
++							t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], s_fd_charge, t[9], s_fd_moved[0], s_fd_moved[1]);
++						std::fill(std::begin(s_fd_st), std::end(s_fd_st), 0u);
++						s_fd_moved[0] = s_fd_moved[1] = 0;
++					}
++					counts.clear();
++					total = 0;
++					last_cycle = psxRegs.cycle;
++				}
++			}
++		}
++
++		// Back at the stub from an interrupt taken in a wait: sp was moved under the kernel's frame (see
++		// FAST_DELAY_FRAME) and goes back up. Found by the mark left there, so a savestate made meanwhile is no
++		// trouble to a build with this handler, whether it waits without the kernel or not (to a build
++		// without the handler it would be: the thread would go on 0x38 bytes low on its stack).
++		static void FastDelayUnshift(u32 stub)
++		{
++			const FastDelay& w = s_fd_wait;
++			if (w.active && psxRegs.cycle == w.seen)
++				return; // no code has run since the handler left, so it has not taken an interrupt either
++			const u32 f = sp;
++			if ((f & 3) != 0 || iopMemRead32(f) != FAST_DELAY_MARK || iopMemRead32(f + 8) != f + FAST_DELAY_FRAME ||
++				iopMemRead32(f + 12) != stub || (s_fd_ctx && iopMemRead32(f + 4) != iopMemRead32(s_fd_ctx)))
++				return;
++			iopMemWrite32(f, 0);
++			sp = f + FAST_DELAY_FRAME;
++			s_fd_moved[1]++;
++		}
++
++		int DelayThread_HLE()
++		{
++			// pc is past the stub's two instructions (j DelayThread ; addiu $0, $0, 33) here
++			const u32 stub = pc - 8;
++			// first a thread that comes back from an interrupt taken in such a wait (also from a savestate
++			// made meanwhile, with this handler on or off now)
++			FastDelayUnshift(stub);
++			if (s_fd_charge >= 0 && FastDelayGoesOn(stub))
++				return FastDelayRuns();
++			if (s_fd_log)
++				FastDelayLog();
++			if (s_fd_charge >= 0 && FastDelayBegins(stub))
++				return FastDelayRuns();
++			return 0;
++		}
+ 	} // namespace thbase
+ 
++	bool IopFastDelayInSlice()
++	{
++		return thbase::FastDelayInSliceImpl();
++	}
++
+ 	namespace intrman
+ 	{
+ 		// clang-format off
+@@ -1438,6 +1858,11 @@
+ 		MODULE(sysmem)
+ 			EXPORT_H( 14, Kprintf)
+ 		END_MODULE
++		// DelayThread() waits without the kernel when it can (thbase::DelayThread_HLE; with
++		// PCSX2_DELAYTHREAD_FAST=0 the handler passes every call on to the kernel)
++		MODULE(thbase)
++			EXPORT_H( 33, DelayThread)
++		END_MODULE
+ 		// Arcade sessions only: the recompilers bake a found handler into the IOP code, so a console
+ 		// game never gets these calls compiled in at all.
+ 		if (Arcade::IsActive())
+diff --git a/pcsx2/IopBios.h b/pcsx2/IopBios.h
+--- a/pcsx2/IopBios.h
++++ b/pcsx2/IopBios.h
+@@ -67,6 +67,9 @@
+ 	void irxImportLog(const std::string& libnameptr, u16 index, const char* funcname);
+ 	void irxImportLog_rec(u32 import_table, u16 index, const char* funcname);
+ 	int irxImportExec(u32 import_table, u16 index);
++	// thbase::DelayThread_HLE: a slice of the IOP's time that begins inside a wait it takes goes without
++	// the recompiled code; true when the whole slice went that way
++	bool IopFastDelayInSlice();
+ 
+ 	namespace ioman
+ 	{
+diff --git a/pcsx2/arm64/iR3000A-arm64.cpp b/pcsx2/arm64/iR3000A-arm64.cpp
+--- a/pcsx2/arm64/iR3000A-arm64.cpp
++++ b/pcsx2/arm64/iR3000A-arm64.cpp
+@@ -846,6 +846,10 @@
+ 	psxEmitReload();
+ 
+ 	// HLE handled it (returned non-zero) → it set psxRegs.pc; re-dispatch.
++	// 2 is the same with the slice's budget spent (the wait of thbase::DelayThread_HLE):
++	// leave the recompiled code, the next slice starts at psxRegs.pc.
++	armAsm->Cmp(a64::w0, 2);
++	armEmitCondBranch(a64::eq, iopExitRecompiledCode);
+ 	armEmitCbnz(a64::w0, iopDispatcherReg);
+ }
+ 
+@@ -1655,6 +1659,11 @@
+ 
+ 	psxRegs.iopCycleEE = eeCycles;
+ 
++	// a slice that begins inside a wait of DelayThread() taken by its handler (IopBios.cpp)
++	// goes without the recompiled code while the wait lasts
++	if (R3000A::IopFastDelayInSlice())
++		return psxRegs.iopBreak + psxRegs.iopCycleEE;
++
+ 	((void (*)())iopEnterRecompiledCode)();
+ 
+ 	return psxRegs.iopBreak + psxRegs.iopCycleEE;
