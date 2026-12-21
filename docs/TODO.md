@@ -5,7 +5,9 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 ## For 1.15
 
 **Where 1.15 stands** (2026-12-21; VERSION says 1.15). In master since
-v1.14: Azahar's cover map (`azahar-patch-072`, docs/README.md). Azahar's
+v1.14: Azahar's cover map (`azahar-patch-072`, docs/README.md), freej2me's
+frame limiter fixed (60 fps, was 42), ARMSX2's "Apply Widescreen Patches" on
+by default (the owner, 2026-12-21). Azahar's
 profile was trained before 072 (its functions in `memory.cpp` get none):
 train it again before the release. Next candidate from GammaOS, not ported:
 native execution's handling of cached pages (a write faulting on such a page
@@ -14,10 +16,6 @@ at GSP cache flushes, every refresh, before a state save and before any
 write-back; the gammaosnext session described it on 2026-12-21). Open, from
 the checks of 1.14:
 
-- J2ME on freej2me (not freej2me-plus, ES's default) holds 42 fps with its
-  default `freej2me_fps = "60"`: the Java side sleeps 1000/fps ms for every
-  frame it is asked for, before it converts and sends the frame. "Auto" gives
-  60. Proposed to the owner: Auto as freej2me's default.
 - Dolphin's ND Demo at 46-48 fps on 1.14, against 50-51 in every smoke from
   1.10 to 1.13. Put back one at a time on 1.14, 46-48 each: 1.13's whole
   `/opt/dolphin` and the A/B build, 1.13's libraries (the interpreter and

@@ -5610,6 +5610,35 @@ The rest of this section is as written for 1.7:
   games are not compatible with FreeJ2ME (ViMAP's "Diamonds Duel" needs an XML
   parser it lacks).
 
+## J2ME: freej2me at 42 fps — in every image up to 1.14, fixed for 1.15
+
+The 1.14 smoke gave the `freej2me` core (hex007's, not ES's default
+`freej2me-plus`) 41.8 fps, where an earlier smoke on another card gave 60.
+Not the release: the core, its jar, Java 21 and RetroArch were unchanged, and
+that card had its "Game FPS Limit" (`freej2me_fps`) on "Auto".
+
+* **What was wrong.** The core asks the Java side for a frame on every
+  `retro_run` and waits for it. `Libretro.java` slept 1000/fps ms ("60", the
+  default: 16 ms) on every request and only then read, converted and sent the
+  240x320 frame, so a frame took the sleep plus the work, about 24 ms: 42 fps.
+  "Auto" (shown as "Disabled") does not sleep and gives 60.
+* **Why not "Auto" as the default.** `freej2me-plus` reads the same key from
+  RetroArch's one core options file, and there the limit paces the game itself
+  ("some even run faster than intended when they get over a certain FPS
+  threshold", its own help); it gives 60 with "60".
+* **What the build does.** `scripts/rk3562/patch-freej2me-fps.py` (called
+  from `build_retroarch.sh` before `ant`) makes the limiter sleep only until a
+  period has passed since the last frame began, so "60" gives the display's 60
+  and "30"/"15" limit as before. The jar's cache key carries the script's
+  hash. The script keeps the file's CRLF; a source it does not recognise stops
+  the jar's build (`verify_action`).
+* **Tested** on an RG52 Mini, image 1.14, MobileGame.jar as ES starts it, 20 s
+  each: the image's jar 41.8 fps; the patched one (built from the same
+  upstream commit eb4ac87; the unpatched source compiles to the image's classes
+  exactly) 60.0 and 60.0, RetroArch's threads 33% and 10%, the same as "Auto"
+  gave; sound running, no crash lines. A first try that timed the period from
+  the end of the send gave 52.
+
 ## retrorun: red and blue swapped — in 1.2 to 1.7, fixed in 1.8
 
 The owner saw Crazy Taxi blue instead of yellow under retrorun (2026-11-07).
@@ -5662,7 +5691,8 @@ ES is unchanged (TODO.md).
     "Apply Widescreen Patches" (a "Widescreen 16:9" group in 4281 of the files)
     and "Apply No-Interlacing Patches" (332); in `PCSX2.ini`,
     `EnableWideScreenPatches` and `EnableNoInterlacingPatches`, both false in
-    our template;
+    our template up to 1.14 (from 1.15 the first is true, the owner's call of
+    2026-12-21: the panel is 16:9);
   - per game, the pause menu -> Game Properties -> Patches, which lists the
     game's groups (60 FPS, 480p Mode, Remove Blur and so on); in the game's
     `gamesettings/<serial>_<crc>.ini`, `[Patches]` `Enable = <group>`.

@@ -919,7 +919,8 @@ booted from the card after the update. Not checked this time: NPU UPSCALE on
 a TV, MTP, the package from 1.12 on the console (made the same way from the
 published images, its list of files read). Two figures below 1.13's that are
 not the release's (TODO.md, "For 1.15"): J2ME at 42 fps on freej2me, whose
-"60" limit sleeps 16 ms a frame (freej2me-plus, ES's default, gives 60), and
+"60" limit sleeps 16 ms a frame (freej2me-plus, ES's default, gives 60; fixed
+for 1.15), and
 Dolphin's ND Demo at 46-48 against 50-51 in every smoke from 1.10 to 1.13,
 the same with 1.13's Dolphin, libraries, kernel or rotate layer put back one
 at a time.
@@ -933,6 +934,13 @@ In master for 1.15, not released yet (VERSION says 1.15):
   8 points of a core lighter at 60 fps; the other five test games the same,
   the picture the same in all six. `sys_gammaos_azahar_nano_write_cells=0`
   and `..._read_cells=0` in the environment turn it off.
+- J2ME: the `freej2me` core at 60 fps, was 42 with its default "Game FPS
+  Limit 60" (KNOWN-ISSUES.md, "J2ME: freej2me at 42 fps"). `freej2me-plus`,
+  ES's default, was at 60 already.
+- PS2: "Apply Widescreen Patches" on by default (the owner, 2026-12-21; the
+  panel is 16:9). An ini from an earlier image is switched on once by
+  `standalone-pcsx2sa` (flag `.widescreen-patches-on` next to it), so a
+  player can turn it off again.
 
 See TODO.md, "For 1.15", for what is planned.
 
