@@ -551,6 +551,30 @@
    "size": 190832640,
    "sha256": "e50bf999fe5df9c681ce31b6c49595bf7b0ef61aa5df6000511fb0dd47c016a7",
    "url": "https://github.com/mamaich/dArkOS_rg52mini/releases/download/v1.13/dArkOS_rg52mini_ota_1.11_20261118214530-to-1.13_20261127135106.tar"
+  },
+  {
+   "device": "rg52mini",
+   "version": "1.14",
+   "build_id": "20261220224347",
+   "from_version": "1.13",
+   "from_build_id": "20261127135106",
+   "datetime": 1797810393,
+   "filename": "dArkOS_rg52mini_ota_1.13_20261127135106-to-1.14_20261220224347.tar",
+   "size": 135874560,
+   "sha256": "3ca4f46540ab5b4c30d89c22585db6585f3aab40805e19246225da9fdfd719f5",
+   "url": "https://github.com/mamaich/dArkOS_rg52mini/releases/download/v1.14/dArkOS_rg52mini_ota_1.13_20261127135106-to-1.14_20261220224347.tar"
+  },
+  {
+   "device": "rg52mini",
+   "version": "1.14",
+   "build_id": "20261220224347",
+   "from_version": "1.12",
+   "from_build_id": "20261122092638",
+   "datetime": 1797810645,
+   "filename": "dArkOS_rg52mini_ota_1.12_20261122092638-to-1.14_20261220224347.tar",
+   "size": 212797440,
+   "sha256": "90060dd8aed061f207c91eb3ac631d8e362a46c9da21414d96ad1abbfafcc49a",
+   "url": "https://github.com/mamaich/dArkOS_rg52mini/releases/download/v1.14/dArkOS_rg52mini_ota_1.12_20261122092638-to-1.14_20261220224347.tar"
   }
  ]
 }
