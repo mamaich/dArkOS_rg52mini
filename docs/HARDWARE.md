@@ -168,9 +168,14 @@ KNOWN-ISSUES, "Headphones: the speaker played too".
 | 7001704 | 1.13 | the NPU: `vdd_npu` (a PWM DC-DC on `pwm6`, GPIO0_C1, not always-on), `rknpu` and its IOMMU on; `CONFIG_ROCKCHIP_RKNPU=m` (was built in, with no node to bind), `iommu_setup_dma_ops` exported for it; the image blacklists the module and NPU UPSCALE loads it (KNOWN-ISSUES, "NPU UPSCALE") |
 | c0c1473 | 1.13 | `rknpu`: a job that times out after an interrupt with an unexpected status no longer leaves the core pointing at it, or itself on the queue, once freed - the next submit crashed the kernel (use-after-free, soft lockups until a power cycle; KNOWN-ISSUES, "NPU UPSCALE") |
 | 3845295 | 1.14 | `rknpu`: a submit's task object has to be one of the caller's GEM objects, looked up and referenced under the handle table's lock (a freed or foreign one: -EINVAL, where the raw address crashed the kernel); `rknpu_job_abort` waits for the interrupt handler (`synchronize_irq`) and takes the core off the job before freeing it (KNOWN-ISSUES, "NPU UPSCALE: what the review of 1.13 found in its native code") |
+| 71bd6f1, d2c382c | 1.14 | NCE for the 3DS: `prctl(PR_RG52_NCE)` runs a 32-bit guest's code in AArch32 user mode in a 64-bit thread; the counter fd is looked up again when it names another file (KNOWN-ISSUES, "3DS: the game's code on the CPU itself (NCE)") |
+| dcec254 | 1.14 | `tools/testing/rg52_nce/PORTING.md`: how to carry NCE to another kernel |
+| 74b7627 | 1.14 | NCE: the guest's state is the thread's own, and goes at fork and exec (the review of 2026-12-20) |
+| b9c6040, 92e749d | 1.14 | `rk817`: revision B's factory battery and charger values, taken when U-Boot found the HUSB311 (below, "The battery's values by board revision"); the OCV calibration compares milli-percent with milli-percent |
+| b3fdc2d | 1.14 | `rknpu`: an abort keeps the core's interrupt off while it takes the core off the job; a FENCE_IN error frees the job (the review of 2026-12-20) |
 
 The submodule was pinned at 84be12412 from 1.8 to 1.11; 70524fc9e is in
-1.12, c0c147352 in 1.13, 3845295e6 in master for 1.14.
+1.12, c0c147352 in 1.13, 74b76272a in 1.14.
 
 ## Babble filter
 

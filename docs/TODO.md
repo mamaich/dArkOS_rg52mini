@@ -2,10 +2,51 @@
 
 A working list, not a roadmap. Ordered by what a build would answer soonest.
 
-## For 1.14
+## For 1.15
+
+**Where 1.15 stands** (2026-12-21; VERSION says 1.15, nothing new in master
+since v1.14). Open, from the checks of 1.14:
+
+- J2ME on freej2me (not freej2me-plus, ES's default) holds 42 fps with its
+  default `freej2me_fps = "60"`: the Java side sleeps 1000/fps ms for every
+  frame it is asked for, before it converts and sends the frame. "Auto" gives
+  60. Proposed to the owner: Auto as freej2me's default.
+- Dolphin's ND Demo at 46-48 fps on 1.14, against 50-51 in every smoke from
+  1.10 to 1.13. Put back one at a time on 1.14, 46-48 each: 1.13's whole
+  `/opt/dolphin` and the A/B build, 1.13's libraries (the interpreter and
+  `LD_LIBRARY_PATH` from the update's snapshot), 1.13's kernel (#77), 1.13's
+  rotate layer. The CPU thread is 99% user with no faults, the CPU at about
+  1978 MHz (perf's cycles), the DMC at 928 and the GPU at 900 MHz. So the
+  console's state, not the release: to find. There is no shader cache under
+  `~/.local/share/dolphin-emu` on that card.
+- ARMSX2: 1.14 ships 3.0.3 (the owner published it so on 2026-12-21). The
+  armsx2 session's counting: 1.14 is not slower than 1.13 as a system, 3.0.3
+  is 3.5% below 2.9.5 in Jak's game, a profile trained in game gained nothing,
+  and 3.0.3 refuses the IOP thread on four equal cores (their iop4 test
+  build: Jak 0 to +5%). The figures in "Upstream updates for 1.14" below and
+  in `build_pcsx2sa.sh`'s comments to be set right once that session settles
+  them.
+- The 75/85 °C trip points throttle PS2 games (the armsx2 session); moving
+  them is a kernel change, the owner's decision (the fan comes in January
+  2027).
+- The image has no libGL, libGLX or libGLdispatch, so its `ffmpeg` does not
+  start (so in earlier images too). The build leaves `/root/.cargo` (9 MB)
+  and `/usr/include/SDL3` in the image.
+- Azahar: Super Mario 3D Land's slow mode in GammaOS was native faults on a
+  page shared by a framebuffer the GPU wrote and a game structure (about 43 a
+  second, each flushing the whole page); gammaosnext flush only when the
+  access touches the dirty bytes. Our core may take the same path; they will
+  share the patch.
+
+## For 1.14 (released 2026-12-21)
+
+**Released as 1.14 on 2026-12-21**: build 20261220224347, from 385a044 (tag
+v1.14), rk3562_core_builds f10ea83, kernel_rk3562 74b76272a, the second full
+build of 1.14 (the review's fixes of 2026-12-20 in it). What was checked on
+the release build: docs/README.md, "Checked for 1.14".
 
 **Where 1.14 stands** (2026-11-28; VERSION says 1.14, no image built yet). In
-master since v1.13 (docs/README.md, "In master for 1.14"): NPU UPSCALE for the
+master since v1.13 (docs/README.md, "New in 1.14"): NPU UPSCALE for the
 PSP in the launcher the image installs; ports take a generic USB pad again on
 a card written from 1.13 (PortMaster 2026.06's `get_controls` from the whole
 controller database), and PortMaster's own menu keeps the console's controls
@@ -19,8 +60,8 @@ generic pads in ports on a card from the 1.13 image. Also in master: malisx2
 GLSL clones' `.git`, and that put the stable PortMaster installer over 1.9-1.12's
 beta one; the slang shaders' check (below, "What the review of 1.13 left").
 
-**Added 2026-12-16** (the owner's word that day; docs/README.md, "In master
-for 1.14"): doster00's Theme Store, Display Tuner and Loading Picker in
+**Added 2026-12-16** (the owner's word that day; docs/README.md, "New
+in 1.14"): doster00's Theme Store, Display Tuner and Loading Picker in
 Options → Tools, with `ota/hooks/1.14-doster00-tools.sh` for updated cards;
 revision B's factory battery and charger values (kernel_rk3562 b9c60403d;
 this settles "Charging parameters", which was in "Decisions nobody has made
@@ -351,7 +392,7 @@ the parts that did not change.
   PSP launcher, ports and generic pads, the pad-hiding block of old stable
   cards, the 32-bit chroot before the NPU library's armhf build, the slang
   clone, the RetroArch launchers' second start, the second ADC in
-  `make-ota.py` (README.md, "In master for 1.14"). Wrong on checking: an Xbox
+  `make-ota.py` (README.md, "New in 1.14"). Wrong on checking: an Xbox
   360 pad's buttons swapped in ports (SDL's own mapping is used, right), the
   rumble PS1 core's config folder (it reports "PCSX-ReARMed" too). Left:
   - The native NPU code, reviewed on 2026-11-28 by four finders (each file
@@ -489,7 +530,7 @@ the parts that did not change.
   - `SDL_KMSDRM_ATOMIC=1` turns SDL3's atomic page flips back on where nothing
     is turned (HDMI); not tried.
 
-## Upstream updates for 1.14 (2026-12-17, the owner: the light ones and the arq cores; Gamate if ES has a picture for it and a free ROM can be found; arqPSX and arqSAT, and the heavy ones, if not slower)
+## Upstream updates for 1.14 (2026-12-17, the owner: the light ones and the arq cores; Gamate if ES has a picture for it and a free ROM can be found; arqPSX and arqSAT, and the heavy ones, if not slower; released 2026-12-21)
 
 From the check of 2026-12-16 (`~/.cache/darkos-upstream/report-20261216-1858.txt`). Built
 in the test chroot (`~/rg52/cb.sh`, `~/rg52/sess19/oe/build-light114.sh`), each tried on

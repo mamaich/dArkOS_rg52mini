@@ -56,7 +56,7 @@ followed.
 
 ## State of the port
 
-The current release is 1.13 (build 11272026, 2026-11-27); from 1.1 on, a card
+The current release is 1.14 (build 12202026, 2026-12-21); from 1.1 on, a card
 updates over the air (OTA.md). The first release of this fork was build
 09162026, published 2026-09-19.
 What was checked on hardware in those first weeks:
@@ -667,7 +667,7 @@ booted from the card with 1.13's dtb on `/boot` (2026-11-26). The release
 packages from 1.12 and 1.11 were made the same way from the published images
 and not installed.
 
-In master for 1.14, not released yet (VERSION says 1.14):
+New in 1.14 (build 12202026, 2026-12-21):
 
 - The 3DS draws with malisx2 instead of Arm's driver: the same fps in
   Castlevania, Luigi's Mansion, Super Mario 3D Land and Sonic Generations, at
@@ -895,7 +895,38 @@ In master for 1.14, not released yet (VERSION says 1.14):
   modes, vsync, HDMI chosen as for SDL2). ARMSX2 keeps the SDL3 shim it is
   built against (TODO.md, "SDL3 itself").
 
-See TODO.md, "For 1.14", for what else is planned.
+Checked for 1.14: the release build (20261220224347, from 385a044,
+rk3562_core_builds f10ea83, kernel_rk3562 74b76272a) on the owner's dual-boot
+card, by its package from 1.13 over 1.13 (2026-12-21): 2205 files, every step
+done, the boot in 48 s, no failed unit; PortMaster's beta installer replaced
+by the stable one, armGBA's settings moved to arqGBA, the cores' options
+unchanged. Nothing was on the console by hand. Then each as ES starts it, on
+the panel, with sound and the right picture, at 1.13's speed: ARMSX2 3.0.3,
+Dolphin, DraStic and DSperate, Azahar, PPSSPP, N64 on three cores (armN64
+among them), Dreamcast, Atomiswave, Saturn standalone and on retrorun, Zeebo,
+GBA (arqGBA, and on retroarch-next), SNES, Mega Drive, PS1 (SwanStation, and
+on retroarch-next), Sega CD, J2ME, Gamate (a homebrew ROM, 60 fps) and the
+port Mina the Hollower. 3DS: the image's core has the same `.text` as the
+build measured before it, NCE on; Castlevania, Super Mario 3D Land and the
+Luigi's Mansion remake at 59.6-60, Luigi's Mansion 2's title screen with the
+frame skip on at 28.7 core frames a second (about 11 before). NPU UPSCALE on
+the panel: 3DS, PSP, PS1 (pcsx_rearmed and SwanStation) and Mega Drive at
+60 fps with no failed job, a repeated frame not run again (3DS and PSP: the
+NPU at 30 a second). The 53 slang presets the new set changes all load (with
+1.13's set 15 do, the rest are new). Sleep: 8 of 8 (5 from the menu, 3 in a
+3DS game) woke by the alarm, no kernel error, the game running on. GammaOS
+booted from the card after the update. Not checked this time: NPU UPSCALE on
+a TV, MTP, the package from 1.12 on the console (made the same way from the
+published images, its list of files read). Two figures below 1.13's that are
+not the release's (TODO.md, "For 1.15"): J2ME at 42 fps on freej2me, whose
+"60" limit sleeps 16 ms a frame (freej2me-plus, ES's default, gives 60), and
+Dolphin's ND Demo at 46-48 against 50-51 in every smoke from 1.10 to 1.13,
+the same with 1.13's Dolphin, libraries, kernel or rotate layer put back one
+at a time.
+
+In master for 1.15, not released yet (VERSION says 1.15): nothing yet.
+
+See TODO.md, "For 1.15", for what is planned.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini

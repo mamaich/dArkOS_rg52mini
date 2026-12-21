@@ -1096,7 +1096,7 @@ from 1.9 to 1.12 installs is a beta.
   Any other installer is left alone. A PortMaster installed already keeps its
   channel: the way back is above.
 
-## RetroArch's XMB menu: question marks instead of Russian (2026-12-18) — fixed for 1.14
+## RetroArch's XMB menu: question marks instead of Russian (2026-12-18) — fixed in 1.14
 
 A user's report, via the owner: with RetroArch's language set to Russian, the
 menu showed question marks for every letter. Checked on the console (1.13,
@@ -1710,7 +1710,7 @@ with Auto the game draws from the fourth second; a state loaded then runs at
 59.8, as it carries a started game. Auto is the default and the image does
 not set the option, so look at it before the holds when a game stays black.
 
-## Ports: a generic pad was no controller on cards written from 1.13 (2026-11-28) — fixed for 1.14
+## Ports: a generic pad was no controller on cards written from 1.13 (2026-11-28) — fixed in 1.14
 
 The stable PortMaster 2026.06.23, which images up to 1.8 and from 1.13 install,
 starts SDL's mapping file for a port (`/tmp/gamecontrollerdb.txt`,
@@ -1858,7 +1858,7 @@ layer).
 Not checked: a TV (there a notification lies across the frame's edge), and
 PPSSPP's own messages over the frame (TODO.md).
 
-## NPU UPSCALE did nothing for the PSP in 1.13 (2026-11-28) — fixed for 1.14
+## NPU UPSCALE did nothing for the PSP in 1.13 (2026-11-28) — fixed in 1.14
 
 In 1.13's image the PSP's launcher has no NPU part: with NPU UPSCALE ON for
 PSP or PSP Minis the game starts as without it, PPSSPP's own picture, no
@@ -1918,7 +1918,7 @@ What it leaves to do: a check after a test update that the console's system
 files are the image's (TODO.md, "For 1.14"), so a file put in by hand cannot
 stand in for one the image lacks.
 
-## NPU UPSCALE: what the review of 1.13 found in its native code (2026-11-28) — fixed for 1.14
+## NPU UPSCALE: what the review of 1.13 found in its native code (2026-11-28) — fixed in 1.14
 
 The review of 1.13 read `npusr-gles/npusr_gles.c`, the layer's NPU part and
 the kernel's `rknpu` change whole. Nothing crashed or hung in normal play;
@@ -3443,7 +3443,7 @@ Which 1555 formats Azahar and PPSSPP now pick was not looked into; the owner
 played 3DS and PSP games on this build on 2026-11-17 and saw no change in
 their menus and 2D pictures.
 
-**malisx2 867b5fd (2026-12-20, in master for 1.14)**, 28600a5 with one
+**malisx2 867b5fd (2026-12-20, in 1.14)**, 28600a5 with one
 compiler commit (Mesa 96d7aa42, branch `rg52mini-20261220` of
 mamaich/armsx2-turnip-rg52mini): a texel buffer fetch in a fragment shader
 compiles to one LD_ATTR. The malisx2 session's A/B on the console, the rounds
