@@ -86,6 +86,16 @@ if [ ! -e "$spu2buf_flag" ] && [ -f "$ini" ]; then
     touch "$spu2buf_flag"
 fi
 
+# RG52 Mini: "Apply Widescreen Patches" on from 1.15 (the owner's call of 2026-12-21): the panel
+# is 16:9, and a game with a widescreen patch fills it instead of drawing between bars. Up to
+# 1.14 the template had it off; an ini made from it is switched on once, and the flag next to
+# it keeps the setting a player turns off by hand afterwards.
+widescreen_flag="/$directory/ps2/pcsx2/inis/.widescreen-patches-on"
+if [ "$DEVICE" = "RG52MINI" ] && [ ! -e "$widescreen_flag" ] && [ -f "$ini" ]; then
+    sed -i 's/^EnableWideScreenPatches = false$/EnableWideScreenPatches = true/' "$ini"
+    touch "$widescreen_flag"
+fi
+
 # dArkOS RG52 Mini: no PS2 BIOS in the BIOS folder, said before ARMSX2 starts. Without one it
 # quits at once ("VMManager::Initialize failed" in its emulog.txt) and the player is back in ES
 # with no word of why (darkos-bios-check; Options > Advanced > Disable BIOS Check turns it off).
