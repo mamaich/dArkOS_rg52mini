@@ -958,6 +958,21 @@ In master for 1.15, not released yet (VERSION says 1.15):
   in game 33.22 -> 35.78 vsync/s (+7.7 %), the picture bit-identical with
   EECycleSkip=0, five games boot. `PCSX2_DELAYTHREAD_FAST=0` turns it off.
 
+- PSP: PPSSPP 2.0.1 from upstream as a second engine, "standalone-2.0" in
+  EMULATOR SETTINGS for the PSP and PSP Minis (`/opt/ppsspp2`, SDL3, its own
+  SDL3_ttf in `/opt/ppsspp2/lib`; `build_ppsspp2sa.sh`, `ppsspp2-patch-*`:
+  ours for 1.20 ported). It shares `/roms/psp/ppsspp` with 1.20.4 (saves,
+  states, controls) and keeps its own `ppsspp.ini.sdl2`, started from 1.20's.
+  1.20.4 stays the default: where the CPU limits, 2.0.1 has 5-7 % less
+  headroom in fast forward and the same load at 60 fps; where the GPU limits
+  (Ape Escape Racing at 8x) it is faster, 82.7 % against 65.8 %
+  (PERFORMANCE.md, "PSP: PPSSPP 2.0.1 beside 1.20.4"). From EasyPSP 0.0.5
+  (PR #10), taken over upstream PPSSPP rather than the fork: Smart Auto
+  Frameskip, in both, off by default, with our own way out of it (Ape at 8x:
+  65.8 -> 90 % in 1.20.4, 82.7 -> 91.7 % in 2.0.1); EasyPSP's other speed
+  defaults gave nothing here. A device updated from 1.14 with its own
+  `es_systems.cfg` gets the entry from `ota/hooks/1.15-ppsspp2.sh`.
+
 - Overheating: `gpu-cpucap`, which caps the CPU while the GPU is busy and held
   by the thermal governor, now also lets the CPU back up while the GPU is not
   held (2026-12-22). Before, a GPU 60-79% busy kept the cap low after a hot

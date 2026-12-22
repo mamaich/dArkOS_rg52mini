@@ -23,7 +23,17 @@ if [[ -d "$roms_config_directory_std/PSP/SYSTEM" ]]; then
   done
 fi
 
-if  [[ $1 == "standalone" ]]; then
+# standalone-2.0: PPSSPP 2 (/opt/ppsspp2, build_ppsspp2sa.sh) in the same folder as 1.20, so the
+# saves, states, controls and per-game settings are the same; its own ppsspp.ini.sdl2, started from
+# 1.20's the first time (2.0 reads 1.20's keys, and writes its own back).
+ppsspp_bin=/opt/ppsspp/PPSSPPSDL
+ppsspp_ini=ppsspp.ini.sdl
+if [[ $1 == "standalone-2.0" ]] && [[ -x /opt/ppsspp2/PPSSPPSDL ]]; then
+  ppsspp_bin=/opt/ppsspp2/PPSSPPSDL
+  ppsspp_ini=ppsspp.ini.sdl2
+fi
+
+if  [[ $1 == "standalone" ]] || [[ $1 == "standalone-2.0" ]]; then
   rm -f /home/ark/.config/ppsspp
   ln -sf $roms_config_directory_std/ /home/ark/.config/ppsspp
   if  [[ ! -d "$roms_config_directory_std" ]]; then
@@ -35,6 +45,9 @@ if  [[ $1 == "standalone" ]]; then
   if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl" ]]; then
     cp -rf $opt_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl
   fi
+  if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini" ]]; then
+    cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini
+  fi
   echo "VAR=PPSSPPSDL" > /home/ark/.config/KILLIT
   sudo systemctl restart killer_daemon.service
   # PPSSPP tracks instance count via shm at /dev/shm/PPSSPP_ID and refuses to
@@ -42,7 +55,7 @@ if  [[ $1 == "standalone" ]]; then
   # PPSSPP before its destructor can unlink the shm, so the next launch sees a
   # stale counter and silently drops all settings changes.  Wipe it pre-launch.
   sudo rm -f /dev/shm/PPSSPP_ID
-  cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini
+  cp -f $roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini
   # NPU UPSCALE (EmulationStation's EMULATOR SETTINGS): the PSP's 480x272 enlarged by the NPU in
   # the Vulkan rotate layer, as big as PPSSPP's own settings make the picture. darkos-npusr
   # prints the --appendconfig file and the layer's DARKOS_NPU_SR. PPSSPP saves what
@@ -66,9 +79,9 @@ if  [[ $1 == "standalone" ]]; then
       window=(--fullscreen)
     fi
   fi
-  /opt/ppsspp/PPSSPPSDL "${window[@]}" "${npu[@]}" "$2"
+  "$ppsspp_bin" "${window[@]}" "${npu[@]}" "$2"
   [ ${#npu[@]} -gt 0 ] && "$npusr" restore
-  cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl
+  cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini $roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini
   sudo systemctl stop killer_daemon.service
 elif [[ $1 == "standalone-2021" ]]; then
   rm -f /home/ark/.config/ppsspp

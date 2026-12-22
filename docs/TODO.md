@@ -11,7 +11,9 @@ frame limiter fixed (60 fps, was 42), ARMSX2's "Apply Widescreen Patches" on
 by default (the owner, 2026-12-21), ARMSX2's DelayThread() without the IOP's
 kernel (`pcsx2-0010`, Jak +7.7 %; the sound was not listened to, every run at
 volume 0: hear Jak once before the release), `gpu-cpucap` lets the CPU back
-up while the GPU is not held (the owner, 2026-12-22; PERFORMANCE.md). Azahar's
+up while the GPU is not held (the owner, 2026-12-22; PERFORMANCE.md), PPSSPP
+2.0.1 as a second PSP engine and Smart Auto Frameskip in both PPSSPPs (from
+EasyPSP, with our way out of it; not yet built by an image build). Azahar's
 profile was trained before 072 and 073 (their functions in `memory.cpp` get
 none): train it again before the release. Open, from the checks of 1.14:
 

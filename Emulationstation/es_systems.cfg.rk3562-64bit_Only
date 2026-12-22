@@ -1697,6 +1697,8 @@
 		      </emulator>
 			<emulator name="standalone-2021">
 		      </emulator>
+			<emulator name="standalone-2.0">
+		      </emulator>
 		</emulators>
 		<platform>psp</platform>
 		<theme>psp</theme>
@@ -1714,6 +1716,8 @@
 			<emulator name="standalone">
 		      </emulator>
 			<emulator name="retroarch">
+		      </emulator>
+			<emulator name="standalone-2.0">
 		      </emulator>
 		</emulators>
 		<platform>psp</platform>

@@ -171,6 +171,88 @@ the kind of small hot functions where a canary per call is measurable. It has
 not been benchmarked. If someone does measure it and the difference is noise,
 take it back out — the flags exist for a reason.
 
+### PSP: PPSSPP 2.0.1 beside 1.20.4, and what EasyPSP brings (1.15)
+
+PR #10 proposed EasyPSP 0.0.5 (artmanul7/easypsp: PPSSPP 2.0 and 138 changed
+files, GPL-2.0-or-later) as the default PSP emulator. The owner's call
+(2026-12-22): not EasyPSP itself, but PPSSPP 2.0.1 from upstream as a second
+engine, its speed-ups taken where they work, and 2.0.1 the default only if it
+is faster. What of EasyPSP is about speed on one screen: three defaults it
+sets for DRM devices (anisotropy 2x, `InflightFrames` 3, `DepthRasterMode`
+low quality), resolutions below 1x, and Smart Auto Frameskip. The rest is the
+second screen, 1 GB of memory, the UI and BananaOS.
+
+Measured with `sess19/pp201/bench/pspbench.sh` in the WSL home: the owner's
+`ppsspp.ini.sdl` (2x render, Vulkan) in a profile of its own, a save state of
+1.20.4 loaded with `--state`, from 58 C; 25 s after the start a 20 s window at
+normal speed, then fast forward held (Tab on a virtual keyboard) for 1 800
+emulated frames after 300. Speed is `hleEnterVblank` calls a second (a uprobe)
+over 59.94; CPU is PPSSPP's utime+stime in % of one core; GPU is the Mali's
+`utilisation`. 2.0.1 is our build with our patches ported (`ppsspp2-patch-*`),
+the compiler and flags of the 1.20.4 recipe.
+
+Fast forward, every run (balanced order, A B B A or wider):
+
+| game, scene | 1.20.4 | 2.0.1 | 2.0.1, `InflightFrames` 3 | 2.0.1, depth raster low | 2.0.1, SAS thread on |
+|---|---|---|---|---|---|
+| Hot Shots Golf 2 demo, the first stroke | 355.6, 356.8, 355.9, 356.8 % | 338.1, 339.0, 331.6, 335.8 % | 333.8, 342.4 % | 333.3, 339.9 % | |
+| Ape Escape Racing demo, a race | 293.8, 293.0, 294.6, 294.0, 292.8, 293.6 % | 270.6, 279.2, 281.0, 274.7, 277.9, 277.3 % | 274.4, 273.1 % | 274.5, 277.1 % | 277.5, 279.1 % |
+
+At normal speed all of them hold 100 % and 60 fps, and the load is about the
+same (Ape: CPU 51 % against 54 %, GPU 30-31 % against 28 %; Hot Shots Golf: 47
+against 48 %, 33 against 29 %). So where the CPU limits 2.0.1 has 5-7 % less
+headroom, and it is not the default (where the GPU limits it is the faster
+one, below); EasyPSP's defaults change nothing here. (Daxter from a cutscene
+gave 2 289-2 298 % against 1 847-1 883 %: the scene is no game play, only the
+direction holds.)
+
+Where 2.0.1 loses: perf over the fast forward of Ape shows the emulation
+thread's own code (not the JIT) at 27.8 % of the samples against 18.9 %
+plus 4.7 % of 1.20.4's SAS thread. Upstream moved the SAS mix onto the
+emulation thread in 2.0 (00178b9, for phones that put the thread on a slow
+core; the setting was renamed `SASMixingThread` so that old configs get the
+new default), but `SASMixingThread=True` does not win it back (above). The
+rest is new GPU work on the CPU: 2.0 clips and culls on the CPU for accuracy
+(`TestBoundingBoxFast` 1.9 %, `ClipCullPrims`, near-plane clipping of flat
+draws, 4e4b2b4), not to be switched off.
+
+Smart Auto Frameskip (`ppsspp-patch-011` for 1.20.4 and `ppsspp2-patch-011`
+for 2.0.1, from EasyPSP's `EasypspSmartFrameskip.h`) is an option, off as in
+upstream: Graphics, "Smart Auto Frameskip" under Frame Skipping (ini
+`SmartFrameSkip` in `[Graphics]`). It skips a frame only after two 250 ms
+windows below 90 %, never two in a row, and while it is on "Render duplicate
+frames" is off. EasyPSP's way out wants 98 % with at most one frame in ten
+skipped, which a game keeping up only by skipping every other frame never
+shows; ours leaves by a probe instead: while active it stops skipping for
+0.5 s now and then and leaves if the game keeps 95 %; after a failed probe the
+next comes twice as late (2 s, up to 16 s). Ape Escape Racing rendered at 8x
+(GPU 97-98 % busy), the same 1 200 emulated frames from the state, 2.0.1:
+
+| | speed | frames shown |
+|---|---|---|
+| 2.0.1, duplicate frames off | 82.7, 82.6 % | 25.0 fps |
+| 2.0.1, Smart Auto Frameskip | 91.8, 91.5, 91.9 % | 26.5, 26.4, 26.4 fps |
+| 1.20.4, duplicate frames off | 65.8, 65.1 % | 19.8, 19.6 fps |
+| 1.20.4, Smart Auto Frameskip | 90.0, 89.3 % | 19.5, 19.7 fps |
+
+A debugging build's log showed it come on in the heavy stretch and leave 2 s
+after it (the third 2.0.1 run is the build without the log). At the owner's 2x every test game holds 100 % and it never comes
+on. The rebuilt 1.20.4 with it, off, is as fast as the shipped one (Ape at 2x:
+100 %, CPU 56 %, GPU 30 % both; fast forward 289.5 and 290.1 % against 291.4
+and 291.2 %). Where the GPU is what limits, 2.0.1 is the faster one (82.7
+against 65.8 % above; at 2x it used 3-4 points less GPU too): a game too heavy
+for 1.20.4 is worth a try on "standalone-2.0".
+
+**Duplicate frames.** Our `ppsspp.ini.sdl` (as upstream dArkOS's) has "Render
+duplicate frames to 60hz" on: a game drawing 30 frames a second is presented
+60 times. Ape Escape Racing is such a game. At 4x render that alone held it at
+96.5 % (57.8 fps presented); with Smart on, which turns duplicates off, 100 %
+and 29.3 fps, with no frame skipped (the debugging build's log). At first this
+read as Smart halving the frame rate; it was the duplicates. Off at the
+owner's 2x in 1.20.4, the same 1 200 frames of Ape: 100 % either way, CPU 56
+-> 49 %, GPU 30 -> 23 %, 30 fps presented instead of 60. The setting is still
+on: a change of what a player sees (pacing of 30 fps games), the owner's call.
+
 ### Dreamcast, Naomi and Atomiswave: the standalone flycast first
 
 ES starts the first emulator of a system. Measured on 2026-10-17, build
