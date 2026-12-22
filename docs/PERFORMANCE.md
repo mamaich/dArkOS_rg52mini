@@ -253,11 +253,41 @@ performance, 29.9 with overclock (KNOWN-ISSUES).
 The CPU and the GPU share one thermal budget. Under the performance and
 overclock governors perfmax starts `gpu-cpucap` and perfnorm stops it. Every
 2 s the CPU's limit goes a step down while the GPU is 80% busy or more and the
-thermal governor holds it, and a step up while the GPU is under 60% busy or the
-SoC is 5 C under the first trip; 1200 MHz at the lowest. God of War's demo on a
+thermal governor holds it, and a step up while the GPU is under 60% busy, while
+the thermal governor does not hold it (since 1.15), or while the SoC is 5 C under
+the first trip; 1200 MHz at the lowest. God of War's demo on a
 hot device, on the charger, its first version (a 1608 MHz floor): 28.0 and
 28.2 fps against 27.0 and 25.0 without. On a cool device it changes nothing
 (TODO.md, "PS2: the GPU gets the heat").
+
+Since 1.15 the cap also goes up while the GPU is not held. Before, a GPU 60-79%
+busy and free kept the cap where a hot spell had left it: the malisx2 session saw
+God of War at 1416 MHz for minutes with the GPU at 900 MHz, and in the Luigi's
+Mansion remake in fast forward the old rule held the CPU at 1800-1870 MHz and
+lost 3-4%. Checked against the old rule (the owner's condition: no noticeable
+loss), the two alternated within each run; the means of the segments, old
+rule against new:
+
+- God of War's demo (ARMSX2, two 48-minute runs in the orders old new off
+  and new old off, 82-85 °C): 27.77 against 27.78 vsync/s (50 is full
+  speed; with no cap at all 27.31).
+- The Luigi's Mansion remake in fast forward (Azahar): 78.7 against 81.4
+  core frames/s; Super Mario 3D Land: 118.3 against 118.7.
+- Luigi's Mansion 2's title in fast forward (Azahar; the GPU 94% busy but
+  not held, 71 °C): 13.66 against 13.58.
+- Jak and Daxter and Burnout 3's demo (ARMSX2): the cap never stepped.
+- ND Demo (Dolphin, 83 °C): 39.37 against 39.18 fps.
+- Dead or Alive 2's attract in fast forward (the flycast core): 45.56
+  against 46.35.
+- Ocarina of Time's attract in fast forward (mupen64plus-next): 87.39
+  against 86.68.
+- Daxter's title in fast forward (the PPSSPP core): 118.87 against 118.71.
+
+The differences other than the remake's are within one segment's noise.
+In none of them did the new rule step more than six times in a segment
+(no see-saw of up and down), and the temperatures were the same. In most
+games on the hot console the GPU is held but under 80% busy, so neither rule
+steps and the thermal governor alone sets the CPU's clock.
 
 ### ARMSX2 reads its own target in the tile (1.3)
 

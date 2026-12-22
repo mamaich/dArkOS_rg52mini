@@ -16,7 +16,10 @@
 #
 # So the cap follows the GPU, every 2 s: one CPU step down while the GPU is 80%
 # busy or more and the thermal governor holds it down, one step up while it is under
-# 60% busy or the SoC is 5 C under the first trip. A CPU taken too low starves
+# 60% busy, while the thermal governor does not hold it, or while the SoC is 5 C
+# under the first trip. (Until 1.15 a GPU 60-79% busy and not held kept the cap
+# where an earlier hot spell had left it: God of War at 1416 MHz for minutes,
+# the Luigi's Mansion remake in fast forward 3% slower.) A CPU taken too low starves
 # the GPU, whose load then falls and stops the steps, so how far it goes is
 # found on the device and in the room it runs in, down to 1200 MHz at most;
 # the CPU's top (2208 MHz under overclock) is put back at the end.
@@ -95,7 +98,7 @@ while true; do
   next=""
   if [ "$load" -ge 80 ] && [ "$held" -gt 0 ]; then
     next=$(echo "$steps" | awk -v c=$cap '$1 < c' | head -1)
-  elif [ "$load" -lt 60 ] || [ "$temp" -lt $((trip - 5000)) ]; then
+  elif [ "$load" -lt 60 ] || [ "$held" -eq 0 ] || [ "$temp" -lt $((trip - 5000)) ]; then
     next=$(echo "$steps" | awk -v c=$cap '$1 > c' | tail -1)
   fi
   if [ -n "$next" ] && [ "$next" != "$cap" ]; then

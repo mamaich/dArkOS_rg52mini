@@ -958,6 +958,13 @@ In master for 1.15, not released yet (VERSION says 1.15):
   in game 33.22 -> 35.78 vsync/s (+7.7 %), the picture bit-identical with
   EECycleSkip=0, five games boot. `PCSX2_DELAYTHREAD_FAST=0` turns it off.
 
+- Overheating: `gpu-cpucap`, which caps the CPU while the GPU is busy and held
+  by the thermal governor, now also lets the CPU back up while the GPU is not
+  held (2026-12-22). Before, a GPU 60-79% busy kept the cap low after a hot
+  spell. Checked against the old rule on ten games in six emulators: the
+  same speed and temperature or better, the Luigi's Mansion remake in fast
+  forward 3% faster (PERFORMANCE.md, "gpu-cpucap").
+
 See TODO.md, "For 1.15", for what is planned.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
