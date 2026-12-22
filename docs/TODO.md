@@ -10,7 +10,9 @@ execution's open pages (`azahar-patch-073`, from GammaOS), freej2me's
 frame limiter fixed (60 fps, was 42), ARMSX2's "Apply Widescreen Patches" on
 by default (the owner, 2026-12-21), ARMSX2's DelayThread() without the IOP's
 kernel (`pcsx2-0010`, Jak +7.7 %; the sound was not listened to, every run at
-volume 0: hear Jak once before the release), `gpu-cpucap` lets the CPU back
+volume 0: hear Jak once before the release), ARMSX2's Vulkan acquire at the
+next present (`pcsx2-0011`, God of War +14.4 % cooled; not yet built by an
+image build), `gpu-cpucap` lets the CPU back
 up while the GPU is not held (the owner, 2026-12-22; PERFORMANCE.md), PPSSPP
 2.0.1 as a second PSP engine and Smart Auto Frameskip in both PPSSPPs (from
 EasyPSP, with our way out of it; not yet built by an image build). Azahar's

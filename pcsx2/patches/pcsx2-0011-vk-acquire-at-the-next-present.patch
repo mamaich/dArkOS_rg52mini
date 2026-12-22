@@ -1,0 +1,44 @@
+From: dArkOS RG52 Mini port
+Subject: Vulkan: the next swap chain image is acquired at the next present, not right after this one
+
+After every present GSDeviceVK::SubmitCommandBuffer() acquired the next image
+at once (dxvk's idea: block there rather than at the next present). On the
+RG52 Mini (Mali-G52, malisx2's VulkanDirect WSI, FIFO only, three images)
+vkAcquireNextImageKHR() then blocks the GS thread for 22-24 ms of every frame,
+until the display lets an image go: in God of War's demo the GS thread was
+blocked 53 % of the time and the EE thread waited for it 27 %. BeginPresent()
+acquires the image anyway when it begins the next present (AcquireNextImage()
+keeps its result until the present), so the GS thread now draws the next frame
+first: the acquire takes 2-3 ms, the GS thread is blocked 9 % and the EE 0.7 %.
+God of War, four pairs cooled to 58 C: 34.29 against 29.98 vsync/s (+14.4 %);
+four minutes hot: 31.47 against 29.62 (+6.2 %); hot, the CPU is held at
+1200-1500 MHz by the thermal regulator, with or without gpu-cpucap. Games whose
+acquire does not wait are not touched: in Jak and Daxter and Burnout 3 the
+acquire takes 0.005 ms either way, and their speed is the same within the
+noise (+0.3 % and +0.4 %); Jak's frame at vsync 1900 (EECycleSkip=0) is bit
+for bit the one without the change. PCSX2_VK_EARLY_ACQUIRE=1 brings the early
+acquire back. Frame generation's own path (GSLsfg) is left as it was.
+(Measured 2026-12-22 on a trial build whose switch A293_ACQUIRE_LATE=1 made the
+same change, windows 14 and 15 of the ARMSX2 session.)
+
+--- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
++++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
+@@ -2292,7 +2292,17 @@
+ 		// Grab the next image as soon as possible, that way we spend less time blocked on the next
+ 		// submission. Don't care if it fails, we'll deal with that at the presentation call site.
+ 		// Credit to dxvk for the idea.
+-		present_swap_chain->AcquireNextImage();
++		// dArkOS RG52 Mini: not here. On the Mali-G52's VulkanDirect WSI (FIFO, three images) this
++		// call blocks the GS thread for 22-24 ms of every frame, until the display lets an image go,
++		// and the GS thread cannot draw the next frame meanwhile. BeginPresent() acquires the image
++		// when it needs it (AcquireNextImage() keeps its result until the present).
++		// PCSX2_VK_EARLY_ACQUIRE=1 brings the early acquire back.
++		static const bool s_early_acquire = [] {
++			const char* e = std::getenv("PCSX2_VK_EARLY_ACQUIRE");
++			return e && e[0] == '1';
++		}();
++		if (s_early_acquire)
++			present_swap_chain->AcquireNextImage();
+ 	}
+ }
+ 

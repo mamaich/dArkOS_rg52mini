@@ -957,6 +957,14 @@ In master for 1.15, not released yet (VERSION says 1.15):
   and Daxter's sound module polls with it 3 500 times an emulated second;
   in game 33.22 -> 35.78 vsync/s (+7.7 %), the picture bit-identical with
   EECycleSkip=0, five games boot. `PCSX2_DELAYTHREAD_FAST=0` turns it off.
+- PS2: ARMSX2's Vulkan renderer acquires the next swap chain image at the
+  next present, not right after this one (`pcsx2/patches/pcsx2-0011`, from
+  the armsx2 session). On the Mali-G52 the early acquire blocked the GS
+  thread 22-24 ms of every frame until the display let an image go. God of
+  War's demo, cooled: 29.98 -> 34.29 vsync/s (+14.4 %); hot (CPU held at
+  1200-1500 MHz): +6.2 %. Jak and Daxter and Burnout 3, whose acquire does not
+  wait, are the same; Jak's frame bit-identical. `PCSX2_VK_EARLY_ACQUIRE=1`
+  brings the early acquire back.
 
 - PSP: PPSSPP 2.0.1 from upstream as a second engine, "standalone-2.0" in
   EMULATOR SETTINGS for the PSP and PSP Minis (`/opt/ppsspp2`, SDL3, its own
