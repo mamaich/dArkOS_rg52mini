@@ -934,6 +934,17 @@ In master for 1.15, not released yet (VERSION says 1.15):
   8 points of a core lighter at 60 fps; the other five test games the same,
   the picture the same in all six. `sys_gammaos_azahar_nano_write_cells=0`
   and `..._read_cells=0` in the environment turn it off.
+- Azahar: GammaOS's native handling of cached pages (`azahar-patch-073`,
+  2026-12-22). With native execution a write to a page the renderer's cache
+  holds no longer goes to the recompiler every time: the page is opened for
+  direct writes, and what the game wrote is found by comparing the page with
+  a copy (at GSP cache flushes, every refresh, before a state save and before
+  any write-back) and announced to the renderer. The Luigi's Mansion remake
+  in fast forward 149 % -> 154 % and 18 % lighter at 60 fps (RetroArch 77 ->
+  63 % of a core); Super Mario 3D Land in fast forward 199 % -> 203 %; the
+  other four the same; the picture the same in all six.
+  `sys_gammaos_azahar_nano_direct_writes=0` and `..._nce_flush_retry=0` in
+  the environment turn it off.
 - J2ME: the `freej2me` core at 60 fps, was 42 with its default "Game FPS
   Limit 60" (KNOWN-ISSUES.md, "J2ME: freej2me at 42 fps"). `freej2me-plus`,
   ES's default, was at 60 already.
