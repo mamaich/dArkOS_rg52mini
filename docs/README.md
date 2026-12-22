@@ -980,6 +980,13 @@ In master for 1.15, not released yet (VERSION says 1.15):
   65.8 -> 90 % in 1.20.4, 82.7 -> 91.7 % in 2.0.1); EasyPSP's other speed
   defaults gave nothing here. A device updated from 1.14 with its own
   `es_systems.cfg` gets the entry from `ota/hooks/1.15-ppsspp2.sh`.
+- PSP: "Render duplicate frames to 60hz" off in PPSSPP's settings (the
+  owner, 2026-12-22). A game drawing 30 frames a second (Ape Escape Racing,
+  Hot Shots Golf 2) was presented 60 times; now 30, the same picture with
+  less load (Ape: CPU 56 -> 49 %, GPU 30 -> 23 %). A card from an earlier
+  image is switched once on the first PSP game (flag
+  `/roms/psp/ppsspp/PSP/SYSTEM/.duplicate-frames-off`); turned on again by
+  hand, it stays on.
 
 - Overheating: `gpu-cpucap`, which caps the CPU while the GPU is busy and held
   by the thermal governor, now also lets the CPU back up while the GPU is not

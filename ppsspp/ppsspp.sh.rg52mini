@@ -45,6 +45,16 @@ if  [[ $1 == "standalone" ]] || [[ $1 == "standalone-2.0" ]]; then
   if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl" ]]; then
     cp -rf $opt_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl
   fi
+  # From 1.15 (the owner's call of 2026-12-22): "Render duplicate frames to 60hz" off. A game that
+  # draws 30 frames a second was presented 60 times; off, 30 times, the same picture with less load
+  # (Ape Escape Racing: CPU 56 -> 49 %, GPU 30 -> 23 %). Up to 1.14 the template had it on; an ini
+  # made from it is switched once (before 2.0's is made from it), and the flag keeps the setting a
+  # player turns on again by hand.
+  dupframes_flag="$roms_config_directory_std/PSP/SYSTEM/.duplicate-frames-off"
+  if  [[ ! -e "$dupframes_flag" ]]; then
+    sed -i 's/^RenderDuplicateFrames = True$/RenderDuplicateFrames = False/' $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl
+    touch "$dupframes_flag"
+  fi
   if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini" ]]; then
     cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini
   fi

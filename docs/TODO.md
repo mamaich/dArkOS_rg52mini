@@ -15,7 +15,8 @@ next present (`pcsx2-0011`, God of War +14.4 % cooled; not yet built by an
 image build), `gpu-cpucap` lets the CPU back
 up while the GPU is not held (the owner, 2026-12-22; PERFORMANCE.md), PPSSPP
 2.0.1 as a second PSP engine and Smart Auto Frameskip in both PPSSPPs (from
-EasyPSP, with our way out of it; not yet built by an image build). Azahar's
+EasyPSP, with our way out of it; not yet built by an image build), PSP's
+duplicate frames off (the owner checked Ape Escape Racing). Azahar's
 profile was trained before 072 and 073 (their functions in `memory.cpp` get
 none): train it again before the release. Open, from the checks of 1.14:
 

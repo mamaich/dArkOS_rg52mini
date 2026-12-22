@@ -250,8 +250,13 @@ duplicate frames to 60hz" on: a game drawing 30 frames a second is presented
 and 29.3 fps, with no frame skipped (the debugging build's log). At first this
 read as Smart halving the frame rate; it was the duplicates. Off at the
 owner's 2x in 1.20.4, the same 1 200 frames of Ape: 100 % either way, CPU 56
--> 49 %, GPU 30 -> 23 %, 30 fps presented instead of 60. The setting is still
-on: a change of what a player sees (pacing of 30 fps games), the owner's call.
+-> 49 %, GPU 30 -> 23 %, 30 fps presented instead of 60. Off for the RG52
+Mini from 1.15 (the owner, 2026-12-22, after playing Ape Escape Racing: no
+judder, no artefacts). Of the test games Ape Escape Racing and Hot Shots Golf
+2 draw 30 frames a second of their own, Daxter, Final Fantasy (menus) and
+Street Fighter Alpha 3 (its first screen) 60, where the setting changes
+nothing. `ppsspp.sh` switches an older card's `ppsspp.ini.sdl` once (flag
+`PSP/SYSTEM/.duplicate-frames-off`), so a player can turn it on again.
 
 ### Dreamcast, Naomi and Atomiswave: the standalone flycast first
 
