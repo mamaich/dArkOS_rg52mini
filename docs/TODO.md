@@ -24,9 +24,10 @@ in no build before the second test build's smoke). The second test build
 20261223101203 (master 3b0dd48, 2026-12-23) has all of these: it went onto
 the console by an update from 1.14 (268 files, after a rollback of the first
 test build 20261222235415) and its smoke matched the first's. In master
-since, in no image yet: `/root/.cargo` out of the image (a1934e3), and the
+since, in no image yet: `/root/.cargo` out of the image (a1934e3), the
 CPU's ceiling after an "overclock" game (KNOWN-ISSUES.md, "2208 MHz outlived
-the game"). Azahar's profile was trained before 072 and
+the game") and the second round of upstream updates (2026-12-23, below:
+Dolphin 9548f1e, retroarch-next 09cedfc, arqGBA a4156f5, EasyRPG 0.8.2). Azahar's profile was trained before 072 and
 073 (their functions in `memory.cpp` get none): train it again before the
 release. Open, from the checks of 1.14:
 
@@ -107,6 +108,28 @@ The 1.15 test build also brought PPSSPP's and ARMSX2's build-only packages into 
 mercurial, mercurial-common, libxcb-dri2-0 and plutovg/plutosvg under `/usr/local`. They
 come in when a component is rebuilt rather than taken from the package cache. Since 6f0653e
 the recipes keep them out. A card updated from that test build keeps them.
+
+## Upstream updates for 1.15, second round (2026-12-23, the owner: everything new, by the old rules)
+
+From the check of 2026-12-23 (`~/rg52/sess19/upstream-20261223.log`), after the second
+test build 20261223101203. The light ones were built one at a time in the component
+sysroot (`~/rg52/sess19/upd1222/build-light1223.sh`, `oe/dpgo/cbx.sh`, cpus 6-9): rc 0
+each. None was tried on the console before the image (the console was the armsx2
+session's): the third test build's smoke runs arqGBA (Apotris), retroarch-next (GBA, PS1)
+and Dolphin (the ND Demo). Not yet built by an image build.
+
+| Component | Pin | What changed | On the console |
+|---|---|---|---|
+| Dolphin | 413bd3d -> 9548f1e (master of 2026-12-23) | 26 commits: JitArm64 flushes the icache for far code, a PAL game without PAL60 boots without progressive scan, game settings (`Data/Sys/GameSettings`). None touches the files our patches change. Built with the same profile | the third test build's smoke (the ND Demo; 47.9 in the second test build's) |
+| retroarch-next | bca42dd -> 09cedfc (master of 2026-12-23) | 182 commits, mostly the menu (procedural icons, dual image view, thumbnails), the overlay canvas, widgets and tasks; every one of our 12 patches applies as it is (`patch --dry-run`) | the third test build's smoke |
+| arqGBA | 6773f76 -> a4156f5 (main) | 5 commits: Arqulators 2579eab (the Game Boy: register writes in the middle of a line, the OAM bug, a line's first tile), the clock the same in every time zone and a Fixed Start clock source, a games-list name compare that read past its end | the third test build's smoke (Apotris) |
+| EasyRPG Player | 0.8.1.1 -> 0.8.2, liblcf 0.8.2 (2df84eb) | the 0.8.2 release; liblcf's master is its 0.8.2 tag | no RPG Maker game on the test card: built only |
+
+Not taken:
+- arqN64: 2 commits after 1.9.3; still parked as slower (above).
+- openMSX and OpenBOR: the owner's "не обновляем" holds.
+- ARMSX2 and malisx2: their sessions'. ARMSX2's window of 2026-12-23 (the in-play 3.0.3
+  profile and upstream master against 1.15's emulator) is not a recipe change yet.
 
 ## For 1.14 (released 2026-12-21)
 
