@@ -133,13 +133,19 @@ case "$1" in
 esac
 before=$(ls -A)
 h1=""
+args=("$@")
 for wait in 0 15 30 60; do
   if [ $wait != 0 ]; then
     echo "git $*: failed, trying again in $wait s over HTTP/1.1" >&2
     sleep $wait
     h1=http.version=HTTP/1.1
+    # A submodule the failed try cloned but never checked out has its HEAD at
+    # the recorded commit already, and git then leaves its tree empty (Dolphin's
+    # cpp-optparse, 2026-12-23: "Cannot find source file"). --force checks every
+    # one out.
+    [ "$1" == submodule ] && args=(submodule update --force "${@:3}")
   fi
-  /usr/bin/git ${h1:+-c $h1} "$@" && exit 0
+  /usr/bin/git ${h1:+-c $h1} "${args[@]}" && exit 0
   rc=$?
   if [ "$1" == clone ]; then
     comm -13 <(printf '%s\n' "$before") <(ls -A) | while read -r f; do rm -rf -- "$f"; done
