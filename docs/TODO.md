@@ -20,10 +20,13 @@ updates of 2026-12-22 (below: Dolphin 413bd3d, PPSSPP 2.0.2 as the second
 engine, retroarch-next bca42dd, arqGBA 6773f76, gl4es afa2a34, the rg503
 cores at 7f90a80), malisx2 88607f1 (the malisx2 session, 2026-12-23: a
 faster first compile, with the profile of 2026-12-16; it ran on the console
-in no build before the second test build's smoke). Not yet built by an image
-build. The test build 20261222235415 (master 9aff329) went onto the console
-by an update from 1.14 (1 524 files, the PSP hook's entry, no failed unit)
-and its smoke matched 1.14's. Azahar's profile was trained before 072 and
+in no build before the second test build's smoke). The second test build
+20261223101203 (master 3b0dd48, 2026-12-23) has all of these: it went onto
+the console by an update from 1.14 (268 files, after a rollback of the first
+test build 20261222235415) and its smoke matched the first's. In master
+since, in no image yet: `/root/.cargo` out of the image (a1934e3), and the
+CPU's ceiling after an "overclock" game (KNOWN-ISSUES.md, "2208 MHz outlived
+the game"). Azahar's profile was trained before 072 and
 073 (their functions in `memory.cpp` get none): train it again before the
 release. Open, from the checks of 1.14:
 
@@ -56,8 +59,10 @@ release. Open, from the checks of 1.14:
   game is not measured yet. Moving them is a kernel change, the owner's
   decision (the fan comes in January 2027).
 - The image has no libGL, libGLX or libGLdispatch, so its `ffmpeg` does not
-  start (so in earlier images too). The build leaves `/root/.cargo` (9 MB)
-  and `/usr/include/SDL3` in the image.
+  start (so in earlier images too). The build leaves `/usr/include/SDL3` in
+  the image (and `/root/.cargo`, ~10 MB, up to the second test build:
+  Dolphin's cubeb builds its Rust PulseAudio backend when cargo is there;
+  the cleanup removes it since a1934e3).
 - Azahar: Super Mario 3D Land's slow mode in GammaOS was native faults on a
   page shared by a framebuffer the GPU wrote and a game structure (about 43 a
   second, each flushing the whole page); gammaosnext flush only when the

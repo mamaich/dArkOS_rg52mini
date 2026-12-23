@@ -3727,6 +3727,19 @@ taken over from GammaOS Next, where it proved stable.
 - **After the game:** perfnorm brought back boost 0, the GPU on
   simple_ondemand with a 900 MHz ceiling, and the GPU idle at 300 MHz.
 
+**2208 MHz outlived the game, up to 1.14 (fixed for 1.15).** Once boost has
+been on, this kernel keeps `cpuinfo_max_freq` at 2208000 after `perfoc off`
+turns boost off (the turbo OPP stays usable; only a reboot puts 2016000
+back). `gpu-cpucap` (since 2d09078) took the CPU's top from that file, so
+every "performance" game after an "overclock" one ran at 2208 MHz with the
+75/85 C trips, and perfnorm left a 2208 ceiling for ondemand on the desktop.
+Found on 2026-12-23 from the armsx2 session's runs (Burnout 3 at 2208 under
+"performance" in one window, at 2016 in the next, after a reboot). Now
+`gpu-cpucap` takes the highest ordinary step while boost is off, and
+`perfoc off` puts the ceiling back on it. On the console, overclock then
+performance (with and without perfnorm between): 2208 under overclock,
+2016 after it, ondemand up to 2016.
+
 **Not yet checked:**
 - the ES menu entry on screen; the ES of 1.2 does have it in its list
   (performance, overclock, ondemand, powersave);

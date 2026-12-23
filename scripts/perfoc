@@ -65,6 +65,10 @@ off)
 	if [ -w $cpufreq/boost ]; then
 		echo 0 > $cpufreq/boost
 		cat $policy/cpuinfo_min_freq > $policy/scaling_min_freq
+		# The kernel keeps cpuinfo_max_freq at 2208 after boost goes off, and
+		# a ceiling of 2208 set before stays: put it on the top ordinary step,
+		# or ondemand on the desktop and the next game run at 2208 MHz.
+		tr ' ' '\n' < $policy/scaling_available_frequencies | sort -n | tail -1 > $policy/scaling_max_freq
 	fi
 	[ -n "$gpu" ] && grep -qw $gpu_cap "$gpu/available_frequencies" 2>/dev/null &&
 		echo $gpu_cap > "$gpu/max_freq"

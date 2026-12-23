@@ -63,7 +63,15 @@ floor=1200000
 # frequency for the top, keep the CPU under it for the whole game and leave it
 # there afterwards. Nothing else sets a lower limit for these governors, and
 # the run starts from the top, which also clears a limit left behind.
+# Not cpuinfo_max_freq alone either: once boost has been on, this kernel keeps
+# it at the boost frequency after boost goes off, and every "performance" game
+# after an "overclock" one ran at 2208 MHz until a reboot (2026-12-23). With
+# boost off the top is the highest ordinary step.
 orig=$(cat "$cpu/cpuinfo_max_freq")
+if [ "$(cat /sys/devices/system/cpu/cpufreq/boost 2>/dev/null)" != 1 ]; then
+  top=$( { tr ' ' '\n' < "$cpu/scaling_available_frequencies"; } 2>/dev/null | sort -n | tail -1)
+  [ -n "$top" ] && [ "$top" -lt "$orig" ] && orig=$top
+fi
 echo "$orig" > "$cpu/scaling_max_freq"
 # the CPU's steps from the floor up to that top, which under overclock is a
 # boost frequency outside the ordinary list

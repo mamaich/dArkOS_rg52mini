@@ -1006,7 +1006,9 @@ In master for 1.15, not released yet (VERSION says 1.15):
   the update every game compiles its shaders once more.
 - Build: PPSSPP's and ARMSX2's build-only packages (mercurial,
   libxcb-dri2-0, plutovg and plutosvg) no longer get into the image when the
-  two are built afresh rather than taken from the package cache.
+  two are built afresh rather than taken from the package cache; nor does
+  cargo's crate registry in `/root/.cargo` (~10 MB, from Dolphin's cubeb;
+  1.14 has it).
 
 - Overheating: `gpu-cpucap`, which caps the CPU while the GPU is busy and held
   by the thermal governor, now also lets the CPU back up while the GPU is not
@@ -1014,6 +1016,10 @@ In master for 1.15, not released yet (VERSION says 1.15):
   spell. Checked against the old rule on ten games in six emulators: the
   same speed and temperature or better, the Luigi's Mansion remake in fast
   forward 3% faster (PERFORMANCE.md, "gpu-cpucap").
+- The "overclock" governor no longer outlives its game: up to 1.14, after
+  one game in it every later game in "performance" ran at 2208 MHz, and the
+  desktop could reach it, until a reboot (KNOWN-ISSUES.md, "2208 MHz outlived
+  the game").
 
 See TODO.md, "For 1.15", for what is planned.
 
