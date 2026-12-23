@@ -997,6 +997,13 @@ In master for 1.15, not released yet (VERSION says 1.15):
   cores, SameBoy, SwanStation, pcsx_rearmed and others). mametiger stays at
   the old build: its new one needs a Cortex-A55. arqN64 1.9.3 was still
   slower than armN64, which stays. TODO.md, "Upstream updates for 1.15".
+- Vulkan, malisx2 88607f1 (from the malisx2 session, 2026-12-23): a first
+  start compiles a game's shaders faster (it keeps the preprocessed shaders of
+  recent stages in memory, `MALISX2_NIR_CACHE=0` turns that off; Azahar's
+  first preload: Super Mario 3D Land -30 %, Castlevania -19 %), the same
+  shaders out and the same fps; upstream's fixes picked since 1.14's driver,
+  and tiled image copies in groups of blocks. A new shader cache ID: after
+  the update every game compiles its shaders once more.
 - Build: PPSSPP's and ARMSX2's build-only packages (mercurial,
   libxcb-dri2-0, plutovg and plutosvg) no longer get into the image when the
   two are built afresh rather than taken from the package cache.

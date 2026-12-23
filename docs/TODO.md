@@ -18,12 +18,14 @@ Frameskip in both PPSSPPs (from EasyPSP, with our way out of it), PSP's
 duplicate frames off (the owner checked Ape Escape Racing), the upstream
 updates of 2026-12-22 (below: Dolphin 413bd3d, PPSSPP 2.0.2 as the second
 engine, retroarch-next bca42dd, arqGBA 6773f76, gl4es afa2a34, the rg503
-cores at 7f90a80; not yet built by an image build). The test build
-20261222235415 (master 9aff329) went onto the console by an update from 1.14
-(1 524 files, the PSP hook's entry, no failed unit) and its smoke matched
-1.14's. Azahar's profile was trained before 072 and 073 (their functions in
-`memory.cpp` get none): train it again before the release. Open, from the
-checks of 1.14:
+cores at 7f90a80), malisx2 88607f1 (the malisx2 session, 2026-12-23: a
+faster first compile, with the profile of 2026-12-16; it ran on the console
+in no build before the second test build's smoke). Not yet built by an image
+build. The test build 20261222235415 (master 9aff329) went onto the console
+by an update from 1.14 (1 524 files, the PSP hook's entry, no failed unit)
+and its smoke matched 1.14's. Azahar's profile was trained before 072 and
+073 (their functions in `memory.cpp` get none): train it again before the
+release. Open, from the checks of 1.14:
 
 - Dolphin's ND Demo at 46-48 fps on 1.14, against 50-51 in every smoke from
   1.10 to 1.13. Put back one at a time on 1.14, 46-48 each: 1.13's whole
@@ -87,9 +89,14 @@ Not taken:
   With its Edge Coverage off: 57.4, 57.5 and 50.3. The picture is whole. It is still
   slower, so armN64 stays (KNOWN-ISSUES.md, the armN64 section).
 - openMSX 22 and OpenBOR v7533: the owner's "не обновляем" of 2026-11-26 holds.
-- ARMSX2 3.0.4 and 3.0.5, malisx2 0.7.3 and its main after 1.15's driver: their sessions'.
-  The armsx2 session measures 3.0.5 against 3.0.3 (the owner's word of 2026-12-23).
-  malisx2's 88607f1 (2026-12-23) is for a release after 1.15.
+- ARMSX2 3.0.5 (c1bd6b2; 3.0.4 before it): the armsx2 session ported our patches (0009
+  dropped: upstream 54889509f has the same fix), all compile, and measured it against 3.0.3
+  on 1.15's test build (the owner's word of 2026-12-23), both without a profile, in the
+  order 3.0.5 3.0.3 3.0.3 3.0.5, vsyncs a second: Jak 30.81 against 31.10 (-0.9 %), God of
+  War 30.92 against 31.42 (-1.6 %), Burnout 3 37.01 against 38.31 (-3.4 %); slower in every
+  pair. Guitar Hero boots. 1.15 stays on 3.0.3.
+- malisx2 0.7.3 (bmdhacks): the malisx2 session's. Its 88607f1 goes into 1.15's second
+  test build (above).
 
 The 1.15 test build also brought PPSSPP's and ARMSX2's build-only packages into the image:
 mercurial, mercurial-common, libxcb-dri2-0 and plutovg/plutosvg under `/usr/local`. They

@@ -121,7 +121,19 @@
 # rbtest and ztest pass. Nothing else in the driver (dcda299 between the pins
 # is tools and docs); this profile (the new functions have no profile data,
 # which costs compile time only); a new shader cache ID (driverInfo
-# s656aa265b46a).
+# s656aa265b46a); 88607f1 (2026-12-23, for 1.15's second test build; Mesa
+# e6439c1, branch rg52mini-20261223): upstream's picks (bounded signed division
+# in fragment shaders, zero dispatch bases folded, fixed storage-buffer
+# descriptors, the image size limit apart from the heap's) and tiled image
+# copies in aligned 4x4 and 8x8 groups of blocks (fd83df8; on the console
+# 2026-12-20, the malisx2 session); the preprocessed NIR of recent stages kept
+# in memory, up to 4 MB (86d26fd, MALISX2_NIR_CACHE=0 turns it off), and
+# Mesa's bi_optimize_loop without its repeated idle passes: a first start
+# compiles faster (Azahar's cold preload: Super Mario 3D Land -30%,
+# Castlevania -19%), the same shader binaries, no fps change. This profile
+# (clang drops 10.3% of its weight here, 10.1% on 867b5fd: draw and
+# prepare_draw, and add_copy_job); a new shader cache ID, so every game
+# compiles its shaders once more.
 # and the work on the driver itself has its own notes and session
 # (T:\Dump\RG52Mini\dArkOS\malisx2\README.md on the owner's PC).
 #
@@ -147,7 +159,7 @@ fi
 MALISX2_REMOTE="https://github.com/mamaich/malisx2-rg52mini"
 # Pinned: a newer commit is a deliberate update (profile retrained, or the
 # functions it changed lose their profile data).
-MALISX2_COMMIT="867b5fd6c8b4ccd429a7bacc1247d15c57b87bb8"
+MALISX2_COMMIT="88607f1a3281be9655ac71a6dbc42043f804168e"
 MALISX2_SRC="Arkbuild/home/ark/malisx2"
 MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # Profile for clang's profile-guided optimisation: trained by the malisx2
