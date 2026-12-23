@@ -10,13 +10,15 @@
 # pcsx_rearmed_rumble 0f544ce, tried on the console. Two stay at 996dfd5's builds (OLD_CORES_REF
 # below): parallel_n64, and yabasanshiro, whose build of 8a5b78e has ARMv8.1 atomics (LSE) that
 # the RG52 Mini's Cortex-A53 lacks: "Illegal instruction" at once (rg503 is a Cortex-A55).
-# 7f90a80 (2026-12-22, for 1.15): 32 of the aarch64 cores the image takes rebuilt (bluemsx ... wasm4,
-# swanstation 631f0fb) and the 32-bit pcsx_rearmed (c88070d); each scanned for ARMv8.1+ instructions. The
-# twelve with a game on the test card tried on the console against e7d06c0's (2026-12-23: picodrive,
-# quicknes, race, sameboy, tgbdual, the three snes9x, swanstation, pcsx_rearmed, vba_next, vbam): the same
-# fps and picture. mametiger stays at e7d06c0's (MAMETIGER_REF below): its new build (christianhaitian's
-# recipe of 2026-12-04) has 1 200 inline ARMv8.1 atomics, made for the Cortex-A55. The others have them
-# only in libgcc's outline-atomics helpers, which test the CPU first.
+# 7f90a80 (2026-12-22, for 1.15): 32 of the aarch64 cores in retroarch_cores.txt rebuilt (bluemsx ...
+# wasm4, swanstation 631f0fb) and the 32-bit pcsx_rearmed (c88070d); each scanned for ARMv8.1+
+# instructions. The image ships 29 of the 32: swanstation and puzzlescript are replaced by the builds
+# made here (build_a53_core below), mametiger is held. The twelve with a game on the test card tried on
+# the console against e7d06c0's (2026-12-23: picodrive, quicknes, race, sameboy, tgbdual, the three
+# snes9x, swanstation, pcsx_rearmed, vba_next, vbam): the same fps and picture (rg503's swanstation
+# among them, though the image does not ship it). mametiger stays at e7d06c0's (MAMETIGER_REF below):
+# its new build (christianhaitian's recipe of 2026-12-04) has 1 200 inline ARMv8.1 atomics, made for the
+# Cortex-A55. The others have them only in libgcc's outline-atomics helpers, which test the CPU first.
 RETROARCH_CORES_COMMIT=7f90a80acf188624d7806effdf85ae5f0100e684
 MAMETIGER_REF=e7d06c0e8e745f2c38b9ae88ad01e4202a692632
 OLD_CORES_REF=996dfd5681a49cf006a3619471c71b25c27ebb93
