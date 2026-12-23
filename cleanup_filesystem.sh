@@ -8,6 +8,10 @@ call_chroot "rm -rf /home/ark/linux-rga"
 call_chroot "rm -rf /home/ark/${CHIPSET}_core_builds"
 # plutovg/plutosvg, built for ARMSX2 when it is not in the cache
 call_chroot "rm -rf /home/ark/plutovg /home/ark/plutosvg"
+# the crates cargo fetches for a build in the chroot: Dolphin's cubeb builds its
+# Rust PulseAudio backend when cargo is there, and its registry (~10 MB) was
+# left in /root/.cargo of 1.14 and of 1.15's second test build
+call_chroot "rm -rf /root/.cargo"
 # Remove SDL 1.2 headers installed to /usr/local by sdl12-compat (linapplesa build)
 sudo rm -rf Arkbuild/usr/local/include/SDL/
 
