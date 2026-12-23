@@ -233,7 +233,13 @@ if [ ! -f "Arkbuild/opt/pcsx2/bin/armsx2-sdl" ]; then
         strip /opt/pcsx2/bin/armsx2-sdl &&
         cp /home/ark/armsx2/bin/resources-overlay/armsx2_overrides.yaml /opt/pcsx2/share/PCSX2/resources/ &&
         mkdir -p /opt/pcsx2/lib &&
-        cp -av /usr/local/lib/libplutovg.so* /usr/local/lib/libplutosvg.so* /opt/pcsx2/lib/
+        cp -av /usr/local/lib/libplutovg.so* /usr/local/lib/libplutosvg.so* /opt/pcsx2/lib/ &&
+        rm -rf /usr/local/include/plutovg /usr/local/include/plutosvg \
+            /usr/local/lib/cmake/plutovg /usr/local/lib/cmake/plutosvg \
+            /usr/local/lib/pkgconfig/plutovg.pc /usr/local/lib/pkgconfig/plutosvg.pc \
+            /usr/local/lib/libplutovg.so* /usr/local/lib/libplutosvg.so* &&
+        rmdir --ignore-fail-on-non-empty /usr/local/lib/cmake /usr/local/lib/pkgconfig &&
+        ldconfig
     "
     pcsx2_rc=$?
     umount_xtool

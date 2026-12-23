@@ -12,6 +12,7 @@ if [ ! -f "Arkbuild/opt/ppsspp-2021/PPSSPPSDL" ] && [ ! -f "Arkbuild_package_cac
 	call_chroot "cd /home/ark &&
 	  cd ${CHIPSET}_core_builds &&
 	  chmod 777 builds-alt.sh &&
+	  sed -i 's/ mercurial / /; s/ libxcb-dri2-0 / /' scripts/ppsspp-2021.sh &&
 	  eatmydata ./builds-alt.sh ppsspp-2021
 	  "
 	verify_action

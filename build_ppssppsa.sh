@@ -18,6 +18,11 @@ else
 	  # Remove libvulkan-dev dependency to avoid pulling in Mesa's loader
 	  # (we use Rockchip's proprietary Vulkan loader; PPSSPP bundles its own headers)
 	  sed -i 's/ libvulkan-dev//' Arkbuild/home/ark/${CHIPSET}_core_builds/scripts/ppsspp.sh
+	  # Nor mercurial (the sources come by git) and libxcb-dri2-0 (no X11 here; PPSSPPSDL
+	  # does not link it): the recipe installs what it lists and never removes it, so the
+	  # first 1.15 test image, where PPSSPP was built again rather than taken from the
+	  # cache, carried mercurial's 1 200 Python files and libxcb-dri2 to the consoles.
+	  sed -i 's/ mercurial / /; s/ libxcb-dri2-0 / /' Arkbuild/home/ark/${CHIPSET}_core_builds/scripts/ppsspp.sh
 	  # The Vulkan rotation patch is only for portrait-panel devices (e.g. RG52 Mini).
 	  # Remove it for landscape-native devices to avoid unnecessary rotation.
 	  if [ "$UNIT" != "rg52mini" ]; then
