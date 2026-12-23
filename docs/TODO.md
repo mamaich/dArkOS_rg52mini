@@ -4,21 +4,26 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.15
 
-**Where 1.15 stands** (2026-12-22; VERSION says 1.15). In master since
+**Where 1.15 stands** (2026-12-23; VERSION says 1.15). In master since
 v1.14: Azahar's cover map (`azahar-patch-072`, docs/README.md) and native
-execution's open pages (`azahar-patch-073`, from GammaOS), freej2me's
-frame limiter fixed (60 fps, was 42), ARMSX2's "Apply Widescreen Patches" on
-by default (the owner, 2026-12-21), ARMSX2's DelayThread() without the IOP's
-kernel (`pcsx2-0010`, Jak +7.7 %; the sound was not listened to, every run at
-volume 0: hear Jak once before the release), ARMSX2's Vulkan acquire at the
-next present (`pcsx2-0011`, God of War +14.4 % cooled; not yet built by an
-image build), `gpu-cpucap` lets the CPU back
-up while the GPU is not held (the owner, 2026-12-22; PERFORMANCE.md), PPSSPP
-2.0.1 as a second PSP engine and Smart Auto Frameskip in both PPSSPPs (from
-EasyPSP, with our way out of it; not yet built by an image build), PSP's
-duplicate frames off (the owner checked Ape Escape Racing). Azahar's
-profile was trained before 072 and 073 (their functions in `memory.cpp` get
-none): train it again before the release. Open, from the checks of 1.14:
+execution's open pages (`azahar-patch-073`, from GammaOS), freej2me's frame
+limiter fixed (60 fps, was 42), ARMSX2's "Apply Widescreen Patches" on by
+default (the owner, 2026-12-21), ARMSX2's DelayThread() without the IOP's
+kernel (`pcsx2-0010`, Jak +7.7 %; the sound was not listened to, every run
+at volume 0: hear Jak once before the release), ARMSX2's Vulkan acquire at
+the next present (`pcsx2-0011`, God of War +14.4 % cooled), `gpu-cpucap`
+lets the CPU back up while the GPU is not held (the owner, 2026-12-22;
+PERFORMANCE.md), PPSSPP 2.0.1 as a second PSP engine and Smart Auto
+Frameskip in both PPSSPPs (from EasyPSP, with our way out of it), PSP's
+duplicate frames off (the owner checked Ape Escape Racing), the upstream
+updates of 2026-12-22 (below: Dolphin 413bd3d, PPSSPP 2.0.2 as the second
+engine, retroarch-next bca42dd, arqGBA 6773f76, gl4es afa2a34, the rg503
+cores at 7f90a80; not yet built by an image build). The test build
+20261222235415 (master 9aff329) went onto the console by an update from 1.14
+(1 524 files, the PSP hook's entry, no failed unit) and its smoke matched
+1.14's. Azahar's profile was trained before 072 and 073 (their functions in
+`memory.cpp` get none): train it again before the release. Open, from the
+checks of 1.14:
 
 - Dolphin's ND Demo at 46-48 fps on 1.14, against 50-51 in every smoke from
   1.10 to 1.13. Put back one at a time on 1.14, 46-48 each: 1.13's whole
@@ -56,6 +61,40 @@ none): train it again before the release. Open, from the checks of 1.14:
   second, each flushing the whole page); gammaosnext flush only when the
   access touches the dirty bytes. Our core may take the same path; they will
   share the patch.
+
+## Upstream updates for 1.15 (2026-12-22, the owner: everything new, by the old rules; ARMSX2 and malisx2 are checked by their own sessions)
+
+From the check of 2026-12-22 (`~/rg52/sess19/upstream-20261222.log`), after the 1.15 test
+build 20261222235415. Built one at a time in the component sysroot
+(`~/rg52/sess19/upd1222/build-light.sh`, `oe/cbx.sh`, `oe/dpgo/use-n.sh`; PPSSPP 2.0.2
+also by the recipe, `builds-alt.sh ppsspp2`). Each was tried on the console with 1.15 on
+it, bound over the image's file (`oe/ab-core.sh`, `pp201/bench`, `oe/dpgo/check-n.sh`,
+`upd1222/ranext115.sh`, `upd1222/rg503-test.sh`). Not yet built by an image build.
+
+| Component | Pin | What changed | On the console |
+|---|---|---|---|
+| Dolphin | a33da04 -> 413bd3d (master of 2026-12-22) | 22 commits: bounds checks (BBA's receive ring, DDS textures, the traversal server), a bad StereoMode setting falls back to off, Shadow the Hedgehog's bloom definitions, the sensor bar at the bottom by default; our patches apply. Built with a33da04's profile, not trained again | after a warm-up, 3 rounds: Metroid Prime 26.77 fps against 26.77, the ND Demo 49.93 against 50.03; the same CPU, sound, a clean exit on SIGTERM, no GPU faults |
+| PPSSPP, the second engine | v2.0.1 -> v2.0.2 | 203 commits of fixes (crashes, Vulkan swap chain recreation). 001-010 apply (006, 008 and 010 with offsets); 011 (Smart Auto Frameskip) regenerated on 2.0.2 | 2 rounds, A B B A (`pp201/bench`, matrix m12). At normal speed every game the same (30 or 60 fps, 100 %). Emulated speed in fast forward: Ape Escape Racing at 2x 289.0 % against 287.7, Hot Shots Golf 2 at 2x 349.9 against 346.4. Ape at 8x, GPU-bound: 53.6 % against 53.6 at normal speed; in fast forward 96.0 against 98.2, with the GPU held at 757-825 MHz by the heat. Daxter's opening film in fast forward: 1910 % against 1984 (-3.7 %, at 19x). No error lines in the log |
+| retroarch-next | 25a1ee8 -> bca42dd (master of 2026-12-22) | 08 (Reboot and Shutdown, no Reset to Default Config), 09 (menu sizes) and 12 (loads over network commands) carried by hand: master has no menu driver id in `gfx_display` now, so 09 asks for the driver by name; the rest apply with offsets | six systems (GBA, SNES, Mega Drive, FBNeo, PS1, GBC): 60 fps, the same CPU and picture, no crash. The Quick Menu is drawn; a state was saved and loaded over network commands |
+| arqGBA | 17e84e8 -> 6773f76 (main, 3 commits after v2.5) | the recompiler's fixes for rewritten code (a rewritten word has every flag to read; Arqulators b7652e0); a JOY_RECV write leaves the register as it is | Apotris: 60 / 60 fps, CPU 8 % against 8-9 %, 2 rounds |
+| gl4es | 806c808 -> afa2a34 | CMake can take gl4es in as a subproject. A standalone build such as ours keeps its output paths; the library's sources are unchanged | not run |
+| RetroArch prebuilt cores (rg503) | e7d06c0 -> 7f90a80 | 32 of the aarch64 cores the image takes were rebuilt, and the 32-bit pcsx_rearmed. Scanned for ARMv8.1+ instructions (`upd1222/rg503-scan.sh`): only libgcc's outline-atomics helpers, which test the CPU first. The exception is mametiger, with 1 207 inline LSE atomics (christianhaitian's Cortex-A55 recipe of 2026-12-04); it stays at e7d06c0 (`MAMETIGER_REF`) | the twelve with a game on the test card, against e7d06c0's: picodrive, quicknes, race, sameboy, tgbdual, snes9x, snes9x2010, snes9x2005, swanstation, pcsx_rearmed, vba_next, vbam. 60 fps each (race 59.4 against 59.3), the same CPU and picture. bluemsx, fuse, pokemini, potator, puae, puzzlescript, sameduck, theodore, uzem, the vice cores, vircon32 and wasm4 have no game there: not run |
+
+Not taken:
+- **arqN64 1.9.3** (88239f4). Our parked 0001-0003 apply; 0002 is carried into
+  Arqulators' `gfxGlForget`. RetroArch's gl driver, one pair against armN64 2c1889c:
+  Zelda 47.7 fps against 58.8, AeroGauge 45.8 against 60.0, Air Boarder 49.7 against 50.3.
+  With its Edge Coverage off: 57.4, 57.5 and 50.3. The picture is whole. It is still
+  slower, so armN64 stays (KNOWN-ISSUES.md, the armN64 section).
+- openMSX 22 and OpenBOR v7533: the owner's "не обновляем" of 2026-11-26 holds.
+- ARMSX2 3.0.4 and 3.0.5, malisx2 0.7.3 and its main after 1.15's driver: their sessions'.
+  The armsx2 session measures 3.0.5 against 3.0.3 (the owner's word of 2026-12-23).
+  malisx2's 88607f1 (2026-12-23) is for a release after 1.15.
+
+The 1.15 test build also brought PPSSPP's and ARMSX2's build-only packages into the image:
+mercurial, mercurial-common, libxcb-dri2-0 and plutovg/plutosvg under `/usr/local`. They
+come in when a component is rebuilt rather than taken from the package cache. Since 6f0653e
+the recipes keep them out. A card updated from that test build keeps them.
 
 ## For 1.14 (released 2026-12-21)
 

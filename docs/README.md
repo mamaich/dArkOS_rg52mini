@@ -966,7 +966,8 @@ In master for 1.15, not released yet (VERSION says 1.15):
   wait, are the same; Jak's frame bit-identical. `PCSX2_VK_EARLY_ACQUIRE=1`
   brings the early acquire back.
 
-- PSP: PPSSPP 2.0.1 from upstream as a second engine, "standalone-2.0" in
+- PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
+  2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in
   EMULATOR SETTINGS for the PSP and PSP Minis (`/opt/ppsspp2`, SDL3, its own
   SDL3_ttf in `/opt/ppsspp2/lib`; `build_ppsspp2sa.sh`, `ppsspp2-patch-*`:
   ours for 1.20 ported). It shares `/roms/psp/ppsspp` with 1.20.4 (saves,
@@ -987,6 +988,18 @@ In master for 1.15, not released yet (VERSION says 1.15):
   image is switched once on the first PSP game (flag
   `/roms/psp/ppsspp/PSP/SYSTEM/.duplicate-frames-off`); turned on again by
   hand, it stays on.
+
+- Updated from upstream (2026-12-22, each tried on the console against 1.15's
+  test build: the same speed or within noise): Dolphin to master 413bd3d
+  (bounds checks, StereoMode, Shadow the Hedgehog's bloom), retroarch-next to
+  master bca42dd, arqGBA 6773f76 (recompiler fixes), gl4es afa2a34 (CMake
+  only), the prebuilt RetroArch cores to 7f90a80 (picodrive, the snes9x
+  cores, SameBoy, SwanStation, pcsx_rearmed and others). mametiger stays at
+  the old build: its new one needs a Cortex-A55. arqN64 1.9.3 was still
+  slower than armN64, which stays. TODO.md, "Upstream updates for 1.15".
+- Build: PPSSPP's and ARMSX2's build-only packages (mercurial,
+  libxcb-dri2-0, plutovg and plutosvg) no longer get into the image when the
+  two are built afresh rather than taken from the package cache.
 
 - Overheating: `gpu-cpucap`, which caps the CPU while the GPU is busy and held
   by the thermal governor, now also lets the CPU back up while the GPU is not

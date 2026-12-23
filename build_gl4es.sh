@@ -8,7 +8,9 @@
 # with "Array subscript too big"). Built as PortMaster's are: no X11, GLX stubs, its EGL wrapper,
 # GBM for LIBGL_FB=4. See docs/KNOWN-ISSUES.md.
 # 806c808 (2026-12-13, for 1.14): libhybris X11 support and a NULL check in hardext (neither is our path).
-GL4ES_COMMIT=806c8089e60c2a266588f2580a4a3d90452c7b6d
+# afa2a34 (2026-12-22, for 1.15): CMake can take gl4es in as a subproject; a standalone build such as
+# ours keeps its output paths and the library's sources are unchanged.
+GL4ES_COMMIT=afa2a3466a91b6e84c284e95e7586107c4cbd869
 sudo rm -rf Arkbuild/tmp/gl4es
 call_chroot "cd /tmp && git clone https://github.com/ptitSeb/gl4es.git gl4es && cd gl4es && git checkout -q ${GL4ES_COMMIT}"
 sudo cp gl4es-fix/gl4es-preproc-conditional-defines.patch Arkbuild/tmp/gl4es/

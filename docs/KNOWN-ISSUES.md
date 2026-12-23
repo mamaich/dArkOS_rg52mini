@@ -6015,6 +6015,12 @@ is slower: Zelda 46.5 fps against 58.3, AeroGauge 42.3 against 59.9, Air Boarder
 55.9 and 45.2. The owner (2026-12-17): armN64 stays (TODO.md, "Upstream
 updates for 1.14").
 
+1.15 keeps it too. arqN64 1.9.3 (2026-12-22) with our three parked patches,
+the second carried into Arqulators' `gfxGlForget`, one pair on 1.15's test
+build: Zelda 47.7 fps against 58.8, AeroGauge 45.8 against 60.0, Air Boarder
+49.7 against 50.3; with Edge Coverage off 57.4, 57.5 and 50.3. The picture
+is whole (TODO.md, "Upstream updates for 1.15").
+
 ## Options -> Update passed over a damaged package without a word — fixed in 1.9
 
 A user's report of 2026-11-09: a 1.7 -> 1.8 package put into `update/` was not

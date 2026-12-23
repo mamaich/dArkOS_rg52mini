@@ -258,6 +258,16 @@ Street Fighter Alpha 3 (its first screen) 60, where the setting changes
 nothing. `ppsspp.sh` switches an older card's `ppsspp.ini.sdl` once (flag
 `PSP/SYSTEM/.duplicate-frames-off`), so a player can turn it on again.
 
+**2.0.2.** Upstream released 2.0.2 on 2026-12-22 (203 commits of fixes after
+2.0.1); 1.15 ships it as the second engine. Our builds with our patches
+(`pp201/bench`, A B B A, 2026-12-23, duplicate frames off): at the owner's 2x
+every game the same, 30 or 60 fps at 100 %. In fast forward Ape Escape Racing
+289.0 % against 2.0.1's 287.7 and Hot Shots Golf 2 349.9 against 346.4. Ape
+at 8x, GPU-bound: 53.6 % against 53.6 at normal speed; in fast forward 96.0
+against 98.2, with the GPU held at 757-825 MHz by the heat. Daxter's opening
+film in fast forward: 1910 % against 1984 (19 times its speed; at normal
+speed 100 % and CPU 25 % with either).
+
 ### Dreamcast, Naomi and Atomiswave: the standalone flycast first
 
 ES starts the first emulator of a system. Measured on 2026-10-17, build

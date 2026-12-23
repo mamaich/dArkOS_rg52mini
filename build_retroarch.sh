@@ -10,7 +10,15 @@
 # pcsx_rearmed_rumble 0f544ce, tried on the console. Two stay at 996dfd5's builds (OLD_CORES_REF
 # below): parallel_n64, and yabasanshiro, whose build of 8a5b78e has ARMv8.1 atomics (LSE) that
 # the RG52 Mini's Cortex-A53 lacks: "Illegal instruction" at once (rg503 is a Cortex-A55).
-RETROARCH_CORES_COMMIT=e7d06c0e8e745f2c38b9ae88ad01e4202a692632
+# 7f90a80 (2026-12-22, for 1.15): 32 of the aarch64 cores the image takes rebuilt (bluemsx ... wasm4,
+# swanstation 631f0fb) and the 32-bit pcsx_rearmed (c88070d); each scanned for ARMv8.1+ instructions. The
+# twelve with a game on the test card tried on the console against e7d06c0's (2026-12-23: picodrive,
+# quicknes, race, sameboy, tgbdual, the three snes9x, swanstation, pcsx_rearmed, vba_next, vbam): the same
+# fps and picture. mametiger stays at e7d06c0's (MAMETIGER_REF below): its new build (christianhaitian's
+# recipe of 2026-12-04) has 1 200 inline ARMv8.1 atomics, made for the Cortex-A55. The others have them
+# only in libgcc's outline-atomics helpers, which test the CPU first.
+RETROARCH_CORES_COMMIT=7f90a80acf188624d7806effdf85ae5f0100e684
+MAMETIGER_REF=e7d06c0e8e745f2c38b9ae88ad01e4202a692632
 OLD_CORES_REF=996dfd5681a49cf006a3619471c71b25c27ebb93
 # For rk3562, use local submodule (bmdhacks fork with rotation patch)
 if [ "$CHIPSET" == "rk3562" ]; then
@@ -196,6 +204,9 @@ while read RETROARCH_CORE; do
     # of 2026-11-26 (8a5b78e) needs a Cortex-A55. The builds before.
     if [ "$CORE_REPO" != "master" ] && { [ "$RETROARCH_CORE" == "parallel_n64" ] || [ "$RETROARCH_CORE" == "yabasanshiro" ]; }; then
       CORE_REF="${OLD_CORES_REF}"
+    fi
+    if [ "$CORE_REPO" != "master" ] && [ "$RETROARCH_CORE" == "mametiger" ]; then
+      CORE_REF="${MAMETIGER_REF}"
     fi
     get_core https://github.com/christianhaitian/retroarch-cores/raw/"$CORE_REF"/"$ARCH"/"$RETROARCH_CORE"_libretro.so.zip Arkbuild/home/ark/.config/retroarch/cores/
     if [ $? -eq 0 ]; then
