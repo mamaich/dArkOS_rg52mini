@@ -26,8 +26,14 @@ the console by an update from 1.14 (268 files, after a rollback of the first
 test build 20261222235415) and its smoke matched the first's. In master
 since, in no image yet: `/root/.cargo` out of the image (a1934e3), the
 CPU's ceiling after an "overclock" game (KNOWN-ISSUES.md, "2208 MHz outlived
-the game") and the second round of upstream updates (2026-12-23, below:
-Dolphin 9548f1e, retroarch-next 09cedfc, arqGBA a4156f5, EasyRPG 0.8.2). Azahar's profile was trained before 072 and
+the game"), the second round of upstream updates (2026-12-23, below:
+Dolphin 9548f1e, retroarch-next 09cedfc, arqGBA a4156f5, EasyRPG 0.8.2) and
+ARMSX2's upstream fixes of 2026-12-22 ported to 3.0.3 (`pcsx2-0012`..`0016`,
+the armsx2 session, checked on the console 2026-12-24: Exit And Save State
+saves and a game from ES offers its resume state; the VU1 thread, SIF1, IOP
+code, CSO). For the smoke: in a PS2 game Select+X, Close Game, Exit And Save
+State, then the game again from ES: the question; Cancel goes back to ES.
+Azahar's profile was trained before 072 and
 073 (their functions in `memory.cpp` get none): train it again before the
 release. Open, from the checks of 1.14:
 
@@ -128,8 +134,11 @@ and Dolphin (the ND Demo). Not yet built by an image build.
 Not taken:
 - arqN64: 2 commits after 1.9.3; still parked as slower (above).
 - openMSX and OpenBOR: the owner's "не обновляем" holds.
-- ARMSX2 and malisx2: their sessions'. ARMSX2's window of 2026-12-23 (the in-play 3.0.3
-  profile and upstream master against 1.15's emulator) is not a recipe change yet.
+- ARMSX2's upstream master (e8512f1): with a profile trained the same way, 2-3 % slower
+  than 3.0.3 in Jak and God of War (the armsx2 session, 2026-12-23). Its useful fixes
+  are ported to 3.0.3 instead (`pcsx2-0012`..`0016`, the owner's word of 2026-12-24;
+  docs/README.md). The in-play 3.0.3 profile is not taken: unproven on God of War.
+- malisx2: the malisx2 session's.
 
 ## For 1.14 (released 2026-12-21)
 

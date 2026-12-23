@@ -965,6 +965,21 @@ In master for 1.15, not released yet (VERSION says 1.15):
   1200-1500 MHz): +6.2 %. Jak and Daxter and Burnout 3, whose acquire does not
   wait, are the same; Jak's frame bit-identical. `PCSX2_VK_EARLY_ACQUIRE=1`
   brings the early acquire back.
+- PS2: "Exit And Save State" in the pause menu saves the game's resume state
+  (3.0.3's SDL frontend always stopped without saving), and a game started
+  from ES that has one asks first: Load State, Default Boot, Delete State or
+  Cancel, which goes back to ES (`pcsx2/patches/pcsx2-0012`, from upstream's
+  master of 2026-12-22, ported by the armsx2 session). Home+Start still closes
+  without saving. The pause menu: Select+X.
+- PS2: four more fixes from upstream's master of 2026-12-22 on 3.0.3 (the
+  armsx2 session): the VU1 thread with Instant VU1 off keeps a program's end
+  over a reset, a thread switch and a state load (`pcsx2-0013`), a SIF1
+  transfer that hung (`pcsx2-0014`), IOP code recompiled after the hard disk,
+  SPU2 or a TOC read writes over it (`pcsx2-0015`), CSO/ZSO images with a
+  short last frame read to the end (`pcsx2-0016`). Jak's frame bit-identical;
+  the speed within the stand's spread (Jak +0.2 %, God of War -0.6 %,
+  Burnout 3 -0.9 %). Upstream's master itself stays out: with a profile
+  trained the same way it was 2-3 % slower than 3.0.3 in Jak and God of War.
 
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in

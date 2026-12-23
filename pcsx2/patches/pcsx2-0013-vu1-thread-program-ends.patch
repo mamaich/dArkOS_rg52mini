@@ -1,0 +1,329 @@
+From: dArkOS RG52 Mini port
+Subject: VU1 thread: a reset runs no VU1, a switch or a state load keeps the program's end
+
+With Instant VU1 off (GameDB turns it off for some games, such as
+PaRappa the Rapper 2, Vampire Night and Athens 2004) and the VU1 thread
+(MTVU) on, VU1 is busy for the EE from a launch to the program's end:
+
+- every reset of microVU in that time ran VU1 on the EE thread while the
+  VU1 thread could be running it, and ended the busy time early. A reset
+  of VU0 comes with a change of the EE cycle rate, which 0007 makes when
+  a movie starts and ends;
+- switching the VU1 thread off in the busy time, or loading a state saved
+  in it with the thread off, ran VU1 on past the end of its program; a
+  state saved inside a program without the thread and loaded with it on
+  hung VIF1;
+- older states (AetherSX2's 0x9A2C) with VU1 busy after its program ended
+  ran VU1 on over its registers and memory after the load.
+
+The program is now finished at the switch, with the old settings, and
+the busy time ends with the switch and the load. The state's format is
+the same, and old states load.
+
+From ARMSX2 master (2026-12-22): 7eeb802b2, 64f99caee, 1658cb6c7. On
+3.0.3 vif1MtvuChanged() has no WriteCol (3.0.5's a92aa6a64); the rest as
+upstream.
+---
+
+ pcsx2/Gif_Unit.cpp                        |  7 +++----
+ pcsx2/MTVU.cpp                            |  9 ++++++++-
+ pcsx2/SaveState.cpp                       |  3 +++
+ pcsx2/SaveState.h                         |  1 +
+ pcsx2/SaveStateLegacy.cpp                 |  5 ++---
+ pcsx2/VMManager.cpp                       | 19 ++++++++++++++++++-
+ pcsx2/VU1micro.cpp                        | 20 ++++++++++++++++++++
+ pcsx2/VUmicro.h                           |  5 +++++
+ pcsx2/Vif.cpp                             |  3 +--
+ pcsx2/Vif.h                               |  3 ++-
+ pcsx2/arm64/microVU-arm64.cpp             | 21 +--------------------
+ pcsx2/arm64/microVU-arm64.h               |  4 +---
+ pcsx2/arm64/vuaot/microVU_VuAot-arm64.inl |  2 +-
+ 13 files changed, 66 insertions(+), 36 deletions(-)
+
+diff --git a/pcsx2/Gif_Unit.cpp b/pcsx2/Gif_Unit.cpp
+index c7c7f876..60a63609 100644
+--- a/pcsx2/Gif_Unit.cpp
++++ b/pcsx2/Gif_Unit.cpp
+@@ -271,13 +271,12 @@ bool SaveStateBase::gifPathFreeze(u32 path)
+ 
+ bool SaveStateBase::gifFreeze()
+ {
+-	bool mtvuMode = THREAD_VU1;
+ 	pxAssert(vu1Thread.IsDone());
+ 	MTGS::WaitGS();
+ 	if (!FreezeTag("Gif Unit"))
+ 		return false;
+ 
+-	Freeze(mtvuMode);
++	Freeze(m_vu1_thread);
+ 	Freeze(gifUnit.stat);
+ 	Freeze(gifUnit.gsSIGNAL);
+ 	Freeze(gifUnit.gsFINISH);
+@@ -286,10 +285,10 @@ bool SaveStateBase::gifFreeze()
+ 		return false;
+ 	if (!IsSaving())
+ 	{
+-		if (mtvuMode != THREAD_VU1)
++		if (m_vu1_thread != THREAD_VU1)
+ 		{
+ 			DevCon.Warning("gifUnit: MTVU Mode has switched between save/load state");
+-			// ToDo: gifUnit.SwitchMTVU(mtvuMode);
++			// ToDo: gifUnit.SwitchMTVU(m_vu1_thread);
+ 		}
+ 	}
+ 
+diff --git a/pcsx2/MTVU.cpp b/pcsx2/MTVU.cpp
+index 4cef5d63..c1cc03ff 100644
+--- a/pcsx2/MTVU.cpp
++++ b/pcsx2/MTVU.cpp
+@@ -82,7 +82,14 @@ bool SaveStateBase::mtvuFreeze()
+ 	Freeze(gsInterrupts);
+ 	if (!IsSaving())
+ 	{
+-		if (gsInterrupts & VU_Thread::InterruptFlagVUEBit)
++		// A save waits for the VU1 thread, so VU1 is in no program in a state saved with the thread on: the program has
++		// ended, or stands at a T stop that gsInterrupts holds. VU1 is busy for the EE until the event VU_MTVU_BUSY.
++		// States of format 0x9A2C have no such event, and have VU1 busy in games that turn the T stop on.
++		if (m_vu1_thread && !(cpuRegs.interrupt & (1 << VU_MTVU_BUSY)))
++			VU0.VI[REG_VPU_STAT].UL &= ~0x0100;
++
++		// Saved with the thread off, the state may be from inside a program, and an end in gsInterrupts is an older one's.
++		if (m_vu1_thread && (gsInterrupts & VU_Thread::InterruptFlagVUEBit))
+ 			vu1Thread.m_ends_seen = vu1Thread.m_ato_ends.load() - 1;
+ 		vu1Thread.mtvuInterrupts.store(gsInterrupts & ~VU_Thread::InterruptFlagVUEBit);
+ 	}
+diff --git a/pcsx2/SaveState.cpp b/pcsx2/SaveState.cpp
+index 23e14908..518ef0af 100644
+--- a/pcsx2/SaveState.cpp
++++ b/pcsx2/SaveState.cpp
+@@ -96,6 +96,8 @@ static void PostLoadPrep()
+ 	// The state brought its own EE cycle counter and IOP slice books.
+ 	IopThread::ResyncClocks();
+ 
++	vu1StateLoaded(); // starts VU1, so all that VU1 has must be loaded
++
+ 	if (VMManager::Internal::HasBootedELF())
+ 		R5900SymbolImporter.OnElfLoadedInMemory();
+ }
+@@ -106,6 +108,7 @@ static void PostLoadPrep()
+ SaveStateBase::SaveStateBase(VmStateBuffer& memblock)
+ 	: m_memory(memblock)
+ 	, m_version(g_SaveVersion)
++	, m_vu1_thread(THREAD_VU1)
+ {
+ }
+ 
+diff --git a/pcsx2/SaveState.h b/pcsx2/SaveState.h
+index b0d89bee..4854bf20 100644
+--- a/pcsx2/SaveState.h
++++ b/pcsx2/SaveState.h
+@@ -79,6 +79,7 @@ protected:
+ 	VmStateBuffer& m_memory;
+ 
+ 	u32 m_version = 0;		// version of the savestate being loaded.
++	bool m_vu1_thread;		// the VU1 thread was on when the state was saved. A load reads it in the "Gif Unit" block.
+ 
+ 	int m_idx = 0;			// current read/write index of the allocation
+ 
+diff --git a/pcsx2/SaveStateLegacy.cpp b/pcsx2/SaveStateLegacy.cpp
+index c51807c0..cf353a2b 100644
+--- a/pcsx2/SaveStateLegacy.cpp
++++ b/pcsx2/SaveStateLegacy.cpp
+@@ -936,10 +936,9 @@ bool SaveStateBase::FreezeInternalsLegacy(Error* error)
+ 	// freeze is unchanged since 0312e902 and handles the serialized host
+ 	// buffer pointer itself.
+ 	{
+-		bool mtvuMode = false;
+ 		if (!FreezeTag("Gif Unit"))
+ 			return false;
+-		Freeze(mtvuMode);
++		Freeze(m_vu1_thread);
+ 		Freeze(gifUnit.stat);
+ 		Freeze(gifUnit.gsSIGNAL);
+ 		u8 finishFired = 0; // layout per 0312e902:pcsx2/Gif_Unit.h GS_FINISH {bool}
+@@ -949,7 +948,7 @@ bool SaveStateBase::FreezeInternalsLegacy(Error* error)
+ 		Freeze(gifUnit.lastTranType);
+ 		if (!gifPathFreeze(GIF_PATH_1) || !gifPathFreeze(GIF_PATH_2) || !gifPathFreeze(GIF_PATH_3))
+ 			return false;
+-		if (mtvuMode != THREAD_VU1)
++		if (m_vu1_thread != THREAD_VU1)
+ 			DevCon.Warning("gifUnit: MTVU Mode has switched between save/load state");
+ 	}
+ 
+diff --git a/pcsx2/VMManager.cpp b/pcsx2/VMManager.cpp
+index 5209cc05..6d89fd8e 100644
+--- a/pcsx2/VMManager.cpp
++++ b/pcsx2/VMManager.cpp
+@@ -4149,6 +4149,22 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
+ 	}
+ 
+ 	Console.WriteLn("Updating CPU configuration...");
++
++	// The VU1 thread only starts programs, so when it is switched on the EE thread runs the one VU1 is in to its end. That
++	// is done with the old settings, which VU1's code and the cache file that new code goes to are for, and before
++	// ClearCPUExecutionCaches(), which drops both and VU1's place in the program.
++	const bool was_mtvu = old_config.Cpu.Recompiler.EnableVU1 && old_config.Speedhacks.vuThread;
++	if (!was_mtvu && THREAD_VU1)
++	{
++		const auto cpu = std::exchange(EmuConfig.Cpu, old_config.Cpu);
++		const auto speedhacks = std::exchange(EmuConfig.Speedhacks, old_config.Speedhacks);
++		const auto gamefixes = std::exchange(EmuConfig.Gamefixes, old_config.Gamefixes);
++		vu1Finish(false);
++		EmuConfig.Cpu = cpu;
++		EmuConfig.Speedhacks = speedhacks;
++		EmuConfig.Gamefixes = gamefixes;
++	}
++
+ 	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
+ 
+ 	// Before the code cache is thrown away below, so no emitted code and the
+@@ -4158,7 +4174,8 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
+ 	// The IOP thread mode may have changed with the rest.
+ 	IopThread::OnCpuConfigChanged();
+ 
+-	vif1MtvuChanged(old_config.Cpu.Recompiler.EnableVU1 && old_config.Speedhacks.vuThread);
++	// Before ClearCPUExecutionCaches() too: the VU1 thread may still be in the code that goes there.
++	vif1MtvuChanged(was_mtvu);
+ 
+ 	// The VU program cache toggle (EnableVUProgramCache, and EnableVUAot, which
+ 	// turns the cache on) is picked up by the mVUreset that ClearCPUExecutionCaches
+diff --git a/pcsx2/VU1micro.cpp b/pcsx2/VU1micro.cpp
+index 1fd817da..f7048156 100644
+--- a/pcsx2/VU1micro.cpp
++++ b/pcsx2/VU1micro.cpp
+@@ -105,6 +105,26 @@ void vu1ExecMicro(u32 addr)
+ 		CpuVU1->Execute(vu1RunCycles);
+ }
+ 
++// VU1 has run its program to the end, and is busy until the event VU_MTVU_BUSY only for the EE (Instant VU1 off). Without
++// the thread, busy means that the program has more to run, and nothing takes in the thread's ends.
++void vu1EndThreadProgram()
++{
++	vu1Thread.ReadVU1Ends();
++	if (cpuRegs.interrupt & (1 << VU_MTVU_BUSY))
++	{
++		cpuClearInt(VU_MTVU_BUSY);
++		VU0.VI[REG_VPU_STAT].UL &= ~0x0100;
++	}
++}
++
++void vu1StateLoaded()
++{
++	if (!THREAD_VU1)
++		vu1EndThreadProgram();
++	else if ((VU0.VI[REG_VPU_STAT].UL & 0x0100) && !(cpuRegs.interrupt & (1 << VU_MTVU_BUSY)))
++		vu1ExecMicro(-1); // saved without the thread (see mtvuFreeze), inside a program: the thread goes on with it
++}
++
+ void MTVUInterrupt()
+ {
+ 	VU0.VI[REG_VPU_STAT].UL &= ~0xFF00;
+diff --git a/pcsx2/VUmicro.h b/pcsx2/VUmicro.h
+index 9b08d6f3..44d79385 100644
+--- a/pcsx2/VUmicro.h
++++ b/pcsx2/VUmicro.h
+@@ -180,6 +180,11 @@ extern void vu0Finish();
+ extern void vu1Finish(bool add_cycles);
+ extern void vu1ResetRegs();
+ extern void vu1ExecMicro(u32 addr);
++// The program that the VU1 thread ran last is over for the EE too. For when the thread is off and VPU_STAT is from a
++// time when it was on.
++extern void vu1EndThreadProgram();
++// VPU_STAT came from a save state, which may have been saved with the VU1 thread on or off.
++extern void vu1StateLoaded();
+ /// VU1 microprograms started since the VM began, with the VU1 thread or without: the game's own VU1 load, which the
+ /// thread placement sampler reads once a window. Written by the EE thread only.
+ extern u64 g_vu1_programs;
+diff --git a/pcsx2/Vif.cpp b/pcsx2/Vif.cpp
+index fa4fb98a..42e89b2d 100644
+--- a/pcsx2/Vif.cpp
++++ b/pcsx2/Vif.cpp
+@@ -53,8 +53,7 @@ void vif1MtvuChanged(bool was_mtvu)
+ 	{
+ 		vu1Thread.WaitVU();
+ 		vif1.MaskRow = vu1Thread.vif.MaskRow;
+-		// Without MTVU nothing else takes in the VU thread's program ends.
+-		vu1Thread.ReadVU1Ends();
++		vu1EndThreadProgram();
+ 	}
+ }
+ 
+diff --git a/pcsx2/Vif.h b/pcsx2/Vif.h
+index eaebdce8..a55de04c 100644
+--- a/pcsx2/Vif.h
++++ b/pcsx2/Vif.h
+@@ -243,5 +243,6 @@ extern void vifMFIFOInterrupt();
+ 
+ // UNPACK in modes 2 and 3 advances VIF1's row registers in vif1 when VU1 runs on the EE thread and
+ // in the VU1 thread's copy under MTVU. Call after a settings change, with whether MTVU was on before,
+-// to carry the rows over to the side that now runs the unpacks.
++// to carry the rows over to the side that now runs the unpacks. If it was on, VU1's program is over
++// after this.
+ extern void vif1MtvuChanged(bool was_mtvu);
+diff --git a/pcsx2/arm64/microVU-arm64.cpp b/pcsx2/arm64/microVU-arm64.cpp
+index 05e8a259..12be72b6 100644
+--- a/pcsx2/arm64/microVU-arm64.cpp
++++ b/pcsx2/arm64/microVU-arm64.cpp
+@@ -1177,7 +1177,7 @@ void mVUGenerateModelStubs(mV)
+ }
+ 
+ // Resets Rec Data
+-void mVUreset(microVU& mVU, bool resetReserve, bool vu1Idle)
++void mVUreset(microVU& mVU, bool resetReserve)
+ {
+ 	EECycleRate::NoteVuReset(mVU.index);
+ 
+@@ -1213,25 +1213,6 @@ void mVUreset(microVU& mVU, bool resetReserve, bool vu1Idle)
+ 	// changes funnel through ClearCPUExecutionCaches → this reset.
+ 	mVUProgCache::Init(mVU);
+ 
+-	if (THREAD_VU1 && !vu1Idle)
+-	{
+-		DevCon.Warning("mVU Reset");
+-		// MTVU switched on during gameplay: finish the running VU1 program here.
+-		// Only a microVU1 with a dispatcher can be running one. At VM init the
+-		// busy bit can be left over from the previous VM (vuMemReset clears it
+-		// later, in SysMemory::Reset), and after a CPU thread session ended
+-		// microVU1's code memory is zeroes until VU1's own reset, which comes
+-		// after VU0's: calling into it was the SIGILL at the region's start.
+-		if (VU0.VI[REG_VPU_STAT].UL & 0x100)
+-		{
+-			if (CpuVU1 != &CpuMicroVU1 || microVU1.startFunct)
+-				CpuVU1->Execute(vu1RunCycles);
+-			else
+-				DevCon.Warning("mVU Reset: VU1 marked busy with no microVU1 dispatcher, not run");
+-		}
+-		VU0.VI[REG_VPU_STAT].UL &= ~0x100;
+-	}
+-
+ 	// Set up the code cache for vixl emission. Capacity deliberately runs
+ 	// mVUcacheSafeZone past prog.x86end, i.e. to the PHYSICAL end of the rec
+ 	// region: x86end is only the mVUcleanUp reset threshold, and the safe
+diff --git a/pcsx2/arm64/microVU-arm64.h b/pcsx2/arm64/microVU-arm64.h
+index c21565c1..7de59399 100644
+--- a/pcsx2/arm64/microVU-arm64.h
++++ b/pcsx2/arm64/microVU-arm64.h
+@@ -1399,9 +1399,7 @@ alignas(16) extern microVU microVU1;
+ extern void DumpVUState(u32 n, u32 pc);
+ 
+ extern void mVUclear(mV, u32, u32);
+-// `vu1Idle`: the caller is the thread that runs VU1, between two runs, so there is no program to
+-// finish first (the MTVU branch of mVUreset finishes a VU1 run in progress, for resets from the EE thread).
+-extern void mVUreset(microVU& mVU, bool resetReserve, bool vu1Idle = false);
++extern void mVUreset(microVU& mVU, bool resetReserve);
+ extern void* mVUblockFetch(microVU& mVU, u32 startPC, uptr pState);
+ extern void* mVUcompile(microVU& mVU, u32 startPC, uptr pState);
+ _mVUt extern void* mVUcompileJIT(u32 startPC, uptr ptr);
+diff --git a/pcsx2/arm64/vuaot/microVU_VuAot-arm64.inl b/pcsx2/arm64/vuaot/microVU_VuAot-arm64.inl
+index 01099078..ab5e3baf 100644
+--- a/pcsx2/arm64/vuaot/microVU_VuAot-arm64.inl
++++ b/pcsx2/arm64/vuaot/microVU_VuAot-arm64.inl
+@@ -473,7 +473,7 @@ void mVUvuAotRebuildIfDue()
+ 		return;
+ 	s_trip.resets.fetch_add(1, std::memory_order_relaxed);
+ 	Console.WriteLn(Color_StrongBlue, "vu-aot: resetting VU1: the regions that dropped the sticky byte of STATUS are rebuilt");
+-	mVUreset(microVU1, false, /*vu1Idle=*/true);
++	mVUreset(microVU1, false);
+ }
+ 
+ void vuAotResetStickyTripwire() { vuaot::live::ResetStickyTripwire(); }

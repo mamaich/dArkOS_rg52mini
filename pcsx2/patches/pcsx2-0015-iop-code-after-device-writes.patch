@@ -1,0 +1,113 @@
+From: dArkOS RG52 Mini port
+Subject: IOP: code that a hard disk, sound memory or TOC read lands on is compiled again
+
+The IOP recompiler has to forget the code it compiled from memory a
+device writes. A hard disk read arrives in pieces and a read of SPU2
+memory arrives after a delay, but both forgot the old code only when the
+DMA was started, so code compiled in between stayed. Reading a disc's
+table of contents never forgot it. All three now do so when the bytes are
+written.
+
+From ARMSX2 master (2026-12-22): e9a0cb312, with the helper it calls,
+iopMemClearCode() (from 17f0f075).
+---
+
+ pcsx2/CDVD/CDVD.cpp             | 1 +
+ pcsx2/DEV9/DEV9.cpp             | 2 ++
+ pcsx2/IopMem.cpp                | 6 ++++++
+ pcsx2/IopMem.h                  | 3 +++
+ pcsx2/SPU2/Dma.cpp              | 4 ++++
+ pcsx2/USB/qemu-usb/usb-ohci.cpp | 2 ++
+ 6 files changed, 18 insertions(+)
+
+diff --git a/pcsx2/CDVD/CDVD.cpp b/pcsx2/CDVD/CDVD.cpp
+index 18d4ba54..60178386 100644
+--- a/pcsx2/CDVD/CDVD.cpp
++++ b/pcsx2/CDVD/CDVD.cpp
+@@ -2347,6 +2347,7 @@ static void cdvdWrite04(u8 rt)
+ 			DevCon.WriteLn("CDGetToc Param[0]=%d, Param[1]=%d", cdvd.NCMDParamBuff[0], cdvd.NCMDParamBuff[1]);
+ 			//}
+ 			cdvdGetToc(iopPhysMem(HW_DMA3_MADR));
++			iopMemClearCode(HW_DMA3_MADR, 2048); // the longest table, a DVD's
+ 			cdvdSetIrq();
+ 			HW_DMA3_CHCR &= ~0x01000000;
+ 			psxDmaInterrupt(3);
+diff --git a/pcsx2/DEV9/DEV9.cpp b/pcsx2/DEV9/DEV9.cpp
+index 8d5a7598..36035886 100644
+--- a/pcsx2/DEV9/DEV9.cpp
++++ b/pcsx2/DEV9/DEV9.cpp
+@@ -431,6 +431,8 @@ void IOPReadFIFO()
+ 	{
+ 		std::memcpy(dev9.dma_iop_ptr + dev9.dma_iop_transfered, dev9.fifo + base, read);
+ 	}
++	// The drive fills the FIFO over time, so this can be long after psxDma8 started the DMA.
++	iopMemClearCode(static_cast<u32>(dev9.dma_iop_ptr - iopMem->Main) + dev9.dma_iop_transfered, read);
+ 
+ 	dev9.dma_iop_transfered += read;
+ 	dev9.fifo_bytes_read += read;
+diff --git a/pcsx2/IopMem.cpp b/pcsx2/IopMem.cpp
+index 9e3cb553..09195e78 100644
+--- a/pcsx2/IopMem.cpp
++++ b/pcsx2/IopMem.cpp
+@@ -655,6 +655,12 @@ bool iopMemSafeWriteBytes(u32 mem, const void* src, u32 size)
+ 	return true;
+ }
+ 
++void iopMemClearCode(u32 mem, u32 size)
++{
++	mem &= 0x1fffffff;
++	psxCpu->Clear(mem & ~3u, ((mem & 3) + size + 3) / 4);
++}
++
+ std::string iopMemReadString(u32 mem, int maxlen)
+ {
+ 	std::string ret;
+diff --git a/pcsx2/IopMem.h b/pcsx2/IopMem.h
+index 72dabc07..145a7708 100644
+--- a/pcsx2/IopMem.h
++++ b/pcsx2/IopMem.h
+@@ -79,6 +79,9 @@ extern int iopMemSafeCmpBytes(u32 mem, const void* src, u32 size);
+ extern bool iopMemSafeReadBytes(u32 mem, void* dst, u32 size);
+ extern bool iopMemSafeWriteBytes(u32 mem, const void* src, u32 size);
+ 
++// Compiled IOP code over [mem, mem + size) is thrown away: for a device that writes IOP memory itself.
++extern void iopMemClearCode(u32 mem, u32 size);
++
+ std::string iopMemReadString(u32 mem, int maxlen = 65536);
+ 
+ namespace IopMemory
+diff --git a/pcsx2/SPU2/Dma.cpp b/pcsx2/SPU2/Dma.cpp
+index 2dd1ba3e..c1ea8b25 100644
+--- a/pcsx2/SPU2/Dma.cpp
++++ b/pcsx2/SPU2/Dma.cpp
+@@ -378,6 +378,7 @@ void V_Core::FinishDMAread()
+ 		DMAPtr = (u16*)iopPhysMem(MADR);
+ 	}
+ 
++	const u16* const dest = DMARPtr;
+ 	const u32 buff1size = (buff1end - ActiveTSA);
+ 	memcpy(DMARPtr, GetMemPtr(ActiveTSA), buff1size * 2);
+ 	// Note on TSA's position after our copy finishes:
+@@ -434,6 +435,9 @@ void V_Core::FinishDMAread()
+ 	DMARPtr += TDA - ActiveTSA;
+ 	ReadSize -= TDA - ActiveTSA;
+ 
++	// The data arrives here, after the delay, and not when the DMA was started.
++	iopMemClearCode(static_cast<u32>(reinterpret_cast<const u8*>(dest) - iopMem->Main), static_cast<u32>(DMARPtr - dest) * 2);
++
+ 	// DMA Reads are done AFTER the delay, so to get the timing right we need to scheule one last DMA to catch IRQ's
+ 	if (ReadSize)
+ 		DMAICounter = std::min(ReadSize, (u32)0x100) * CYCLES_PER_WORD;
+diff --git a/pcsx2/USB/qemu-usb/usb-ohci.cpp b/pcsx2/USB/qemu-usb/usb-ohci.cpp
+index e44eb471..1d3fe806 100644
+--- a/pcsx2/USB/qemu-usb/usb-ohci.cpp
++++ b/pcsx2/USB/qemu-usb/usb-ohci.cpp
+@@ -299,6 +299,8 @@ __fi static int get_words(u32 addr, u16* buf, u32 num)
+ 	return 1;
+ }
+ 
++// The copies into IOP memory below do not throw away compiled IOP code: a driver reads into data buffers, not over code.
++
+ /* Put an array of dwords in to main memory */
+ __fi static int put_dwords(u32 addr, u32* buf, u32 num)
+ {
