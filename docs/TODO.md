@@ -130,6 +130,7 @@ and Dolphin (the ND Demo). Not yet built by an image build.
 | retroarch-next | bca42dd -> 09cedfc (master of 2026-12-23) | 182 commits, mostly the menu (procedural icons, dual image view, thumbnails), the overlay canvas, widgets and tasks; every one of our 12 patches applies as it is (`patch --dry-run`) | the third test build's smoke |
 | arqGBA | 6773f76 -> a4156f5 (main) | 5 commits: Arqulators 2579eab (the Game Boy: register writes in the middle of a line, the OAM bug, a line's first tile), the clock the same in every time zone and a Fixed Start clock source, a games-list name compare that read past its end | the third test build's smoke (Apotris) |
 | EasyRPG Player | 0.8.1.1 -> 0.8.2, liblcf 0.8.2 (2df84eb) | the 0.8.2 release; liblcf's master is its 0.8.2 tag | no RPG Maker game on the test card: built only |
+| AppleWin (sa2) | follows master, unpinned (christianhaitian's recipe): b218caa -> 21727fe at the time | 18 commits (2026-12-17..23): the ncurses frontend's scaling, sa2's audio, focus and refresh-rate fixes, imgui fixes. Found by the third test build's first attempt (2026-12-24 02:17), which stopped after 87 min: a context line of `AppleWinsa-patch-build-fix.patch` had changed (a comment in `utils.cpp`), so the patch is updated; built in the component sysroot (`cbx.sh applewinsa`, rc 0) | not run: the smoke has no Apple II game |
 
 Not taken:
 - arqN64: 2 commits after 1.9.3; still parked as slower (above).
