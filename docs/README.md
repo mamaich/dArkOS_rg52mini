@@ -980,6 +980,16 @@ In master for 1.15, not released yet (VERSION says 1.15):
   the speed within the stand's spread (Jak +0.2 %, God of War -0.6 %,
   Burnout 3 -0.9 %). Upstream's master itself stays out: with a profile
   trained the same way it was 2-3 % slower than 3.0.3 in Jak and God of War.
+- PS2: upstream's fixes of 2026-12-23 on 3.0.3 (the armsx2 session, the
+  owner's word of 2026-12-26): EE recompiler (manual blocks, a block ending at
+  a page's last word, DSRA32, LDL/LDR into their own base; `pcsx2-0017`), IOP
+  (GTE moves, a delay slot, BD; `pcsx2-0018`), a save-state slot keeps its
+  state until the new one is complete (`pcsx2-0019`), and quitting (SIGTERM,
+  Quit, Shut Down) waits while the game is writing its memory card, up to
+  15 s of play, then closes (`pcsx2-0020`; a paused game closes at once).
+  Burnout 3 -0.2 % against `pcsx2-0016` (noise), Jak +0.2 %, Jak's frame
+  bit-identical, SIGTERM to exit 0.9 s. Upstream's master of 2026-12-25 with
+  our patches was 2.4 % slower in Jak and 1.5 % in Burnout 3: not taken.
 
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in

@@ -1,0 +1,299 @@
+From: dArkOS RG52 Mini port
+Subject: EE recompiler: four fixes from ARMSX2 master (manual blocks, page end, DSRA32, LDL/LDR)
+
+- A block on a page that a game also writes data to compares its source
+  words with a copy each time it is entered. The copies shared 256 KB
+  with the trampolines for far calls and were given back only by a reset
+  of the whole code cache. A game that loads code next to its data (Jak 3
+  five seconds into its boot) filled them, and from then on every such
+  block compared word by word with about seven times the code. The copies
+  now go into the cold part of the code cache, which resets the cache
+  when it is full; the word by word check is gone. Upstream counted 5 %
+  fewer instructions for a boot of Jak 3.
+- A block with a forward branch in the last word of its page took in up
+  to a page more: the check for the page's end saw only the first word of
+  the next page, and the delay slot was there. Only the page a block
+  starts on is watched for new code. The block now ends as soon as it has
+  left its page.
+- DSRA32 in a delay slot is hoisted like the other shifts (the list had
+  function code 64 for it, which none can be; it is 63).
+- An LDL and LDR of the same doubleword into their own base register stay
+  two loads (one load gave a different value).
+
+From ARMSX2 master (2026-12-23): 5d75042b6, e580e0b51, 8de05213b,
+660f8a59c. On 3.0.3: the pool keeps GetLiteral, which 3.0.3 still has,
+and loses only GetBlob; the page's end is checked in the scan loop of
+recRecompile, as 3.0.3 has no follows_di (upstream's aed31383b and
+9bf4c0995, which rework that loop for DI, are not taken).
+---
+ pcsx2/arm64/AsmHelpers.cpp    |  14 ----
+ pcsx2/arm64/AsmHelpers.h      |   3 -
+ pcsx2/arm64/iR5900-arm64.cpp  | 153 +++++++++++++++++++-----------------------
+ pcsx2/arm64/recVTLB-arm64.cpp |   5 +-
+ 4 files changed, 73 insertions(+), 102 deletions(-)
+
+diff --git a/pcsx2/arm64/AsmHelpers.cpp b/pcsx2/arm64/AsmHelpers.cpp
+index 9d36f9891..fd29a306b 100644
+--- a/pcsx2/arm64/AsmHelpers.cpp
++++ b/pcsx2/arm64/AsmHelpers.cpp
+@@ -746,20 +746,6 @@ u8* ArmConstantPool::GetLiteral(const u8* bytes, size_t len)
+ 	return GetLiteral(table_u128);
+ }
+ 
+-u8* ArmConstantPool::GetBlob(const u8* bytes, size_t len)
+-{
+-	const u32 offset = Common::AlignUpPow2(m_used, 8);
+-	if (offset + len > m_capacity)
+-		return nullptr;
+-
+-	u8* const blob_ptr = &m_base_ptr[offset];
+-	HostSys::BeginCodeWriteRange(blob_ptr, len);
+-	std::memcpy(armGetWritableCodePtr(blob_ptr), bytes, len);
+-	HostSys::EndCodeWriteRange(blob_ptr, len);
+-	m_used = offset + static_cast<u32>(len);
+-	return blob_ptr;
+-}
+-
+ void ArmConstantPool::EmitLoadLiteral(const vixl::aarch64::CPURegister& reg, const u8* literal) const
+ {
+ 	armMoveAddressToReg(RXVIXLSCRATCH, literal);
+diff --git a/pcsx2/arm64/AsmHelpers.h b/pcsx2/arm64/AsmHelpers.h
+index d58c2bac7..6bd9b0fbc 100644
+--- a/pcsx2/arm64/AsmHelpers.h
++++ b/pcsx2/arm64/AsmHelpers.h
+@@ -463,9 +463,6 @@ public:
+ 	u8* GetLiteral(u64 value);
+ 	u8* GetLiteral(const u128& value);
+ 	u8* GetLiteral(const u8* bytes, size_t len);
+-	// Contiguous 8-aligned copy of an arbitrary-length blob (no dedup).
+-	// Returns nullptr when the pool is full — callers must have a fallback.
+-	u8* GetBlob(const u8* bytes, size_t len);
+ 
+ 	void EmitLoadLiteral(const vixl::aarch64::CPURegister& reg, const u8* literal) const;
+ 
+diff --git a/pcsx2/arm64/iR5900-arm64.cpp b/pcsx2/arm64/iR5900-arm64.cpp
+index 3d2589e3d..7114a4c23 100644
+--- a/pcsx2/arm64/iR5900-arm64.cpp
++++ b/pcsx2/arm64/iR5900-arm64.cpp
+@@ -197,6 +197,8 @@ static u8* recPtrEnd = nullptr;
+ // measured as +5.4% EErec icache-miss density. The arena stays inside the EE
+ // rec region, so fastmem fault range checks and perf bucketing are unaffected.
+ // Bump-allocated; recycled only by the full cache reset, like block memory.
++// It also holds the source words that manual blocks compare themselves with
++// (recKeepSourceWords).
+ static u8* s_coldBase = nullptr;
+ // Where blocks start: the dispatchers and stubs recResetRaw generates come
+ // first. For the crash post-mortem.
+@@ -3834,8 +3836,8 @@ bool TrySwapDelaySlot(u32 rs, u32 rt, u32 rd, bool allow_loadstore)
+ 				case 58: // DSRL
+ 				case 59: // DSRA
+ 				case 60: // DSLL32
+-				case 62: // DSRL31
+-				case 64: // DSRA32
++				case 62: // DSRL32
++				case 63: // DSRA32
+ 				{
+ 					if ((rs != 0 && rs == opcode_rd) || (rt != 0 && rt == opcode_rd) || (rd != 0 && (rd == opcode_rs || rd == opcode_rt)))
+ 						goto is_unsafe;
+@@ -4142,6 +4144,21 @@ static void dyna_page_reset(u32 start, u32 sz)
+ 	mmap_MarkCountedRamPage(start);
+ }
+ 
++// Copies a block's source words into the cold arena, for the check at its entry.
++// The copy lives as long as the block: the reset that drops the blocks empties the
++// arena, and a full arena brings that reset about before the next compile
++// (recRecompile). The slop behind s_coldPtrEnd holds the last one, a page and a
++// delay slot at most.
++static const u8* recKeepSourceWords(const void* words, u32 bytes)
++{
++	u8* const copy = reinterpret_cast<u8*>(Common::AlignUpPow2(reinterpret_cast<uptr>(s_coldPtr), 8));
++	HostSys::BeginCodeWriteRange(copy, bytes);
++	std::memcpy(armGetWritableCodePtr(copy), words, bytes);
++	HostSys::EndCodeWriteRange(copy, bytes);
++	s_coldPtr = copy + bytes;
++	return copy;
++}
++
+ // Self-modifying code detection — generates inline memory comparison checks
+ // for blocks in manually-protected pages, and sets up page protection for new pages.
+ // Port of x86 memory_protect_recompiled_code(). Returns true when the block
+@@ -4176,80 +4193,53 @@ static bool memory_protect_recompiled_code(u32 startpc, u32 size)
+ 			armAsm->Mov(a64::w1, inpage_sz / 4);
+ 
+ 			// FX-03a fast compare (a hoisted-base wide compare, 16 bytes a
+-			// step): snapshot the source words into the constant pool,
+-			// hoist both base addresses once, then Ldp 16-byte pairs through
+-			// a single Cmp/Ccmp flag chain with ONE exit branch. ~1.3
+-			// insns/word vs ~8 for the per-word fallback below. Post-index
+-			// addressing dodges the Ldp imm7 range limit on page-size blocks.
+-			// The snapshot must be OUR frozen copy — comparing against
+-			// recRAMCopy would alias later recompiles of overlapping blocks.
+-			const u8* expected_blob = armConstantPool ?
+-				armConstantPool->GetBlob((const u8*)PSM(inpage_ptr), inpage_sz) : nullptr;
+-			if (expected_blob)
++			// step): keep a copy of the source words, hoist both base addresses
++			// once, then Ldp 16-byte pairs through a single Cmp/Ccmp flag chain
++			// with ONE exit branch, ~1.3 insns/word. Post-index addressing
++			// dodges the Ldp imm7 range limit on page-size blocks. The copy
++			// must be OUR frozen one — comparing against recRAMCopy would alias
++			// later recompiles of overlapping blocks.
++			const u8* const expected_words = recKeepSourceWords(PSM(inpage_ptr), inpage_sz);
++
++			// Clobbers x2/x3/x8/x9/x10/x17 — all dead at block head
++			// (w0/w1 hold the discard args and are untouched).
++			armMoveAddressToReg(RSCRATCHADDR, (void*)PSM(inpage_ptr));
++			armMoveAddressToReg(RXSCRATCH, expected_words);
++			u32 rem = inpage_sz;
++			bool first = true;
++			while (rem >= 16)
+ 			{
+-				// Clobbers x2/x3/x8/x9/x10/x17 — all dead at block head
+-				// (w0/w1 hold the discard args and are untouched).
+-				armMoveAddressToReg(RSCRATCHADDR, (void*)PSM(inpage_ptr));
+-				armMoveAddressToReg(RXSCRATCH, expected_blob);
+-				u32 rem = inpage_sz;
+-				bool first = true;
+-				while (rem >= 16)
+-				{
+-					armAsm->Ldp(a64::x9, a64::x10, a64::MemOperand(RSCRATCHADDR, 16, a64::PostIndex));
+-					armAsm->Ldp(a64::x2, a64::x3, a64::MemOperand(RXSCRATCH, 16, a64::PostIndex));
+-					if (first)
+-						armAsm->Cmp(a64::x9, a64::x2);
+-					else
+-						armAsm->Ccmp(a64::x9, a64::x2, a64::NoFlag, a64::eq);
+-					armAsm->Ccmp(a64::x10, a64::x3, a64::NoFlag, a64::eq);
+-					first = false;
+-					rem -= 16;
+-				}
+-				if (rem >= 8)
+-				{
+-					armAsm->Ldr(a64::x9, a64::MemOperand(RSCRATCHADDR, 8, a64::PostIndex));
+-					armAsm->Ldr(a64::x2, a64::MemOperand(RXSCRATCH, 8, a64::PostIndex));
+-					if (first)
+-						armAsm->Cmp(a64::x9, a64::x2);
+-					else
+-						armAsm->Ccmp(a64::x9, a64::x2, a64::NoFlag, a64::eq);
+-					first = false;
+-					rem -= 8;
+-				}
+-				if (rem)
+-				{
+-					armAsm->Ldr(a64::w9, a64::MemOperand(RSCRATCHADDR));
+-					armAsm->Ldr(a64::w2, a64::MemOperand(RXSCRATCH));
+-					if (first)
+-						armAsm->Cmp(a64::w9, a64::w2);
+-					else
+-						armAsm->Ccmp(a64::w9, a64::w2, a64::NoFlag, a64::eq);
+-				}
+-				armEmitCondBranch(a64::ne, DispatchBlockDiscard);
++				armAsm->Ldp(a64::x9, a64::x10, a64::MemOperand(RSCRATCHADDR, 16, a64::PostIndex));
++				armAsm->Ldp(a64::x2, a64::x3, a64::MemOperand(RXSCRATCH, 16, a64::PostIndex));
++				if (first)
++					armAsm->Cmp(a64::x9, a64::x2);
++				else
++					armAsm->Ccmp(a64::x9, a64::x2, a64::NoFlag, a64::eq);
++				armAsm->Ccmp(a64::x10, a64::x3, a64::NoFlag, a64::eq);
++				first = false;
++				rem -= 16;
+ 			}
+-			else
++			if (rem >= 8)
+ 			{
+-				// Pool full — per-word fallback (the original emission).
+-				u32 lpc = inpage_ptr;
+-				u32 stg = inpage_sz;
+-
+-				while (stg > 0)
+-				{
+-					const u32 expected = *(u32*)PSM(lpc);
+-
+-					// Load current memory word
+-					armMoveAddressToReg(RSCRATCHADDR, (void*)PSM(lpc));
+-					armAsm->Ldr(RWSCRATCH, a64::MemOperand(RSCRATCHADDR));
+-
+-					// Compare with compile-time snapshot
+-					armAsm->Mov(a64::w9, expected);
+-					armAsm->Cmp(RWSCRATCH, a64::w9);
+-					armEmitCondBranch(a64::ne, DispatchBlockDiscard);
+-
+-					stg -= 4;
+-					lpc += 4;
+-				}
++				armAsm->Ldr(a64::x9, a64::MemOperand(RSCRATCHADDR, 8, a64::PostIndex));
++				armAsm->Ldr(a64::x2, a64::MemOperand(RXSCRATCH, 8, a64::PostIndex));
++				if (first)
++					armAsm->Cmp(a64::x9, a64::x2);
++				else
++					armAsm->Ccmp(a64::x9, a64::x2, a64::NoFlag, a64::eq);
++				first = false;
++				rem -= 8;
++			}
++			if (rem)
++			{
++				armAsm->Ldr(a64::w9, a64::MemOperand(RSCRATCHADDR));
++				armAsm->Ldr(a64::w2, a64::MemOperand(RXSCRATCH));
++				if (first)
++					armAsm->Cmp(a64::w9, a64::w2);
++				else
++					armAsm->Ccmp(a64::w9, a64::w2, a64::NoFlag, a64::eq);
+ 			}
++			armEmitCondBranch(a64::ne, DispatchBlockDiscard);
+ 
+ 			// Counted blocks: track how often this block runs. If the counter overflows,
+ 			// reset the page to write-protected mode (faster than manual checks).
+@@ -4310,11 +4300,9 @@ static void recReserve()
+ {
+ 	Console.WriteLn(Color_Green, "EE: ARM64 Recompiler reserved.");
+ 
+-	// 256KB: the FX-03a manual-check snapshots are blobs, not dedup'd
+-	// literals — a manual-heavy title banks ~70-80KB of them per rec
+-	// generation (SotC 17k words, UYA 19k). Overflow falls back to the
+-	// per-word check emission, so this is a soft ceiling.
+-	const u32 poolSize = 262144;
++	// The pool holds one trampoline for each C function that is out of a
++	// direct call's reach.
++	const u32 poolSize = _64kb;
+ 	u8* poolBase = SysMemory::GetEERecEnd() - poolSize;
+ 	s_eeConstantPool.Init(poolBase, poolSize);
+ 
+@@ -4402,9 +4390,7 @@ static void recResetRaw()
+ 		_cpuRegistersPack.byteRamp[i] = i;
+ 
+ 	// Full reset regenerates every block and dispatcher, so nothing can
+-	// reference old pool content — drop it. Required since FX-03a: the
+-	// manual-check snapshot blobs are not dedup'd, so without this the pool
+-	// grows monotonically across resets into permanent per-word fallback.
++	// reference old pool content — drop it.
+ 	s_eeConstantPool.Reset();
+ 
+ 	armSetAsmPtr(SysMemory::GetEERec(), SysMemory::GetEERecEnd() - SysMemory::GetEERec(), &s_eeConstantPool);
+@@ -5443,9 +5429,10 @@ static void recRecompile(const u32 startpc)
+ 			s_nEndBlock = i;
+ 			break;
+ 		}
+-
+-		// 4K page boundary
+-		if (i != startpc && (i & 0xffc) == 0)
++		// Only the page a block starts on is watched for new code
++		// (memory_protect_recompiled_code). A delay slot can
++		// lie on the next one. The block ends behind it.
++		if (((i ^ startpc) & ~0xfffu) != 0)
+ 		{
+ 			s_nEndBlock = i;
+ 			break;
+diff --git a/pcsx2/arm64/recVTLB-arm64.cpp b/pcsx2/arm64/recVTLB-arm64.cpp
+index 8f17a05ec..13f7ab950 100644
+--- a/pcsx2/arm64/recVTLB-arm64.cpp
++++ b/pcsx2/arm64/recVTLB-arm64.cpp
+@@ -1374,8 +1374,9 @@ static void recUnalignedLoadDouble(bool is_ldl)
+ 	// peeks it, pc is this load's fastmem-backpatch key, and pc < block-end
+ 	// confirms the partner is in-block (so the flag is consumed this block). Gated
+ 	// off faulting PCs (pc here, pc+4 = the partner) so the proven single-op
+-	// backpatch path is taken whenever either previously faulted.
+-	if (!g_recompilingDelaySlot && CHECK_FASTMEM && pc < recCurrentBlockEndPC() &&
++	// backpatch path is taken whenever either previously faulted. A pair that loads
++	// into its own base is left alone: its second half loads from the new base.
++	if (!g_recompilingDelaySlot && CHECK_FASTMEM && _Rt_ != _Rs_ && pc < recCurrentBlockEndPC() &&
+ 		!vtlb_IsFaultingPC(pc) && !vtlb_IsFaultingPC(pc + 4))
+ 	{
+ 		const u32 partner = memRead32(pc);

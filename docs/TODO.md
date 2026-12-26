@@ -32,7 +32,10 @@ Dolphin 9548f1e, retroarch-next 09cedfc, arqGBA a4156f5, EasyRPG 0.8.2), the thi
 ARMSX2's upstream fixes of 2026-12-22 ported to 3.0.3 (`pcsx2-0012`..`0016`,
 the armsx2 session, checked on the console 2026-12-24: Exit And Save State
 saves and a game from ES offers its resume state; the VU1 thread, SIF1, IOP
-code, CSO). For the smoke: in a PS2 game Select+X, Close Game, Exit And Save
+code, CSO), and the next ones of 2026-12-23 (`pcsx2-0017`..`0020`, the owner's
+word of 2026-12-26: EE and IOP recompiler fixes, a save-state slot kept until the new
+state is complete, quitting waits up to 15 s while the game writes its memory card;
+Burnout 3 -0.2 % against `0016`, noise, Jak's frame bit for bit). For the smoke: in a PS2 game Select+X, Close Game, Exit And Save
 State, then the game again from ES: the question; Cancel goes back to ES.
 Azahar's profile was trained before 072 and
 073 (their functions in `memory.cpp` get none): train it again before the
@@ -140,6 +143,9 @@ Not taken:
   than 3.0.3 in Jak and God of War (the armsx2 session, 2026-12-23). Its useful fixes
   are ported to 3.0.3 instead (`pcsx2-0012`..`0016`, the owner's word of 2026-12-24;
   docs/README.md). The in-play 3.0.3 profile is not taken: unproven on God of War.
+  Master of 2026-12-25 (cae5f600e) with our patches, both without a profile, against
+  3.0.3 with `0002`..`0011`: Jak -2.4 %, Burnout 3 -1.5 % (the armsx2 session,
+  2026-12-26); its fixes of 2026-12-23 are ported instead (`pcsx2-0017`..`0020`).
 - malisx2: the malisx2 session's.
 
 ## Upstream updates for 1.15, third round (2026-12-26, the owner: take them; test on the console minimally or not at all)

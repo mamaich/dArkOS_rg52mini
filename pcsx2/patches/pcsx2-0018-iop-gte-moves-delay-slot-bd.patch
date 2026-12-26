@@ -1,0 +1,81 @@
+From: dArkOS RG52 Mini port
+Subject: IOP: GTE moves, SYSCALL and BREAK in a delay slot, the BD flag
+
+- MFC2 and CFC2 (moves from the GTE) replace a constant the recompiler
+  had in the target register; it went on using the constant behind them.
+- A SYSCALL or BREAK in a delay slot names its branch in EPC and sets BD
+  wherever the slot was compiled, not only on the taken side of a
+  conditional branch.
+- An exception outside a delay slot clears BD in Cause. It was set and
+  never cleared.
+
+Only PS1 software uses the GTE, and upstream knows of no game that
+depends on the other two.
+
+From ARMSX2 master (2026-12-23): 84814e80d, 8df4ca4de, fe0ebbcfd, as
+upstream. Its 93e093f20 (the same for the IOP interpreter) is not taken:
+the interpreter's loop in 3.0.3 is a different one, and the recompiler
+runs the IOP here.
+---
+ pcsx2/R3000A.cpp                    | 4 ++--
+ pcsx2/arm64/iR3000A-arm64.cpp       | 4 ++--
+ pcsx2/arm64/iR3000Atables-arm64.cpp | 9 ++++++++-
+ 3 files changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/pcsx2/R3000A.cpp b/pcsx2/R3000A.cpp
+index fb453fe65..8f7577506 100644
+--- a/pcsx2/R3000A.cpp
++++ b/pcsx2/R3000A.cpp
+@@ -70,8 +70,8 @@ void psxException(u32 code, u32 bd)
+ {
+ //	PSXCPU_LOG("psxException %x: %x, %x", code, psxHu32(0x1070), psxHu32(0x1074));
+ 	//Console.WriteLn("!! psxException %x: %x, %x", code, psxHu32(0x1070), psxHu32(0x1074));
+-	// Set the Cause
+-	psxRegs.CP0.n.Cause &= ~0x7f;
++	// Set the Cause. The top bit says whether this exception is in a delay slot.
++	psxRegs.CP0.n.Cause &= ~0x8000007f;
+ 	psxRegs.CP0.n.Cause |= code;
+ 
+ 	// Set the EPC & PC
+diff --git a/pcsx2/arm64/iR3000A-arm64.cpp b/pcsx2/arm64/iR3000A-arm64.cpp
+index 3053920b9..ccc5af7a7 100644
+--- a/pcsx2/arm64/iR3000A-arm64.cpp
++++ b/pcsx2/arm64/iR3000A-arm64.cpp
+@@ -1292,7 +1292,7 @@ void rpsxSYSCALL()
+ 	_psxFlushCall(FLUSH_NODESTROY);
+ 
+ 	armAsm->Mov(RWARG1, 0x20);
+-	armAsm->Mov(RWARG2, psxbranch == 1 ? 1 : 0);
++	armAsm->Mov(RWARG2, s_recompilingDelaySlot);
+ 	armEmitCall((void*)psxException);
+ 
+ 	// psxException unconditionally rewrites pc to the exception vector
+@@ -1315,7 +1315,7 @@ void rpsxBREAK()
+ 	_psxFlushCall(FLUSH_NODESTROY);
+ 
+ 	armAsm->Mov(RWARG1, 0x24);
+-	armAsm->Mov(RWARG2, psxbranch == 1 ? 1 : 0);
++	armAsm->Mov(RWARG2, s_recompilingDelaySlot);
+ 	armEmitCall((void*)psxException);
+ 
+ 	// See rpsxSYSCALL — pc always changed, dispatch unconditionally.
+diff --git a/pcsx2/arm64/iR3000Atables-arm64.cpp b/pcsx2/arm64/iR3000Atables-arm64.cpp
+index b88e330f0..ddb4b7ab8 100644
+--- a/pcsx2/arm64/iR3000Atables-arm64.cpp
++++ b/pcsx2/arm64/iR3000Atables-arm64.cpp
+@@ -1246,7 +1246,14 @@ static void rpsxSPECIAL() { rpsxSPC[_Funct_](); }
+ static void rpsxREGIMM() { rpsxREG[_Rt_](); }
+ static void rpsxCOP0() { rpsxCP0[_Rs_](); }
+ static void rpsxCOP2() { rpsxCP2[_Funct_](); }
+-static void rpsxBASIC() { rpsxCP2BSC[_Rs_](); }
++static void rpsxBASIC()
++{
++	rpsxCP2BSC[_Rs_]();
++
++	// MFC2 and CFC2 write rt in C, so a constant known for it no longer holds.
++	if (_Rt_ && (_Rs_ == 0 || _Rs_ == 2))
++		PSX_DEL_CONST(_Rt_);
++}
+ 
+ static void rpsxNULL()
+ {

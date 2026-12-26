@@ -1,0 +1,315 @@
+From: dArkOS RG52 Mini port
+Subject: SDL frontend: quitting waits for a save to the memory card
+
+SIGTERM, Quit Application and the Shut Down Virtual Machine hotkey
+stopped the game at once, also in the middle of a save to the memory
+card, which can damage the card. The game now runs on until it has
+written its card (until 60 frames pass without a write; Gran Turismo 4
+leaves up to 45 between the parts of one save), at most 15 seconds, and
+a message says so. A paused game: a signal ends it at once; the hotkeys
+wait until the player resumes it and it has saved, and the message (also
+a toast over Big Picture's pause menu) says so.
+
+The signal handler now only sets the flag (0009 set Stopping there); the
+CPU thread stops the game at its next input poll, which also runs while
+the game is paused or in Big Picture.
+
+Select+Start (killer_daemon) does not get the wait yet: it sends SIGKILL
+right behind SIGTERM. A killer_daemon that waits for the program to end
+before SIGKILL gives it.
+
+From ARMSX2 master (2026-12-23): d12bc601b, 473e6e158, 033c694cc,
+fbecbb322, fae628024, b46bfca5a, 15f5adce9, 6ce63faf3. By hand: 3.0.3 has
+no Session.cpp, so the wait (CardWait) and its message are in Main.cpp;
+MemcardBusy::IsWriting() as upstream.
+---
+ pcsx2-sdl/Main.cpp | 155 ++++++++++++++++++++++++++++++++++++++++++++++++-----
+ pcsx2/SIO/Sio.cpp  |  12 ++++-
+ pcsx2/SIO/Sio.h    |   2 +
+ 3 files changed, 155 insertions(+), 14 deletions(-)
+
+diff --git a/pcsx2-sdl/Main.cpp b/pcsx2-sdl/Main.cpp
+index a1bfb51f0..68cbcc7c3 100644
+--- a/pcsx2-sdl/Main.cpp
++++ b/pcsx2-sdl/Main.cpp
+@@ -52,6 +52,7 @@
+ #include <unistd.h>
+ #endif
+ 
++#include "IconsPromptFont.h"
+ #include "fmt/format.h"
+ 
+ #include "common/Assertions.h"
+@@ -82,6 +83,7 @@
+ #include "pcsx2/MTGS.h"
+ #include "pcsx2/PerformanceMetrics.h"
+ #include "pcsx2/SIO/Pad/Pad.h"
++#include "pcsx2/SIO/Sio.h"
+ #include "pcsx2/VMManager.h"
+ #ifdef ENABLE_OPENGL
+ #include "pcsx2/GS/Renderers/OpenGL/GLContext.h"
+@@ -130,6 +132,54 @@ namespace Pcsx2SDL
+ 		};
+ 		std::atomic<Answer> m_answer{Answer::None};
+ 	};
++
++	/// Holds back a stop while the game writes a memory card, so that its save is not cut short. CPU thread.
++	class CardWait
++	{
++	public:
++		using Clock = std::chrono::steady_clock;
++
++		/// A game that goes on writing for longer is stopped all the same: a firmware may end the program by force.
++		static constexpr std::chrono::seconds LIMIT{15};
++
++		enum class State
++		{
++			/// Nothing holds the stop back.
++			None,
++			/// The game runs and gets on with its save.
++			Saving,
++			/// The game was paused in the middle of its save. The stop follows once it has been resumed and has saved.
++			Paused,
++		};
++
++		/// Asked at every frame once the game is to stop. `writing` is MemcardBusy::IsWriting(), not IsBusy(): a firmware gives
++		/// the program a few seconds to end, and the resume state is written after the wait. `running`: the game runs, not
++		/// paused. `waits_for_resume`: a pause holds the stop until the player resumes the game, whether he paused it before or
++		/// during the wait. Without it nothing waits for a paused game: it does not get on with its save.
++		State Update(bool writing, bool running, bool waits_for_resume, Clock::time_point now)
++		{
++			if (running && m_state != State::Saving)
++				m_since = now;
++
++			if (writing && running && now - m_since < LIMIT)
++				m_state = State::Saving;
++			else if (writing && !running && waits_for_resume)
++				m_state = State::Paused;
++			else
++				m_state = State::None;
++			return m_state;
++		}
++
++		State GetState() const { return m_state; }
++
++	private:
++		State m_state = State::None;
++		Clock::time_point m_since; // when the game last began to run in the Saving state
++	};
++
++	/// GS thread, when `state` is a new one: tells the player what a stop waits for, over the game and over an open window of
++	/// Big Picture. None takes back what was said, as the game closes.
++	static void ShowCardWait(CardWait::State state);
+ } // namespace Pcsx2SDL
+ 
+ // Settings persistence (INI on disk).
+@@ -142,6 +192,17 @@ static std::atomic<bool> s_shutdown_requested{false};
+ // Whether the stop of the running game saves a resume state: Big Picture's "Exit And Save State" asks for one.
+ static Pcsx2SDL::StopRequest s_stop_request;
+ 
++// How a stop waits for a game that writes its memory card. CPU thread.
++static Pcsx2SDL::CardWait s_card_wait;
++
++// The program ends although the player has paused the game during that wait: the system asks for it, or the player, who
++// was told that what is not saved is lost.
++static std::atomic<bool> s_exit_while_paused{false};
++
++// The Shut Down Virtual Machine hotkey was pressed while the game wrote its memory card: the stop follows the save.
++// The value is the answer for s_stop_request. CPU thread.
++static std::optional<bool> s_hotkey_stop;
++
+ // Display mode requested via --fullscreen-mode (0 = let the renderer pick the
+ // display's preferred mode).
+ static u32 s_requested_width = 0;
+@@ -412,9 +473,11 @@ bool Pcsx2SDL::ParseCommandLineArgs(int argc, char* argv[], VMBootParameters& pa
+ 
+ static void HandleSignal(int)
+ {
++	// The CPU thread handles the request at the next input poll or idle wakeup: a game that writes its memory card
++	// finishes the save first (at most CardWait::LIMIT), a paused one stops at once.
++	static_assert(std::atomic<bool>::is_always_lock_free);
++	s_exit_while_paused.store(true, std::memory_order_release);
+ 	s_shutdown_requested.store(true, std::memory_order_release);
+-	if (VMManager::HasValidVM())
+-		VMManager::SetState(VMState::Stopping);
+ }
+ 
+ void Pcsx2SDL::InstallSignalHandler()
+@@ -843,11 +906,65 @@ void Pcsx2SDL::DrainCPUThreadQueue()
+ 	}
+ }
+ 
++// Whether a stop by a signal or a hotkey, asked for now or before, waits for the game to finish its save. CPU thread.
++static bool StopWaitsForMemoryCard()
++{
++	using State = Pcsx2SDL::CardWait::State;
++	const State before = s_card_wait.GetState();
++	const bool running = (VMManager::GetState() == VMState::Running);
++	const State state = s_card_wait.Update(MemcardBusy::IsWriting(), running, !s_exit_while_paused.load(std::memory_order_acquire),
++		Pcsx2SDL::CardWait::Clock::now());
++	if (state != before && state != State::None)
++		MTGS::RunOnGSThread([state]() { Pcsx2SDL::ShowCardWait(state); });
++	return state != State::None;
++}
++
++// Whether the last toast of ShowCardWait() has not been taken back. GS thread.
++static bool s_card_wait_toast = false;
++
++void Pcsx2SDL::ShowCardWait(CardWait::State state)
++{
++	static constexpr const char* KEY = "StopWaitsForMemoryCard";
++
++	if (std::exchange(s_card_wait_toast, false))
++		ImGuiFullscreen::ClearToast();
++	if (state == CardWait::State::None)
++	{
++		Host::RemoveKeyedOSDMessage(KEY);
++		return;
++	}
++
++	const bool saving = (state == CardWait::State::Saving);
++	const char* const message = saving ?
++		"The game is saving to the memory card. It closes when that is done." :
++		"The game is paused while it saves to the memory card. Resume it, and it closes when that is done.";
++	// A paused game waits for the player, however long he takes. The next state takes the message back.
++	const float duration = saving ? Host::OSD_WARNING_DURATION : 24.0f * 3600.0f;
++	Host::AddIconOSDMessage(KEY, ICON_PF_MEMORY_CARD, message, duration);
++
++	// Big Picture draws toasts over its open windows, but no messages.
++	if (FullscreenUI::HasActiveWindow())
++	{
++		ImGuiFullscreen::ShowToast(ICON_PF_MEMORY_CARD, message, duration);
++		s_card_wait_toast = true;
++	}
++
++	// Until Big Picture has been opened once, nothing is presented while a game is paused. One frame would not do: a
++	// message fades in.
++	if (state == CardWait::State::Paused)
++		MTGS::SetRunIdle(true);
++}
++
+ void Host::PumpMessagesOnCPUThread()
+ {
+-	// Honour SIGTERM / SIGINT picked up by the signal handler.
+-	if (s_shutdown_requested.load(std::memory_order_acquire) && VMManager::HasValidVM())
++	// A stop asked for by SIGTERM / SIGINT (the signal handler), the Quit Application hotkey or the Shut Down hotkey.
++	const bool stop = s_hotkey_stop.has_value() || s_shutdown_requested.load(std::memory_order_acquire);
++	if (stop && VMManager::HasValidVM() && !StopWaitsForMemoryCard())
++	{
++		if (s_hotkey_stop.has_value())
++			s_stop_request.Ask(s_hotkey_stop.value());
+ 		VMManager::SetState(VMState::Stopping);
++	}
+ 
+ 	Pcsx2SDL::DrainCPUThreadQueue();
+ }
+@@ -1007,9 +1124,10 @@ void Host::SetFullscreen(bool enabled)
+ 
+ void Host::RequestExitApplication(bool allow_confirm)
+ {
++	// PumpMessagesOnCPUThread() stops the game.
++	if (!allow_confirm)
++		s_exit_while_paused.store(true, std::memory_order_release);
+ 	s_shutdown_requested.store(true, std::memory_order_release);
+-	if (VMManager::HasValidVM())
+-		VMManager::SetState(VMState::Stopping);
+ }
+ 
+ void Host::RequestExitBigPicture()
+@@ -1023,7 +1141,15 @@ void Host::RequestVMShutdown(bool allow_confirm, bool allow_save_state, bool def
+ 	if (!VMManager::HasValidVM())
+ 		return;
+ 
+-	s_stop_request.Ask(allow_save_state && default_save_state);
++	const bool save_state = allow_save_state && default_save_state;
++	// Only the hotkey allows a question. The other callers have asked it themselves (Big Picture) or want none.
++	if (allow_confirm && StopWaitsForMemoryCard())
++	{
++		s_hotkey_stop = save_state;
++		return;
++	}
++
++	s_stop_request.Ask(save_state);
+ 	VMManager::SetState(VMState::Stopping);
+ }
+ 
+@@ -1142,6 +1268,9 @@ void Pcsx2SDL::ShutdownVM()
+ 	if (program_ends)
+ 		MTGS::SetRunIdle(false);
+ 
++	s_hotkey_stop.reset();
++	s_card_wait = {};
++	MTGS::RunOnGSThread([]() { Pcsx2SDL::ShowCardWait(Pcsx2SDL::CardWait::State::None); });
+ 	VMManager::Shutdown(s_stop_request.Take(EmuConfig.SaveStateOnShutdown));
+ 
+ 	if (program_ends)
+@@ -1246,13 +1375,13 @@ void Pcsx2SDL::CPUThreadMain(VMBootParameters initial_params, bool start_in_fsui
+ 
+ 	bool clean_shutdown = true;
+ 
+-	// Main CPU thread state-machine loop. Exits on shutdown_requested.
+-	while (!s_shutdown_requested.load(std::memory_order_acquire))
++	// Main CPU thread state-machine loop. Exits on shutdown_requested, once the game has stopped.
++	while (!s_shutdown_requested.load(std::memory_order_acquire) || VMManager::HasValidVM())
+ 	{
+-		// Drain RunOnCPUThread callbacks (also done inside Execute via
+-		// PumpMessagesOnCPUThread, but must be drained in the no-VM idle
+-		// state too).
+-		Pcsx2SDL::DrainCPUThreadQueue();
++		// Stop the game if that was asked for, and drain RunOnCPUThread
++		// callbacks. Execute does this too, but it is not running in the
++		// no-VM idle state or while the game is paused.
++		Host::PumpMessagesOnCPUThread();
+ 
+ 		const VMState state = VMManager::GetState();
+ 		switch (state)
+diff --git a/pcsx2/SIO/Sio.cpp b/pcsx2/SIO/Sio.cpp
+index 17d7482d0..4103f0528 100644
+--- a/pcsx2/SIO/Sio.cpp
++++ b/pcsx2/SIO/Sio.cpp
+@@ -135,6 +135,11 @@ void AutoEject::ClearAll()
+ // has its own) and the CPU thread, which reads them at shutdown and savestate and decrements the ticks at
+ // vsync. sioLastFrameMcdBusy is a plain word in the savestate, so it is accessed through relaxed atomics.
+ static std::atomic_uint32_t currentBusyTicks = 0;
++static constexpr uint32_t BUSY_TICKS = 300;
++
++// A save is a row of writes with gaps between them, up to 45 frames long in Gran Turismo 4. It is taken to be over when
++// this many frames pass without a write.
++static constexpr uint32_t WRITE_GAP_TICKS = 60;
+ 
+ uint32_t sioLastFrameMcdBusy = 0;
+ 
+@@ -148,7 +153,7 @@ void MemcardBusy::Decrement()
+ 
+ void MemcardBusy::SetBusy()
+ {
+-	currentBusyTicks.store(300, std::memory_order_release);
++	currentBusyTicks.store(BUSY_TICKS, std::memory_order_release);
+ 	SharedWord::StoreRelaxed<uint32_t>(sioLastFrameMcdBusy, g_FrameCount);
+ }
+ 
+@@ -157,6 +162,11 @@ bool MemcardBusy::IsBusy()
+ 	return (currentBusyTicks.load(std::memory_order_acquire) > 0);
+ }
+ 
++bool MemcardBusy::IsWriting()
++{
++	return (currentBusyTicks.load(std::memory_order_acquire) > BUSY_TICKS - WRITE_GAP_TICKS);
++}
++
+ void MemcardBusy::ClearBusy()
+ {
+ 	currentBusyTicks.store(0, std::memory_order_release);
+diff --git a/pcsx2/SIO/Sio.h b/pcsx2/SIO/Sio.h
+index 85aa6d2fd..96c62578f 100644
+--- a/pcsx2/SIO/Sio.h
++++ b/pcsx2/SIO/Sio.h
+@@ -131,6 +131,8 @@ namespace MemcardBusy
+ 	extern void Decrement();
+ 	extern void SetBusy();
+ 	extern bool IsBusy();
++	/// Whether the game is in the middle of a save. IsBusy() stays true for several seconds after its last write, this does not.
++	extern bool IsWriting();
+ 	extern void ClearBusy();
+ 	extern void CheckSaveStateDependency();
+ }
