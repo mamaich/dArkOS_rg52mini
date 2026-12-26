@@ -208,6 +208,25 @@ presented only when a pixel changes; the picture is the same). Full framebuffer 
 (`rend.EmulateFramebuffer`) also shows that screen but runs at ~40 % speed. RetroArch's
 flycast core: 16 fps on the game's first menu.
 
+EasyCast's pull requests on our v2.7 (2026-12-26), measured on the console against the
+image's flycast with patch 011. Taken: our own `flycastsa-patch-012` (Full MMU: the
+recompiler's address table flushed by clearing only the entries filled since the last
+flush; memset had 17.6 % of the SH4 thread on Resident Evil 2's "load game" screen, where
+the game switches the address space about 2800 times a frame: 21 frames a second there
+instead of 14) and upstream's 09efa700 (`flycastsa-patch-013`, EasyCast's #2680, merged on
+2026-12-20: Vulkan texture uploads keep their command pool's memory). Crazy Taxi, Dead or
+Alive 2 and Hyper Final Fight 3: the same fps and CPU, the same pictures byte for byte.
+Not taken: #2683's cache of full-table lookups by page and ASID (no change on that screen,
+with or without 012; not merged upstream), the disc read-ahead (#2693) and the Vulkan
+pipeline history (#2698) (opt-in, off by default in EasyCast too); the SH4 scheduler
+deadline (#2688) and PVR vertices (#2689) not ported. Upstream's #2706 (2026-12-26, the code
+compiled again when Full MMU turns on during a game) is a candidate for later.
+Kernel help for Full MMU (the owner's question, 2026-12-26): not worth it. A page mapping
+per guest page in the host's tables would need a system call or an address space switch
+for each of Windows CE's 100-170 thousand ASID changes a second, more than the whole gain;
+with 012 the MMU's C++ code (mmu_full_lookup, mmuDynarecLookup, the PTEH write) has about
+5 % of the SH4 thread on that screen, the rest is the JIT's code and the other hardware.
+
 ## For 1.14 (released 2026-12-21)
 
 **Released as 1.14 on 2026-12-21**: build 20261220224347, from 385a044 (tag

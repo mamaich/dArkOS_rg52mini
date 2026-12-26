@@ -1008,6 +1008,12 @@ In master for 1.15, not released yet (VERSION says 1.15):
   into a black screen for good. Upstream's 7db29cc2f ported
   (`flycastsa-patch-011`): the screen shows, and the game goes on to its
   logos and title movie. Press A on that screen within about 10 s.
+  Its menus are faster too: about 21 frames a second instead of 14 on the
+  "load game" screen (`flycastsa-patch-012`, ours: Windows CE switches
+  the address space about 2800 times a frame, and each switch cleared a
+  32 KiB table; now only the entries filled since are cleared). Also
+  upstream's 09efa700 (`flycastsa-patch-013`, from EasyCast): Vulkan
+  texture uploads keep their command pool's memory from frame to frame.
 
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in
