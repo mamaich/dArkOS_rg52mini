@@ -1001,6 +1001,13 @@ In master for 1.15, not released yet (VERSION says 1.15):
    finds). Measured from SIGTERM to gone: DraStic 0.4 s, ScummVM
   0.6 s, ARMSX2 0.8 s (up to about 16 s while a game writes its memory
   card), PPSSPP 0.8-1.3 s, flycast 0.9 s.
+- Dreamcast, standalone flycast: Resident Evil 2 (Windows CE) no longer goes
+  black after its display setup. Its "press A to apply the display mode"
+  screen is drawn by the CPU straight into the framebuffer, which flycast
+  v2.7 did not notice: the screen stayed black, and unanswered it times out
+  into a black screen for good. Upstream's 7db29cc2f ported
+  (`flycastsa-patch-011`): the screen shows, and the game goes on to its
+  logos and title movie. Press A on that screen within about 10 s.
 
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in
