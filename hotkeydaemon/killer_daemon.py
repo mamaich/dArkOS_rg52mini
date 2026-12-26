@@ -4,6 +4,7 @@ import evdev
 import asyncio
 import time
 from subprocess import check_output
+import subprocess
 import os
 import argparse
 import sys
@@ -60,6 +61,13 @@ def detect_joypad():
 # Detect device and keymap
 arkos_joypad, keymap = detect_joypad()
 
+# Select+Start: SIGTERM first, then up to KILL_WAIT seconds, polled every 0.1 s, for the process to
+# exit on its own, and kill -9 only if it is still there. Before 2026-12-26 pidof ran a few ms after pkill, when no
+# emulator had exited yet, so every exit was a kill -9 (settings and saves written at exit were lost). SIGTERM to
+# gone, measured on the RG52 Mini: DraStic 0.4 s, ScummVM 0.6 s, ARMSX2 0.8 s (up to ~16 s while a game is writing
+# its memory card: ARMSX2 then finishes the save first), PPSSPP 0.8-1.3 s, flycast 0.9 s.
+KILL_WAIT = 20
+
 # Run a shell command
 def runcmd(cmd, *args, **kw):
     print(f">>> {cmd}")
@@ -70,7 +78,16 @@ async def handle_event(device):
     async for event in device.async_read_loop():
         keys = device.active_keys()
         if keymap["f1"] in keys and event.code == keymap["f3"]:
-            runcmd(f"pkill {args.process_name}*; if [ ! -z $(pidof {args.process_name}) ]; then sudo kill -9 $(pidof {args.process_name}); fi", shell=True)
+            # SIGTERM by name (pkill matches the 15-character process name, the '*' covers a cut-off
+            # last letter) and to what pidof finds (it goes by the program's path: flycast renames
+            # its main thread, so pkill alone never reached it); then up to KILL_WAIT seconds for it
+            # to close, and kill -9 to what is still there.
+            name = args.process_name
+            runcmd(f"pkill {name}*; pids=$(pidof {name}); if [ -n \"$pids\" ]; then kill $pids; fi; exit 0", shell=True)
+            deadline = time.monotonic() + KILL_WAIT
+            while time.monotonic() < deadline and subprocess.run(["pidof", name], stdout=subprocess.DEVNULL).returncode == 0:
+                time.sleep(0.1)
+            runcmd(f"pids=$(pidof {name}); if [ -n \"$pids\" ]; then sudo kill -9 $pids; fi; exit 0", shell=True)
             sys.exit(0)
 
 # Main run loop

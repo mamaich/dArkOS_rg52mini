@@ -990,6 +990,17 @@ In master for 1.15, not released yet (VERSION says 1.15):
   Burnout 3 -0.2 % against `pcsx2-0016` (noise), Jak +0.2 %, Jak's frame
   bit-identical, SIGTERM to exit 0.9 s. Upstream's master of 2026-12-25 with
   our patches was 2.4 % slower in Jak and 1.5 % in Burnout 3: not taken.
+- Select+Start (the exit hotkey of the standalone emulators: flycast, PPSSPP,
+  DraStic, ScummVM, ARMSX2, GZDoom and the others `killer_daemon` serves)
+  gives the emulator up to 20 s to close after SIGTERM and sends `kill -9`
+  only if it is still there. Before, `pidof` ran a few milliseconds after
+  `pkill`, when no emulator had closed yet, so every such exit was a
+  `kill -9` and nothing written at exit (settings, ARMSX2's memory card
+  write) got done; flycast, whose process is named Flycast-rend, got no
+  SIGTERM at all ( goes by that name: it is now also sent to what
+   finds). Measured from SIGTERM to gone: DraStic 0.4 s, ScummVM
+  0.6 s, ARMSX2 0.8 s (up to about 16 s while a game writes its memory
+  card), PPSSPP 0.8-1.3 s, flycast 0.9 s.
 
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in

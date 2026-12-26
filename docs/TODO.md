@@ -35,7 +35,13 @@ saves and a game from ES offers its resume state; the VU1 thread, SIF1, IOP
 code, CSO), and the next ones of 2026-12-23 (`pcsx2-0017`..`0020`, the owner's
 word of 2026-12-26: EE and IOP recompiler fixes, a save-state slot kept until the new
 state is complete, quitting waits up to 15 s while the game writes its memory card;
-Burnout 3 -0.2 % against `0016`, noise, Jak's frame bit for bit). For the smoke: in a PS2 game Select+X, Close Game, Exit And Save
+Burnout 3 -0.2 % against `0016`, noise, Jak's frame bit for bit), killer_daemon's wait
+of up to 20 s before `kill -9` (the owner, 2026-12-26; it used to `kill -9` at once: every
+Select+Start exit was a SIGKILL, and flycast, named Flycast-rend, got no SIGTERM at all; on the
+console flycast closed 1.3 s after the press, a process ignoring SIGTERM got  after 20.6 s)
+and standalone flycast's Resident Evil 2 fix
+(`flycastsa-patch-011`, below). For the smoke: Select+Start in a game, then `journalctl -u
+killer_daemon`: the game gone without `kill -9`; in a PS2 game Select+X, Close Game, Exit And Save
 State, then the game again from ES: the question; Cancel goes back to ES.
 Azahar's profile was trained before 072 and
 073 (their functions in `memory.cpp` get none): train it again before the
