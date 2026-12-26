@@ -997,8 +997,8 @@ In master for 1.15, not released yet (VERSION says 1.15):
   `pkill`, when no emulator had closed yet, so every such exit was a
   `kill -9` and nothing written at exit (settings, ARMSX2's memory card
   write) got done; flycast, whose process is named Flycast-rend, got no
-  SIGTERM at all ( goes by that name: it is now also sent to what
-   finds). Measured from SIGTERM to gone: DraStic 0.4 s, ScummVM
+  SIGTERM at all (`pkill` goes by that name: it is now also sent to what
+  `pidof` finds). Measured from SIGTERM to gone: DraStic 0.4 s, ScummVM
   0.6 s, ARMSX2 0.8 s (up to about 16 s while a game writes its memory
   card), PPSSPP 0.8-1.3 s, flycast 0.9 s.
 - Dreamcast, standalone flycast: Resident Evil 2 (Windows CE) no longer goes

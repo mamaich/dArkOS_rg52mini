@@ -38,7 +38,7 @@ state is complete, quitting waits up to 15 s while the game writes its memory ca
 Burnout 3 -0.2 % against `0016`, noise, Jak's frame bit for bit), killer_daemon's wait
 of up to 20 s before `kill -9` (the owner, 2026-12-26; it used to `kill -9` at once: every
 Select+Start exit was a SIGKILL, and flycast, named Flycast-rend, got no SIGTERM at all; on the
-console flycast closed 1.3 s after the press, a process ignoring SIGTERM got  after 20.6 s)
+console flycast closed 1.3 s after the press, a process ignoring SIGTERM got `kill -9` after 20.6 s)
 and standalone flycast's Resident Evil 2 fix
 (`flycastsa-patch-011`, below). For the smoke: Select+Start in a game, then `journalctl -u
 killer_daemon`: the game gone without `kill -9`; in a PS2 game Select+X, Close Game, Exit And Save
