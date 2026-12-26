@@ -27,7 +27,8 @@ test build 20261222235415) and its smoke matched the first's. In master
 since, in no image yet: `/root/.cargo` out of the image (a1934e3), the
 CPU's ceiling after an "overclock" game (KNOWN-ISSUES.md, "2208 MHz outlived
 the game"), the second round of upstream updates (2026-12-23, below:
-Dolphin 9548f1e, retroarch-next 09cedfc, arqGBA a4156f5, EasyRPG 0.8.2) and
+Dolphin 9548f1e, retroarch-next 09cedfc, arqGBA a4156f5, EasyRPG 0.8.2), the third
+(2026-12-26: arqGBA 2.6.1, retroarch-next 38436c2, SwanStation 2f1c400) and
 ARMSX2's upstream fixes of 2026-12-22 ported to 3.0.3 (`pcsx2-0012`..`0016`,
 the armsx2 session, checked on the console 2026-12-24: Exit And Save State
 saves and a game from ES offers its resume state; the VU1 thread, SIF1, IOP
@@ -140,6 +141,36 @@ Not taken:
   are ported to 3.0.3 instead (`pcsx2-0012`..`0016`, the owner's word of 2026-12-24;
   docs/README.md). The in-play 3.0.3 profile is not taken: unproven on God of War.
 - malisx2: the malisx2 session's.
+
+## Upstream updates for 1.15, third round (2026-12-26, the owner: take them; test on the console minimally or not at all)
+
+From the check of 2026-12-26 (`~/rg52/sess19/upstream-20261226.log`). Built one at a time in
+the component sysroot (`~/rg52/sess19/upd1222/build-light1226.sh`, `oe/dpgo/cbx.sh`, cpus
+6-9): rc 0 each. Not run on the console: the owner (2026-12-26) wants 1.15's test builds
+checked at most for "the emulator starts and there is a picture", or not at all, and the
+time spent on bringing upstream's changes in.
+
+| Component | Pin | What changed | On the console |
+|---|---|---|---|
+| arqGBA | a4156f5 -> 06ce1ec (v2.6.1) | 5 commits: Arqulators ff0bf48 (Game Boy mid-line writes land where the hardware puts them), the row tables of an affine sprite aligned for 32-bit ARM (a crash with clang there) | not run |
+| retroarch-next | 09cedfc -> 38436c2 (master of 2026-12-26) | 700 commits: the menu, the overlay canvas (colour pickers), widgets, Vulkan, FSR and more. 09 (menu sizes) carried by hand: Material UI takes its scale from `materialui_display_scale()` now, so the factor goes on its render and init calls (not on the ticker's, as before); the rest apply with offsets. Both RetroArchs on the console use rgui, which 09 does not touch | not run |
+| SwanStation | c79458a -> 2f1c400 (main of 2026-12-26) | 79 commits of 2026-12-24..26: the core rewritten in C89, the recompiler with its own AArch64 emitter in place of vixl, libretro-common for hashing, CHD (rchd), replacement textures and the GL/Vulkan entry points; GPU, CD-ROM, MDEC and timer fixes. PS1's NPU UPSCALE in the 64-bit RetroArch runs through it: look at it first if PS1 misbehaves | not run |
+
+Not taken:
+- arqN64 1.10 (8d228ef; RDP accuracy, the GPU renderer grows only the triangles that need
+  it): built with our parked 0001-0003, which apply. Not measured against armN64; parked.
+- Dolphin 2612 and master (+116 after 9548f1e): x64's JIT, Android, Externals moved to
+  FetchContent (the build would download sources); nothing for ARM64. Our four patches
+  apply on master 7700022 (the checker tries them now).
+- ARMSX2 3.0.6 and malisx2 0.8.1: their sessions'. OpenBOR, openMSX and christianhaitian's
+  UZDoom recipe update: not wanted.
+
+Next (the owner, 2026-12-26): EasyCast's flycast work, sent upstream as about twenty pull
+requests on flycast's dev branch (#2683-#2699, artmanul7, 2026-12-19..21), ported onto
+our v2.7: the Windows CE / Full MMU paths (#2683; Resident Evil 2 "slowed down a lot" on
+the owner's console), SH4 wait loops of three kinds (#2685, wider than our 009), the
+scheduler (#2688), PVR strips (#2689), Vulkan uploads, descriptors and pipeline warm-up
+(#2696-#2698), the AICA thread (#2687), movie textures (#2684).
 
 ## For 1.14 (released 2026-12-21)
 
