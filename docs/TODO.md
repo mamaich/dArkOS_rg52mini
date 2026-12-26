@@ -181,6 +181,21 @@ the owner's console), SH4 wait loops of three kinds (#2685, wider than our 009),
 scheduler (#2688), PVR strips (#2689), Vulkan uploads, descriptors and pipeline warm-up
 (#2696-#2698), the AICA thread (#2687), movie textures (#2684).
 
+Resident Evil 2 (the owner's RU Claire disc, CrazyOwl v1.0; T7004D 50, Windows CE) went
+black after the display setup on standalone flycast (1.14, the 1.15 test builds, PAL or
+NTSC). The cause (2026-12-26): after the info screen the game asks "press A to apply the
+display mode, B to cancel", drawn by the CPU straight into the framebuffer, which v2.7 does
+not detect - the screen stays black, and when it times out unanswered (about 10 s) the game
+stays black for good (upstream's dev does the same then). Upstream's 7db29cc2f (dev,
+2026-09-03, "pvr: improved framebuffer writes detection") shows it: ported as
+`flycastsa-patch-011-fb-write-detection.patch` (rk3562_core_builds), v2.7's save-state format
+kept. With it the game goes on to the Capcom logo and the title movie, 46 frames a second,
+the SH4 thread at 96-98 %. Crazy Taxi and Hyper Final Fight 3 as before (Hyper Final Fight
+3's title, drawn by the CPU, now counts 1-5 flips a second instead of ~50: a frame is
+presented only when a pixel changes; the picture is the same). Full framebuffer emulation
+(`rend.EmulateFramebuffer`) also shows that screen but runs at ~40 % speed. RetroArch's
+flycast core: 16 fps on the game's first menu.
+
 ## For 1.14 (released 2026-12-21)
 
 **Released as 1.14 on 2026-12-21**: build 20261220224347, from 385a044 (tag
