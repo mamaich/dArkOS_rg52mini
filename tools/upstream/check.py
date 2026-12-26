@@ -21,15 +21,25 @@ Modes in components.json:
   gitlab  a GitLab project's releases
   path    commits on a branch under a path, after our pinned commit
   frozen  kept old on purpose; listed, not checked
+
+A row with "patches" (globs under the tree, in the order the recipe applies
+them, -p1) has those patches tried on upstream's head: the files they touch
+are fetched at that commit and the patches applied in a scratch directory.
+For a branch the build follows, a patch that fails there stops the next image
+build (AppleWin, 2026-12-24), so the row goes to the top of the report; for a
+pinned commit it says whether the patches still apply where the pin would go.
 """
 import argparse
 import concurrent.futures
 import datetime
+import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 
@@ -114,14 +124,66 @@ def fetch(url):
         return r.read().decode("utf-8", "replace")
 
 
+def raw_file(repo, path, ref):
+    """A file's bytes at ref, or None when the commit has no such file."""
+    r = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github.raw",
+                        "repos/%s/contents/%s?ref=%s" % (repo, urllib.parse.quote(path), ref)],
+                       capture_output=True, timeout=120)
+    if r.returncode != 0:
+        if b"404" in r.stderr or b"Not Found" in r.stderr:
+            return None
+        raise RuntimeError("gh api contents %s: %s" % (path, r.stderr.decode("utf-8", "replace").strip()[-200:]))
+    return r.stdout
+
+
+def try_patches(c, repo, ref):
+    """Our patches of a row tried on ref: (all apply, [lines])."""
+    files = []
+    for g in c["patches"]:
+        files += sorted(glob.glob(os.path.join(ROOT, g)))
+    if not files:
+        return False, ["no patch file matches %s" % ", ".join(c["patches"])]
+    touched = set()
+    for f in files:
+        with open(f, encoding="latin-1") as fh:
+            for line in fh:
+                if line.startswith("--- ") and not line.startswith("--- /dev/null"):
+                    name = line[4:].split("\t")[0].strip()
+                    if "/" in name:
+                        touched.add(name.split("/", 1)[1])
+    tmp = tempfile.mkdtemp(prefix="darkos-upstream-")
+    try:
+        for t in sorted(touched):
+            data = raw_file(repo, t, ref)
+            if data is None:
+                continue
+            dst = os.path.join(tmp, t)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as fh:
+                fh.write(data)
+        bad = []
+        for f in files:
+            r = subprocess.run(["patch", "-p1", "-N", "-t", "--no-backup-if-mismatch", "-r", "-",
+                                "-d", tmp, "-i", f], capture_output=True, text=True, timeout=120)
+            if r.returncode != 0:
+                why = [l.strip() for l in r.stdout.splitlines()
+                       if "FAILED" in l or "can't find" in l or "No such file" in l][:2]
+                bad.append("%s (%s)" % (os.path.basename(f), "; ".join(why) or "rc %d" % r.returncode))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if bad:
+        return False, ["our patches at %s: %d of %d fail: %s" % (ref[:9], len(bad), len(files), ", ".join(bad))]
+    return True, ["our %d patch(es) apply at %s" % (len(files), ref[:9])]
+
+
 def titles(commits):
     return ["%s %s %s" % c for c in commits[-SHOW:][::-1]]
 
 
-def check(c, state):
-    """One component: (group, headline, [detail lines], state to keep)."""
+def check(c, seen):
+    """One component, with what the last check kept for it (state.json[name]):
+    (group, headline, [detail lines], state to keep)."""
     mode, name = c["mode"], c["name"]
-    seen = state.get(name, {})
     if mode == "frozen":
         return "frozen", c.get("note", ""), [], seen
 
@@ -165,6 +227,9 @@ def check(c, state):
                         latest_tag, commit_date(c["repo"], latest_tag), ta, ours[:9], headline)
                 elif ta and tb:
                     lines.append("release %s is not a descendant of our pin" % latest_tag)
+        if c.get("patches") and ahead:
+            head_sha, _ = branch_head(c["repo"], branch)
+            lines += try_patches(c, c["repo"], head_sha)[1]
         new_since = ""
         if group != "same" and seen.get("head") != (commits[-1][0] if commits else ours):
             new_since = " [new since last check]"
@@ -188,6 +253,12 @@ def check(c, state):
             ts = tags(c["repo"], c["tag_regex"])
             if ts:
                 extra.append("latest release %s (%s)" % (ts[-1], commit_date(c["repo"], ts[-1])))
+        if c.get("patches"):
+            ok, plines = try_patches(c, c["repo"], sha)
+            if not ok:
+                return "broken", "%s head %s (%s): our patches no longer apply" % (branch, sha[:9], date), \
+                    plines + extra, keep
+            extra = plines + extra
         if not base:
             return "first", "%s head %s (%s), first seen" % (branch, sha[:9], date), extra, keep
         if sha.startswith(base) or base.startswith(sha):
@@ -234,6 +305,7 @@ def check(c, state):
 
 
 GROUPS = [
+    ("broken", "A branch the build follows: our patches fail at its head (the next image build stops there)"),
     ("release", "A newer release than ours"),
     ("commits", "New commits after our pin, no newer release"),
     ("fork", "Our forks: upstream commits we do not have"),

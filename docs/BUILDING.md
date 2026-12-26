@@ -35,6 +35,15 @@ A pinned recipe without a row is not checked at all: armGBA fell 75 commits
 behind that way, and Opera, SwanStation, zeebx and the second RetroArch
 (`retroarch-next`) had no row until 2026-11-12.
 State and the reports are kept in `~/.cache/darkos-upstream/`.
+A row with `patches` has our patches for it tried on upstream's head (the files
+they touch fetched at that commit, the patches applied in a scratch directory).
+For a branch the build follows, a failure is listed first: the next image build
+would stop there, as the 1.15 test build of 2026-12-24 stopped on AppleWin when
+upstream reworded the context of `AppleWinsa-patch-build-fix.patch`. For a
+pinned commit it says whether the patches still apply where the pin would go
+(Dolphin, the second RetroArch). Until 2026-12-26 the checker read the state it
+kept under the wrong key: every followed branch was "seen for the first time"
+and every pinned row "new since last check".
 
 The owner's rule (2026-10-27): run it before a full build, at most once a day,
 and bring what is new to the owner rather than moving a pin. A pin is there
