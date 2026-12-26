@@ -20,11 +20,15 @@ fi
 # On malisx2 the core's vertex shaders also get their uniform words in the whole 64-word block (the
 # driver's default is 32 for them: Dolphin loses 2% with 64, Azahar's Castlevania gains 4.5% and
 # Super Mario 3D Land stays as it was). Another driver does not read it; a value already in the
-# environment is kept.
+# environment is kept. MALISX2_V7_GPU_INDEX_RANGE=0 (malisx2 6a31787 on): an indexed draw's index
+# range is found on the CPU with NEON instead of by a job on the GPU; Azahar's indices come from
+# the CPU (GPU cycles a frame -1.3% in Castlevania, -0.6% in Luigi's Mansion 2, the same fps).
+# Not for every program: a draw whose indices the GPU writes could be skipped or get a stale range.
 case "$*" in
   *cores/azahar_libretro.so*)
     export DARKOS_VULKAN="${DARKOS_VULKAN:-malisx2}"
-    export MALISX2_V7_UBO_PUSH_VS="${MALISX2_V7_UBO_PUSH_VS:-64}" ;;
+    export MALISX2_V7_UBO_PUSH_VS="${MALISX2_V7_UBO_PUSH_VS:-64}"
+    export MALISX2_V7_GPU_INDEX_RANGE="${MALISX2_V7_GPU_INDEX_RANGE:-0}" ;;
 esac
 
 . /usr/local/bin/buttonmon.sh

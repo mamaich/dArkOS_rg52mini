@@ -156,6 +156,15 @@ time spent on bringing upstream's changes in.
 | retroarch-next | 09cedfc -> 38436c2 (master of 2026-12-26) | 700 commits: the menu, the overlay canvas (colour pickers), widgets, Vulkan, FSR and more. 09 (menu sizes) carried by hand: Material UI takes its scale from `materialui_display_scale()` now, so the factor goes on its render and init calls (not on the ticker's, as before); the rest apply with offsets. Both RetroArchs on the console use rgui, which 09 does not touch | not run |
 | SwanStation | c79458a -> 2f1c400 (main of 2026-12-26) | 79 commits of 2026-12-24..26: the core rewritten in C89, the recompiler with its own AArch64 emitter in place of vixl, libretro-common for hashing, CHD (rchd), replacement textures and the GL/Vulkan entry points; GPU, CD-ROM, MDEC and timer fixes. PS1's NPU UPSCALE in the 64-bit RetroArch runs through it: look at it first if PS1 misbehaves | not run |
 
+malisx2 88607f1 -> 6a31787 (the owner, 2026-12-26, through the malisx2 session;
+the same Mesa e6439c1 and profile malisx2-20261216): upstream's picks up to
+0.8.1 and the index range of indexed draws found on the CPU with NEON, 8-bit
+indices too; RetroArch's launcher sets MALISX2_V7_GPU_INDEX_RANGE=0 for the
+Azahar core only (GPU cycles a frame -1.3% in Castlevania, -0.6% in Luigi's
+Mansion 2, the same fps). Their LTO+PGO build has not run on a console: after
+the third test build, start Azahar (with the setting), one PS2 game, Dolphin
+and PPSSPP and look for a picture. Back: 88607f1 without the setting.
+
 Not taken:
 - arqN64 1.10 (8d228ef; RDP accuracy, the GPU renderer grows only the triangles that need
   it): built with our parked 0001-0003, which apply. Not measured against armN64; parked.

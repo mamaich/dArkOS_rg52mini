@@ -133,7 +133,20 @@
 # Castlevania -19%), the same shader binaries, no fps change. This profile
 # (clang drops 10.3% of its weight here, 10.1% on 867b5fd: draw and
 # prepare_draw, and add_copy_job); a new shader cache ID, so every game
-# compiles its shaders once more.
+# compiles its shaders once more; 6a31787 (2026-12-26, the owner's word through
+# the malisx2 session; the same Mesa e6439c1): upstream's picks up to 0.8.1
+# (neighbouring buffer loads kept together after explicit I/O lowering, small
+# occlusion query resets ordered around fragment work, point size clamped to
+# pointSizeRange, VK_KHR_map_memory2 listed, WSI skips DRM nodes without a
+# display) and the index range of an indexed draw found on the CPU with NEON,
+# 32 bytes at a time, 8-bit indices too (Azahar draws with them: one search of
+# 300 8-bit indices 36 us -> 1.45 us). With it MALISX2_V7_GPU_INDEX_RANGE=0,
+# which RetroArch's launcher sets for the Azahar core only (a draw whose
+# indices the GPU writes must not take it): GPU cycles a frame -1.3% in
+# Castlevania, -0.6% in Luigi's Mansion 2, the same fps (the malisx2 session's
+# A/B, a plain release build of this code; GPU faults 0). This profile; a new
+# shader cache ID, so the shaders compile once more. Back: 88607f1 without
+# the setting.
 # and the work on the driver itself has its own notes and session
 # (T:\Dump\RG52Mini\dArkOS\malisx2\README.md on the owner's PC).
 #
@@ -159,7 +172,7 @@ fi
 MALISX2_REMOTE="https://github.com/mamaich/malisx2-rg52mini"
 # Pinned: a newer commit is a deliberate update (profile retrained, or the
 # functions it changed lose their profile data).
-MALISX2_COMMIT="88607f1a3281be9655ac71a6dbc42043f804168e"
+MALISX2_COMMIT="6a3178721433c36ecee262aab0d07c0131cd7b16"
 MALISX2_SRC="Arkbuild/home/ark/malisx2"
 MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # Profile for clang's profile-guided optimisation: trained by the malisx2
