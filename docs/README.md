@@ -1054,6 +1054,14 @@ In master for 1.15, not released yet (VERSION says 1.15):
   test card does that: checked that Crazy Taxi, Dead or Alive 2, Hyper Final
   Fight 3 and Resident Evil 2 start and run as before.
 
+- PSP: PPSSPP 2.0.2 ("standalone-2.0") with jokubasver's performance patch
+  (`ppsspp2-patch-000`, from christianhaitian's core builds, 2026-12-27): the
+  GE runs on a thread of its own beside the emulated CPU, plus ARM64 JIT and
+  draw-engine work. In fast forward at 2x Ape Escape Racing 355-369 %
+  against 273-276 %, Hot Shots Golf 2 432-447 % against 335-337 %; where the
+  GPU is the limit, and at normal speed, the same. God of War, Silent Hill:
+  Origins and Syphon Filter: Logan's Shadow are held to 30 fps while "Limit
+  to 30 fps" is Auto (Off in the graphics settings lets them run free).
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in
   EMULATOR SETTINGS for the PSP and PSP Minis (`/opt/ppsspp2`, SDL3, its own

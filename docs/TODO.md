@@ -31,7 +31,8 @@ since, in no image yet: `/root/.cargo` out of the image (a1934e3), the
 CPU's ceiling after an "overclock" game (KNOWN-ISSUES.md, "2208 MHz outlived
 the game"), the second round of upstream updates (2026-12-23, below:
 Dolphin 9548f1e, retroarch-next 09cedfc, arqGBA a4156f5, EasyRPG 0.8.2), the third
-(2026-12-26: arqGBA 2.6.1, retroarch-next 38436c2, SwanStation 2f1c400) and
+(2026-12-26: arqGBA 2.6.1, retroarch-next 38436c2, SwanStation 2f1c400), the fourth (2026-12-27:
+SwanStation 23910d4, retroarch-next 623e255, PPSSPP 2.0.2 with jokubasver's patch, Dolphin 53f2f92) and
 ARMSX2's upstream fixes of 2026-12-22 ported to 3.0.3 (`pcsx2-0012`..`0016`,
 the armsx2 session, checked on the console 2026-12-24: Exit And Save State
 saves and a game from ES offers its resume state; the VU1 thread, SIF1, IOP
@@ -249,6 +250,29 @@ per guest page in the host's tables would need a system call or an address space
 for each of Windows CE's 100-170 thousand ASID changes a second, more than the whole gain;
 with 012 the MMU's C++ code (mmu_full_lookup, mmuDynarecLookup, the PTEH write) has about
 5 % of the SH4 thread on that screen, the rest is the JIT's code and the other hardware.
+
+## Upstream updates for 1.15, fourth round (2026-12-27, the owner: take everything before the release, the heavy ones after measuring)
+
+From the check of 2026-12-27 (`~/rg52/sess19/upstream-20261227.log`). The fourth test build of 21:01 was
+stopped for them; built one at a time in the component sysroot (cpus 0-9 or 6-9) and measured on the console.
+
+| Component | Pin | What changed | On the console |
+|---|---|---|---|
+| SwanStation | 2f1c400 -> 23910d4 (main of 2026-12-27) | 26 commits: GPU fixes (palettes, poly-lines, sprites at odd texels, interlaced fields, the dot clock), the hardware renderers (texels and blending at 1x, VRAM over a change of resolution), LibCrypt discs without an SBI file | Double Dragon (.pbp), Hover Racing (.chd), Final Fantasy IX (.cue): 60 fps, the same CPU, no crash lines (`upd1222/swan1227.sh`) |
+| retroarch-next | 38436c2 -> 623e255 (master of 2026-12-27) | 288 commits: the overlay canvas and its procedural controls, widgets, media playback, cloud sync, recording, C89 builds; every patch applies with offsets | GBA, SNES, Mega Drive, FBNeo, PS1, GBC: 60 fps, the same CPU and pictures (`upd1222/ranext1227.sh`) |
+| PPSSPP 2.0.2 | + `ppsspp2-patch-000` | jokubasver's performance patch (christianhaitian's rk3566_core_builds 91a8a17): the GE on its own thread (GeThread), ARM64 JIT and draw-engine work, the SAS thread on by default; its display rotation, toolchain file and `-O0` for `GPU/Software` left out (the patch's header) | fast forward at 2x: Ape Escape Racing 355-369 % against 273-276 % (GeThread off 303 %), Hot Shots Golf 2 432-447 % against 335-337 %; at 8x and at normal speed the same; picture and rotation the same (`pp201/m14.sh`..`m16.sh`) |
+| Dolphin | 9548f1e -> 53f2f92 (master of 2026-12-27) | 129 commits: x64's JIT, Android, Qt, bounds checks; Externals by FetchContent (downloaded at configure). Savestates version 194: those of 1.14 and the test images do not load (the owner: not a concern) | the ND Demo, Metroid Prime and the Soulcalibur II demo from boot: the same fps (`oe/dpgo/check-o.sh`, `check-o2.sh`) |
+| ARMSX2 | + `pcsx2-0021`..`0023` | upstream 3.1's GS/Vulkan fixes on 3.0.3 (the armsx2 session; the list above) | Burnout 3 -0.2 %, Jak +0.2 %, God of War -0.3 %; frames bit for bit |
+
+Not taken:
+- arqN64 main 055e903 (1.10 and 155 commits; parked recipe with 0001-0003): against armN64 2c1889c
+  with Edge Coverage on, Zelda 44.4 fps against 58.2, AeroGauge 45.7 against 60.0, Air Boarder 49.7
+  against 50.3; with it off 56.7, 59.7, 50.4: not faster (`upd1222/arqn64-1227-test.sh`).
+- ARMSX2 3.1 itself: the armsx2 session's (its fixes are ported above). OpenBOR, openMSX: not wanted.
+
+PPSSPP 2.0.2 with the patch is now faster in fast forward than 1.20.4 was on 2026-12-22 (Ape Escape
+Racing 293-295 %, Hot Shots Golf 2 356-357 %, the same bench); 1.20.4 was not run again (the bench's
+vblank offset for the image's 1.20.4 is to be found again). 1.20.4 stays the default until the owner says.
 
 ## For 1.14 (released 2026-12-21)
 
