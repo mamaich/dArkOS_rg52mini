@@ -945,6 +945,10 @@ In master for 1.15, not released yet (VERSION says 1.15):
   other four the same; the picture the same in all six.
   `sys_gammaos_azahar_nano_direct_writes=0` and `..._nce_flush_retry=0` in
   the environment turn it off.
+- `ffmpeg` starts again (Debian's libavdevice links libGL, which the image
+  keeps out of the library path; `ffmpeg`, `ffprobe` and `ffplay` have a
+  private copy), and SDL3's headers are no longer left in the image
+  (2026-12-27, `cleanup_filesystem.sh`; docs/TODO.md).
 - Azahar: two core options from ROCKNIX's Azahar (`azahar-patch-076`, `-077`,
   2026-12-27), Quick Menu → Core Options → Graphics. Shader Compile Fallback:
   what a draw does while its shader is still compiling, Skip (left out for a

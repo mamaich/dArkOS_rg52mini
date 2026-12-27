@@ -10,7 +10,10 @@ execution's open pages (`azahar-patch-073`, from GammaOS), freej2me's frame
 limiter fixed (60 fps, was 42), ARMSX2's "Apply Widescreen Patches" on by
 default (the owner, 2026-12-21), ARMSX2's DelayThread() without the IOP's
 kernel (`pcsx2-0010`, Jak +7.7 %; the measurements ran at volume 0, and the
-owner listened to Jak on the third test build, 2026-12-27: the sound is right), ARMSX2's Vulkan acquire at
+owner listened to Jak on the third test build, 2026-12-27: the sound is right; in heavy scenes it
+dragged, the game below full speed with time stretching on, and with the EE underclocked further
+(EECycleRate -6, EECycleSkip 2 where the image's default is -3 and 1; set in the menu by the owner)
+it is much better), ARMSX2's Vulkan acquire at
 the next present (`pcsx2-0011`, God of War +14.4 % cooled), `gpu-cpucap`
 lets the CPU back up while the GPU is not held (the owner, 2026-12-22;
 PERFORMANCE.md), PPSSPP 2.0.1 as a second PSP engine and Smart Auto
@@ -83,7 +86,19 @@ release. Open, from the checks of 1.14:
   start (so in earlier images too). The build leaves `/usr/include/SDL3` in
   the image (and `/root/.cargo`, ~10 MB, up to the second test build:
   Dolphin's cubeb builds its Rust PulseAudio backend when cargo is there;
-  the cleanup removes it since a1934e3).
+  the cleanup removes it since a1934e3). Both fixed in master for 1.15 (the
+  owner, 2026-12-27), in no image yet: the cleanup removes SDL3's headers,
+  cmake and pkg-config files, and keeps a copy of the three GL libraries in
+  `/usr/lib/aarch64-linux-gnu/ffmpeg-gl`, which only `ffmpeg`, `ffprobe` and
+  `ffplay` find, through their RPATH (patchelf). Found on the way: the image's
+  `libav*` are Debian's 7.1.6, not the rkmpp build of `build_ffmpeg.sh`: the
+  cleanup's security upgrade holds only the `ffmpeg` package and reinstalls
+  `libavcodec61` and the others over it (since 9c2753d, 2026-10-13), so the
+  binaries are ours and the libraries have no rkmpp codecs. Nothing in the
+  image uses them (no Kodi; VLC, for ES's videos, decodes in software either
+  way). Checked on the console: a copy of `ffmpeg` with that RPATH (the trio
+  in a scratch folder) starts and writes a frame, the plain one still lacks
+  libGL.so.1.
 - Azahar: Super Mario 3D Land's slow mode in GammaOS was native faults on a
   page shared by a framebuffer the GPU wrote and a game structure (about 43 a
   second, each flushing the whole page); gammaosnext flush only when the

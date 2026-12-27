@@ -14,6 +14,10 @@ call_chroot "rm -rf /home/ark/plutovg /home/ark/plutosvg"
 call_chroot "rm -rf /root/.cargo"
 # Remove SDL 1.2 headers installed to /usr/local by sdl12-compat (linapplesa build)
 sudo rm -rf Arkbuild/usr/local/include/SDL/
+# SDL3's headers, cmake and pkg-config files: build_sdl3.sh installs them for the builds after it
+# (PPSSPP 2.0), no package owns them and nothing on the device compiles. The library stays.
+sudo rm -rf Arkbuild/usr/include/SDL3 Arkbuild/usr/lib/aarch64-linux-gnu/cmake/SDL3 \
+  Arkbuild/usr/lib/aarch64-linux-gnu/pkgconfig/sdl3.pc
 
 # Pin our custom rkmpp/rkrga ffmpeg so apt upgrades don't replace it.
 if [[ "$BUILD_RKMPP_FFMPEG" == "y" ]]; then
@@ -230,6 +234,23 @@ fi
 
 divert_mesa aarch64-linux-gnu
 sudo rm -f Arkbuild/tmp/divert-mesa.sh
+# ffmpeg: the image's libavdevice.so.61 is Debian's (the upgrade above puts Debian's libav* back over
+# the rkmpp build's), and it links libGL.so.1 for its OpenGL output. The lines below take libGL.so.1,
+# libGLX.so.0 and libGLdispatch.so.0 out of the library path (desktop GL is not for the rest: Mali's
+# GLES, gl4es for the ports), so ffmpeg, ffprobe and ffplay did not start. They keep a copy of the three
+# in ffmpeg-gl, found through their own RPATH (searched for the libraries' needs too); nothing else sees it.
+FG=Arkbuild/usr/lib/aarch64-linux-gnu
+if readelf -d $FG/libavdevice.so.61 2>/dev/null | grep -q '\[libGL\.so\.1\]' && [ -e $FG/libGL.so.1 ]; then
+  sudo mkdir -p $FG/ffmpeg-gl
+  for l in libGL.so.1 libGLX.so.0 libGLdispatch.so.0; do
+    sudo cp -L $FG/$l $FG/ffmpeg-gl/$l
+  done
+  for b in ffmpeg ffprobe ffplay; do
+    if [ -f Arkbuild/usr/bin/$b ]; then
+      sudo patchelf --force-rpath --set-rpath /usr/lib/aarch64-linux-gnu/ffmpeg-gl Arkbuild/usr/bin/$b
+    fi
+  done
+fi
 cd Arkbuild/usr/lib/aarch64-linux-gnu
 # Remove any Mesa EGL/GLES files that may have been pulled in by other -dev packages
 sudo rm -f libEGL_mesa.so* libGLX_mesa.so* libGLESv1_CM.so.1.2.* libGLESv2.so.2.1.*
