@@ -12,7 +12,7 @@ default (the owner, 2026-12-21), ARMSX2's DelayThread() without the IOP's
 kernel (`pcsx2-0010`, Jak +7.7 %; the measurements ran at volume 0, and the
 owner listened to Jak on the third test build, 2026-12-27: the sound is right; in heavy scenes it
 dragged, the game below full speed with time stretching on, and with the EE underclocked further
-(EECycleRate -6, EECycleSkip 2 where the image's default is -3 and 1; set in the menu by the owner)
+(EECycleRate -8, EECycleSkip 4 where the image's default is -3 and 1; set in the menu by the owner, read from their PCSX2.ini)
 it is right in the same places), ARMSX2's Vulkan acquire at
 the next present (`pcsx2-0011`, God of War +14.4 % cooled), `gpu-cpucap`
 lets the CPU back up while the GPU is not held (the owner, 2026-12-22;
@@ -38,7 +38,10 @@ saves and a game from ES offers its resume state; the VU1 thread, SIF1, IOP
 code, CSO), and the next ones of 2026-12-23 (`pcsx2-0017`..`0020`, the owner's
 word of 2026-12-26: EE and IOP recompiler fixes, a save-state slot kept until the new
 state is complete, quitting waits up to 15 s while the game writes its memory card;
-Burnout 3 -0.2 % against `0016`, noise, Jak's frame bit for bit), killer_daemon's wait
+Burnout 3 -0.2 % against `0016`, noise, Jak's frame bit for bit), upstream 3.1's GS and
+Vulkan fixes on 3.0.3 (`pcsx2-0021`..`0023`, the owner's word of 2026-12-27: 32-MB Vulkan memory
+blocks, texture reuse for a draw's copy of its target, black palettes; within the noise, frames
+bit for bit), killer_daemon's wait
 of up to 20 s before `kill -9` (the owner, 2026-12-26; it used to `kill -9` at once: every
 Select+Start exit was a SIGKILL, and flycast, named Flycast-rend, got no SIGTERM at all; on the
 console flycast closed 1.3 s after the press, a process ignoring SIGTERM got `kill -9` after 20.6 s)

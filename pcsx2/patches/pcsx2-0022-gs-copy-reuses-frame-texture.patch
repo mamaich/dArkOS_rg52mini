@@ -1,0 +1,38 @@
+From: dArkOS RG52 Mini port
+Subject: GS: a copy for a draw gets a texture this frame has used, on every GPU
+
+A draw that reads its own target through a copy asks the texture pool for
+a texture this frame has used already. GPUs whose profile says to reuse
+rather than to grow the pool were refused one, because a test was
+inverted (upstream's d6e95ca98c undid a50ed4d05a; 3.0.3 has both). So
+every copy got a texture of its own, which nothing used for the next
+frames, and the pool took memory from the driver for it.
+
+The RG52 Mini's Mali-G52 MC2 is one of those GPUs: with two cores the
+profile caps the pool at 64, which makes it "constrained", and that turns
+prefer_new_textures off. Upstream counted 11 copies a picture in God of
+War II, 22 when two pictures fall into one field.
+
+The caller's word now decides alone. Uploads still get new textures on
+those GPUs (an upload to a texture the frame has used ends the render
+pass).
+
+From ARMSX2 master (2026-12-26): 5bf2392d0, without its test. Applies to
+3.0.3 as is.
+---
+ pcsx2/GS/Renderers/Common/GSDevice.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/pcsx2/GS/Renderers/Common/GSDevice.cpp b/pcsx2/GS/Renderers/Common/GSDevice.cpp
+index 104f3bada..8560a692d 100644
+--- a/pcsx2/GS/Renderers/Common/GSDevice.cpp
++++ b/pcsx2/GS/Renderers/Common/GSDevice.cpp
+@@ -1122,7 +1122,7 @@ GSTexture* GSDevice::CreateTexture(int w, int h, int mipmap_levels, GSTexture::F
+ {
+ 	pxAssert(mipmap_levels != 0 && (mipmap_levels < 0 || mipmap_levels <= GetMipmapLevelsForSize(w, h)));
+ 	const int levels = mipmap_levels < 0 ? GetMipmapLevelsForSize(w, h) : mipmap_levels;
+-	return FetchSurface(GSTexture::Texture, w, h, levels, format, false, m_features.prefer_new_textures && prefer_reuse);
++	return FetchSurface(GSTexture::Texture, w, h, levels, format, false, prefer_reuse);
+ }
+ 
+ GSTexture* GSDevice::CreateTexture(const GSVector2i& size, int mipmap_levels, GSTexture::Format format, bool prefer_reuse)

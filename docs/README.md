@@ -1012,6 +1012,17 @@ In master for 1.15, not released yet (VERSION says 1.15):
   Burnout 3 -0.2 % against `pcsx2-0016` (noise), Jak +0.2 %, Jak's frame
   bit-identical, SIGTERM to exit 0.9 s. Upstream's master of 2026-12-25 with
   our patches was 2.4 % slower in Jak and 1.5 % in Burnout 3: not taken.
+- PS2: upstream 3.1's GS and Vulkan fixes on 3.0.3 (the armsx2 session, the
+  owner's word of 2026-12-27): Vulkan memory taken 32 MB at a time instead
+  of 256 MB, so the GS thread waits less while the driver clears a block
+  (`pcsx2-0021`), a draw's copy of its own target reuses a texture of the
+  frame on "constrained" GPUs such as the RG52 Mini's Mali-G52 MC2, where
+  an inverted test gave every copy a new one (`pcsx2-0022`), and a texture
+  with an all-black palette blends without a copy of the target (Kingdom
+  Hearts' pool of darkness had holes on GPUs without barriers; `pcsx2-0023`).
+  Against `pcsx2-0020`, two windows, cooled, the order turned: Burnout 3
+  -0.2 %, Jak +0.2 %, God of War -0.3 % (noise); Jak's and Burnout 3's
+  frames bit-identical; God of War 526 MB resident after 40 s against 543.
 - Select+Start (the exit hotkey of the standalone emulators: flycast, PPSSPP,
   DraStic, ScummVM, ARMSX2, GZDoom and the others `killer_daemon` serves)
   gives the emulator up to 20 s to close after SIGTERM and sends `kill -9`

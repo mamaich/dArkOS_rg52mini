@@ -1,0 +1,32 @@
+From: dArkOS RG52 Mini port
+Subject: Vulkan: take GPU memory 32 MB at a time
+
+The driver clears a block of GPU memory before it hands it over, and the
+GS thread waits meanwhile. VMA's own block is 256 MB once it has three:
+upstream measured 79 to 82 ms for one on an Adreno 613, and 26 ms to give
+it back. 32 MB take 10 to 12 ms, less than a field, and the unused rest
+of the last block shrinks with it (God of War II at 2x held 155 MB where
+it held 247). An allocation larger than half a block gets memory of its
+own, as before.
+
+From ARMSX2 master (2026-12-26): 7d65f6f67. Applies to 3.0.3 as is.
+---
+ pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
+index d193cefa9..b35baab01 100644
+--- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
++++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
+@@ -1398,6 +1398,11 @@ bool GSDeviceVK::CreateAllocator()
+ 	if (m_optional_extensions.vk_ext_memory_budget)
+ 		ci.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+ 
++	// The GS thread waits while the driver takes a block, because the kernel clears it first: 0.3 ms a megabyte on an
++	// Adreno 613. VMA's own size is 256 MB, a stop of five fields; 32 MB take less than one. What is larger than half a
++	// block gets memory of its own.
++	ci.preferredLargeHeapBlockSize = 32 * 1024 * 1024;
++
+ 	// Limit usage of the DEVICE_LOCAL upload heap when we're using a debug device.
+ 	// On NVIDIA drivers, it results in frequently running out of device memory when trying to
+ 	// play back captures in RenderDoc, making life very painful. Re-BAR GPUs should be fine.
