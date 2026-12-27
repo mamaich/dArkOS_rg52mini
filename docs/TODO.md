@@ -13,7 +13,7 @@ kernel (`pcsx2-0010`, Jak +7.7 %; the measurements ran at volume 0, and the
 owner listened to Jak on the third test build, 2026-12-27: the sound is right; in heavy scenes it
 dragged, the game below full speed with time stretching on, and with the EE underclocked further
 (EECycleRate -6, EECycleSkip 2 where the image's default is -3 and 1; set in the menu by the owner)
-it is much better), ARMSX2's Vulkan acquire at
+it is right in the same places), ARMSX2's Vulkan acquire at
 the next present (`pcsx2-0011`, God of War +14.4 % cooled), `gpu-cpucap`
 lets the CPU back up while the GPU is not held (the owner, 2026-12-22;
 PERFORMANCE.md), PPSSPP 2.0.1 as a second PSP engine and Smart Auto
@@ -239,7 +239,8 @@ Not taken: #2683's cache of full-table lookups by page and ASID (no change on th
 with or without 012; not merged upstream), the disc read-ahead (#2693) and the Vulkan
 pipeline history (#2698) (opt-in, off by default in EasyCast too); the SH4 scheduler
 deadline (#2688) and PVR vertices (#2689) not ported. Upstream's #2706 (2026-12-26, the code
-compiled again when Full MMU turns on during a game) is a candidate for later.
+compiled again when Full MMU turns on during a game) taken on 2026-12-27 as `flycastsa-patch-014`
+(the owner; its common part, the arm32 part is not for arm64; no game here to show it, docs/README.md).
 Kernel help for Full MMU (the owner's question, 2026-12-26): not worth it. A page mapping
 per guest page in the host's tables would need a system call or an address space switch
 for each of Windows CE's 100-170 thousand ASID changes a second, more than the whole gain;

@@ -1030,6 +1030,12 @@ In master for 1.15, not released yet (VERSION says 1.15):
   32 KiB table; now only the entries filled since are cleared). Also
   upstream's 09efa700 (`flycastsa-patch-013`, from EasyCast): Vulkan
   texture uploads keep their command pool's memory from frame to frame.
+  And upstream's #2706 (`flycastsa-patch-014`, 2026-12-27): when Full MMU
+  turns on during a game (homebrew on KallistiOS that maps pages itself,
+  such as the Dreamcast port of Super Mario 64), the code compiled before is
+  compiled again; it went on without address translation. No game on the
+  test card does that: checked that Crazy Taxi, Dead or Alive 2, Hyper Final
+  Fight 3 and Resident Evil 2 start and run as before.
 
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in
