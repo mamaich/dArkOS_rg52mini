@@ -1,7 +1,10 @@
 #!/bin/bash
 
 # Build and install applewin standalone emulator along with sdl2-compat
-if [ -f "Arkbuild_package_cache/${CHIPSET}/applewinsa.tar.gz" ] && [ "$(cat Arkbuild_package_cache/${CHIPSET}/applewinsa.commit)" == "$(curl -s https://api.github.com/repos/audetto/AppleWin/commits/master | jq -r '.sha')" ]; then
+# AppleWin is pinned in the recipe (rk3562_core_builds/scripts/applewinsa.sh, commit=, since 2026-12-27);
+# the cache holds the build of that commit.
+APPLEWIN_COMMIT=$(grep -oP '(?<=^commit=")[0-9a-f]+' ${CHIPSET}_core_builds/scripts/applewinsa.sh 2>/dev/null)
+if [ -f "Arkbuild_package_cache/${CHIPSET}/applewinsa.tar.gz" ] && [ -n "${APPLEWIN_COMMIT}" ] && [ "$(cat Arkbuild_package_cache/${CHIPSET}/applewinsa.commit)" == "${APPLEWIN_COMMIT}" ]; then
     sudo tar -xvzpf Arkbuild_package_cache/${CHIPSET}/applewinsa.tar.gz
 else
 	call_chroot "cd /home/ark &&
