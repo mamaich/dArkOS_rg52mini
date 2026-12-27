@@ -43,6 +43,10 @@ and standalone flycast's Resident Evil 2 fix
 (`flycastsa-patch-011`, below). For the smoke: Select+Start in a game, then `journalctl -u
 killer_daemon`: the game gone without `kill -9`; in a PS2 game Select+X, Close Game, Exit And Save
 State, then the game again from ES: the question; Cancel goes back to ES.
+Azahar's core options Shader Compile Fallback and Async GPU and two fixes from
+ROCKNIX's Azahar (`azahar-patch-074`..`077`, 2026-12-27; docs/README.md): a core built
+with them on the console, Super Mario 3D Land and Castlevania at 60 fps with the defaults,
+Super Mario 3D Land at 60 with Async GPU Disabled and the Ubershader fallback.
 Azahar's profile was trained before 072 and
 073 (their functions in `memory.cpp` get none): train it again before the
 release. Open, from the checks of 1.14:

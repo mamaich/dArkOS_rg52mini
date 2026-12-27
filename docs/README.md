@@ -945,6 +945,18 @@ In master for 1.15, not released yet (VERSION says 1.15):
   other four the same; the picture the same in all six.
   `sys_gammaos_azahar_nano_direct_writes=0` and `..._nce_flush_retry=0` in
   the environment turn it off.
+- Azahar: two core options from ROCKNIX's Azahar (`azahar-patch-076`, `-077`,
+  2026-12-27), Quick Menu → Core Options → Graphics. Shader Compile Fallback:
+  what a draw does while its shader is still compiling, Skip (left out for a
+  few frames, the default as before), Ubershader (drawn with a generic shader,
+  slower) or Wait (the game waits for the shader). Async GPU: Auto (the
+  default as before: on with this console's driver), Enabled or Disabled;
+  it applies at the next start of a game. On the console Super Mario 3D Land
+  and Castlevania at 60 fps on the defaults, Super Mario 3D Land at 60 on
+  Disabled with Ubershader. Two fixes from there too: the shader JIT's calls out of
+  generated code (`-074`; no change for this core as it is loaded) and the
+  OpenGL renderer's shader cache loaded on the thread with its context
+  (`-075`; Azahar on OpenGL still does not draw here, the image uses Vulkan).
 - J2ME: the `freej2me` core at 60 fps, was 42 with its default "Game FPS
   Limit 60" (KNOWN-ISSUES.md, "J2ME: freej2me at 42 fps"). `freej2me-plus`,
   ES's default, was at 60 already.

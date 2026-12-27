@@ -1697,7 +1697,10 @@ On the console (nce8-nce10, NCE, malisx2):
 | nce10 (the series as committed): the remake / Super Mario 3D Land / Sonic Generations | plays (95%) / 119.6 / 89.2 |
 GammaOS measured the same (Super Mario 3D Land 61.8 against 60.8, Luigi's
 Mansion 2 32.8 against 29.9). Every game keeps mode 3;
-`sys_gammaos_azahar_nano_async_gpu=N` still sets another for tests.
+`sys_gammaos_azahar_nano_async_gpu=N` still sets another for tests. For 1.15
+the core option Async GPU (`azahar-patch-077`, from ROCKNIX) sets it from the
+menu at the next start of a game: Auto (mode 3 here), Enabled (3) or Disabled
+(0); the variable, when set, still decides.
 
 **A black remake is not always the GPU's thread: the system region.** With
 the 3DS's region set to Japan the European remake (the owner's Russian ROM)
@@ -4906,6 +4909,14 @@ dual-boot card GammaOS's `n3ds` is an alias of it. Encrypted dumps do not run.
   They are kept on rk3566_core_builds' branch `parked/azahar-gles` (patches
   030-033 and the LD_PRELOAD shim the vertex array fix was proven with; 032 as
   committed is not enough, its commit says why).
+  2026-12-27: `azahar-patch-075` (ROCKNIX's 0118) loads the disk cache on the
+  context's thread again, which 027 had moved onto a thread of its own; the
+  rest still holds. Super Mario 3D Land on the gl driver, 1.14's core and the
+  one with 074-077: with the async GPU on (Auto) both crash at the first draw
+  (glCreateShader fails on the worker); with it off (Disabled, or the
+  variable at 0) both run with sound and draw no game (blue or black panel),
+  and 1.14's core also fails a glCreateShader on its cache thread, the new one
+  does not. libmali still reports no program binary formats.
   Where the frame goes on GLES (2026-11-12, the owner asked whether GLES could
   be made to win at 2x-3x; the build of 2026-11-09, Super Mario 3D Land from a
   savestate at 1x, an LD_PRELOAD timer around the core's GL calls and
