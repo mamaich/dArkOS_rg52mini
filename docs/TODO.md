@@ -50,9 +50,9 @@ Azahar's core options Shader Compile Fallback and Async GPU and two fixes from
 ROCKNIX's Azahar (`azahar-patch-074`..`077`, 2026-12-27; docs/README.md): a core built
 with them on the console, Super Mario 3D Land and Castlevania at 60 fps with the defaults,
 Super Mario 3D Land at 60 with Async GPU Disabled and the Ubershader fallback.
-Azahar's profile was trained before 072 and
-073 (their functions in `memory.cpp` get none): train it again before the
-release. Open, from the checks of 1.14:
+Azahar's profile, trained before 072, was trained again on the series 000-077 on
+2026-12-27 (`azahar.sh`, `pgo/azahar-nano-21271-20261227.profdata.gz`), for the fourth
+test build. Open, from the checks of 1.14:
 
 - Dolphin's ND Demo at 46-48 fps on 1.14, against 50-51 in every smoke from
   1.10 to 1.13. Put back one at a time on 1.14, 46-48 each: 1.13's whole
