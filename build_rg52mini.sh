@@ -109,7 +109,6 @@ source ./build_drmtool.sh
 source ./build_image-viewer.sh
 source ./build_emulationstation-rk3562.sh
 source ./build_linapple.sh
-source ./build_applewinsa.sh
 source ./build_piemu.sh
 source ./build_ti99sim.sh
 source ./build_gametank.sh
@@ -129,6 +128,8 @@ source ./build_trigaxesoff.sh
 source ./build_gl4es.sh
 source ./build_sdl3.sh
 source ./build_ppsspp2sa.sh
+# AppleWin (sa2) is SDL3-only since 2026-12-27: built against the SDL3 above
+source ./build_applewinsa.sh
 if [[ "${BUILD_RKMPP_FFMPEG}" == "y" ]]; then
   source ./build_ffmpeg.sh
 fi

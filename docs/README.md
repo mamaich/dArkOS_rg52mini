@@ -945,6 +945,12 @@ In master for 1.15, not released yet (VERSION says 1.15):
   other four the same; the picture the same in all six.
   `sys_gammaos_azahar_nano_direct_writes=0` and `..._nce_flush_retry=0` in
   the environment turn it off.
+- AppleWin (Apple II, "applewin" in EMULATOR SETTINGS) is upstream's latest
+  (27fb3fb, 2026-12-27) on SDL3, as its author has it now: upstream dropped
+  SDL2 from it that day. It runs on the image's SDL3 with an SDL3_image of its
+  own in `/opt/applewin/lib` (2026-12-27, `applewinsa.sh`, the owner's word).
+  Checked on the console: the DOS 3.3 System Master boots to its prompt, 60
+  frames a second, the same picture as the SDL2 build.
 - `ffmpeg` starts again (Debian's libavdevice links libGL, which the image
   keeps out of the library path; `ffmpeg`, `ffprobe` and `ffplay` have a
   private copy), and SDL3's headers are no longer left in the image
