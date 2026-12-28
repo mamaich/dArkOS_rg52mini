@@ -62,8 +62,18 @@ test build.
 gets ThemeMaster (upstream's, from its master branch) or doster00's Theme Store, Display Tuner
 and Loading Picker (1.14, "Added 2026-12-16" below): they do not work on this device, and the
 themes they offer are not made for its screen. `ota/hooks/1.14-doster00-tools.sh` is gone with
-them. On a card updated from 1.14 or older they stay where they are (the owner: not to be
-removed where they are). In their place, **Install OldBits
+them. At first they were to stay on cards updated from 1.14 or older; later the same day the
+owner changed that: an update to 1.15 removes them from `roms/tools` unless the user has
+changed them (`ota/hooks/1.15-drop-theme-tools.sh`). A tool goes, launcher and folder, when
+every file of it is one we shipped (any version in ThemeMaster's history, which images took
+unpinned; doster00's from 1.14's pinned zips) or one the tool writes itself (logs, caches,
+ThemeMaster's `data/` and `debug/`); a file edited or added by the user, pictures in Loading
+Picker's `gallery/` or Display Tuner's `images/`, or a link keeps it whole, and so does Display
+Tuner's helper or saved settings (`displaytuner.service`, `/usr/local/bin/displaytuner`,
+`~/.config/displaytuner.cfg`: without the tool that adjustment could not be changed or undone)
+or a "Display Tuner - Update.sh" beside it (never ours: a hand install). Tried in WSL on the
+1.13 and 1.14 images' `roms/tools` in 14 cases. The release image was already built, so only
+its two packages were made again. In their place, **Install OldBits
 Hub** (the owner: like Install PortMaster, for those who want it; its games run well here):
 `scripts/rk3562/oldbits/`, the launcher in `roms/tools`, the installer in
 `/usr/local/bin/oldbits-hub-install.sh`, and `ota/hooks/1.15-oldbits-installer.sh` for updated

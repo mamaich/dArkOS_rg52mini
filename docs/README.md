@@ -749,7 +749,9 @@ New in 1.14 (build 12202026, 2026-12-21):
   launcher or folder, is left as it is).
   Taken out again for 1.15, with ThemeMaster (the owner, 2026-12-28: they
   do not work on this device, and their themes are not made for its
-  screen; TODO.md, "Changed 2026-12-28").
+  screen; TODO.md, "Changed 2026-12-28"). The update to 1.15 removes them
+  from `roms/tools` too, unless the user has changed them
+  (`ota/hooks/1.15-drop-theme-tools.sh`).
 - The picture shown while a game starts (`roms/launchimages/loading.jpg`) is
   drawn for the screen's 1280x720: up to 1.13 it was the RG503's 960x544
   JPEG, enlarged with its compression artifacts. Flat tones, smoothed edges
