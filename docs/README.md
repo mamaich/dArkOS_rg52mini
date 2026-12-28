@@ -747,6 +747,9 @@ New in 1.14 (build 12202026, 2026-12-21):
   `/usr/local/share/darkos/tools`, from which `ota/hooks/1.14-doster00-tools.sh`
   adds them to `roms/tools` on an updated card (a tool already there, by
   launcher or folder, is left as it is).
+  Taken out again for 1.15, with ThemeMaster (the owner, 2026-12-28: they
+  do not work on this device, and their themes are not made for its
+  screen; TODO.md, "Changed 2026-12-28").
 - The picture shown while a game starts (`roms/launchimages/loading.jpg`) is
   drawn for the screen's 1280x720: up to 1.13 it was the RG503's 960x544
   JPEG, enlarged with its compression artifacts. Flat tones, smoothed edges

@@ -1045,63 +1045,23 @@ verify_action
 sudo mv -f Install.PortMaster.sh ${fat32_mountpoint}/tools/Install.PortMaster.sh
 chmod 777 ${fat32_mountpoint}/tools/Install.PortMaster.sh
 
-# Add latest version of ThemeMaster to roms/tools folder
-for (( ; ; ))
-do
- wget -t 3 -T 60 --no-check-certificate https://github.com/JohnIrvine1433/ThemeMaster/archive/refs/heads/master.zip
- if [ $? == 0 ]; then
-  break
- fi
- sleep 10
-done
-sudo unzip -X -o master.zip -d ${fat32_mountpoint}/tools/
-sudo rm -rf ${fat32_mountpoint}/tools/ThemeMaster
-sudo mv -f ${fat32_mountpoint}/tools/ThemeMaster-master/ThemeMaster ${fat32_mountpoint}/tools/
-sudo mv -f ${fat32_mountpoint}/tools/ThemeMaster-master/ThemeMaster.sh ${fat32_mountpoint}/tools/
-sudo rm -rf ${fat32_mountpoint}/tools/ThemeMaster-master/
-rm -f master.zip
-
-# Theme Store, Display Tuner and Loading Picker from doster00/dArkOS-tools (MIT; the owner,
-# 2026-12-16): SDL programs for Options -> Tools, which their author tested on the RG52 Mini.
-# Each is a launcher beside a folder the tool writes to, so both go into roms/tools; the release
-# zips are pinned by tag and SHA-256. A copy on the root lets ota/hooks/1.14-doster00-tools.sh
-# add them to a card updated from an older image. Left out: "Display Tuner - Update.sh", which
-# only updates an install made by their older Color Studio. Loading Picker's zip lacks the
-# licence; the repository's, the same MIT text as the other two, goes beside it.
-rm -rf doster-tools
-mkdir -p doster-tools/x
-while read -r dtag dzip dsum
-do
- for try in $(seq 1 30)
- do
-  wget -t 3 -T 60 https://github.com/doster00/dArkOS-tools/releases/download/${dtag}/${dzip} -O doster-tools/${dzip} &&
-   echo "${dsum}  doster-tools/${dzip}" | sha256sum -c -
-  if [ $? == 0 ]; then
-   break
-  fi
-  rm -f doster-tools/${dzip}
-  sleep 10
- done
- [ -f doster-tools/${dzip} ]
- verify_action
- unzip -q -o doster-tools/${dzip} -d doster-tools/x
- verify_action
-done <<'EOF_DOSTER'
-themestore-v1.1.0 ThemeStore-tools.zip 59a731a99e3bd05b658279ed10ed47fd47a2b36bd194dc4b1817ed8a1a1e13f8
-displaytuner-v1.1.0 DisplayTuner-tools.zip d8760be280ae5c16c87b946f60ffade5a04f011e79d759f4ef1a0bb6a21a7c18
-loadingpicker-v1.0.0 LoadingPicker-tools.zip f1536d106accb347127f7c2ae0a83f6d58dcb693112dbe5150e885475e1e36b3
-EOF_DOSTER
-rm -f "doster-tools/x/Display Tuner - Update.sh"
-cp doster-tools/x/themestore/LICENSE doster-tools/x/loadingpicker/LICENSE
-chmod 755 doster-tools/x/*.sh doster-tools/x/themestore/themestore \
-  doster-tools/x/displaytuner/displaytuner doster-tools/x/loadingpicker/loadingpicker
+# Install OldBits Hub (the owner, 2026-12-28: like Install PortMaster, for those who want it):
+# its launcher in Options -> Tools, the installer in the system. OldBits Hub itself is closed and not
+# ours to hand on, so the image has none of it: the installer downloads it from oldbits.net into
+# Ports when the user asks. A copy of the launcher on the root lets
+# ota/hooks/1.15-oldbits-installer.sh add it to a card updated from an older image.
+# ThemeMaster (upstream's, from its master branch) and doster00's Theme Store, Display Tuner and
+# Loading Picker (1.14) are no longer put here (the owner, 2026-12-28: they do not work on this
+# device, and the themes they offer are not made for its screen).
+sudo install -D -m 755 scripts/rk3562/oldbits/oldbits-hub-install.sh \
+    Arkbuild/usr/local/bin/oldbits-hub-install.sh
 verify_action
-sudo mkdir -p Arkbuild/usr/local/share/darkos/tools
-sudo cp -r doster-tools/x/. Arkbuild/usr/local/share/darkos/tools/
+sudo install -D -m 644 "scripts/rk3562/oldbits/Install OldBits Hub.sh" \
+    "Arkbuild/usr/share/darkos/oldbits/Install OldBits Hub.sh"
 verify_action
-sudo cp -r doster-tools/x/. ${fat32_mountpoint}/tools/
+sudo cp "scripts/rk3562/oldbits/Install OldBits Hub.sh" "${fat32_mountpoint}/tools/Install OldBits Hub.sh"
 verify_action
-rm -rf doster-tools
+sudo chmod 777 "${fat32_mountpoint}/tools/Install OldBits Hub.sh"
 
 # DDR Overclock's entry in Options -> Tools; the tool itself is in the system (above)
 if [ "$UNIT" == "rg52mini" ]; then

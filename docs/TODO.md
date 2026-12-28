@@ -56,7 +56,27 @@ with them on the console, Super Mario 3D Land and Castlevania at 60 fps with the
 Super Mario 3D Land at 60 with Async GPU Disabled and the Ubershader fallback.
 Azahar's profile, trained before 072, was trained again on the series 000-077 on
 2026-12-27 (`azahar.sh`, `pgo/azahar-nano-21271-20261227.profdata.gz`), for the fourth
-test build. Open, from the checks of 1.14:
+test build.
+
+**Changed 2026-12-28** (the owner's word that day; in no image yet): Options → Tools no longer
+gets ThemeMaster (upstream's, from its master branch) or doster00's Theme Store, Display Tuner
+and Loading Picker (1.14, "Added 2026-12-16" below): they do not work on this device, and the
+themes they offer are not made for its screen. `ota/hooks/1.14-doster00-tools.sh` is gone with
+them. On a card updated from 1.14 or older they stay where they are; whether 1.15's update
+should remove our unchanged copies is the owner's to say. In their place, **Install OldBits
+Hub** (the owner: like Install PortMaster, for those who want it; its games run well here):
+`scripts/rk3562/oldbits/`, the launcher in `roms/tools`, the installer in
+`/usr/local/bin/oldbits-hub-install.sh`, and `ota/hooks/1.15-oldbits-installer.sh` for updated
+cards. OldBits Hub (oldbits.net: PC, Xbox and PS2 games rebuilt for ARM handhelds; the RG52 Mini
+is in its list of handhelds) is closed and, by its NOTICE.txt, not licensed for redistribution,
+so the image has none of it: the installer asks the site's catalog
+(`/api/v1/catalog?kind=web`, what its own download button reads; no device id is sent) for the
+package, checks the download's SHA-256 against it, accepts only `OldBits Hub.sh` and
+`oldbits-hub/` in it, unpacks them into `roms/ports` (over an install there, keeping whatever
+else the Hub's folder holds) and restarts ES. Tried in WSL against the live server (2026-12-28,
+2026.12.22-1306, 14 MB: installed, then installed again over it); not yet on the console.
+
+Open, from the checks of 1.14:
 
 - Dolphin's ND Demo at 46-48 fps on 1.14, against 50-51 in every smoke from
   1.10 to 1.13. Put back one at a time on 1.14, 46-48 each: 1.13's whole
