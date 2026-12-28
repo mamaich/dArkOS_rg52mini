@@ -196,7 +196,11 @@ install_hub() {
     mv "$TMP/x/$FOLDER" "$PORTS/$FOLDER" || fail copy_failed
   fi
   cp -f "$TMP/x/$LAUNCHER" "$PORTS/$LAUNCHER" || fail copy_failed
+  # Writable for the group too, as what else is in ports: on a dual-boot card /roms is Android's
+  # ext4 (ark:media_rw, group-writable), where tar's 755 would keep Android's side out. On exFAT
+  # the mount decides, and this fails quietly.
   chmod 775 "$PORTS/$LAUNCHER" 2>/dev/null
+  chmod -R u+rwX,g+rwX "$PORTS/$FOLDER" 2>/dev/null
   rm -rf "$TMP"
   TMP=
   sync

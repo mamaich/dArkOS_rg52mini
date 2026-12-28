@@ -62,8 +62,8 @@ test build.
 gets ThemeMaster (upstream's, from its master branch) or doster00's Theme Store, Display Tuner
 and Loading Picker (1.14, "Added 2026-12-16" below): they do not work on this device, and the
 themes they offer are not made for its screen. `ota/hooks/1.14-doster00-tools.sh` is gone with
-them. On a card updated from 1.14 or older they stay where they are; whether 1.15's update
-should remove our unchanged copies is the owner's to say. In their place, **Install OldBits
+them. On a card updated from 1.14 or older they stay where they are (the owner: not to be
+removed where they are). In their place, **Install OldBits
 Hub** (the owner: like Install PortMaster, for those who want it; its games run well here):
 `scripts/rk3562/oldbits/`, the launcher in `roms/tools`, the installer in
 `/usr/local/bin/oldbits-hub-install.sh`, and `ota/hooks/1.15-oldbits-installer.sh` for updated
@@ -73,8 +73,12 @@ so the image has none of it: the installer asks the site's catalog
 (`/api/v1/catalog?kind=web`, what its own download button reads; no device id is sent) for the
 package, checks the download's SHA-256 against it, accepts only `OldBits Hub.sh` and
 `oldbits-hub/` in it, unpacks them into `roms/ports` (over an install there, keeping whatever
-else the Hub's folder holds) and restarts ES. Tried in WSL against the live server (2026-12-28,
-2026.12.22-1306, 14 MB: installed, then installed again over it); not yet on the console.
+else the Hub's folder holds) and restarts ES. The Hub stops sshd when it starts (the owner); Enable Remote Services brings
+it back. Tried in WSL against the live server (2026-12-28, 2026.12.22-1306, 14 MB: installed,
+then installed again over it), and on the console from Options → Tools with a test launcher
+into a test folder on the owner's dual-boot card: the question, the download, the message, then
+"installed already" and Exit; the files ark:media_rw and group-writable like the rest of ports
+(tar's 755 was not: hence the `chmod -R g+rwX`).
 
 Open, from the checks of 1.14:
 
