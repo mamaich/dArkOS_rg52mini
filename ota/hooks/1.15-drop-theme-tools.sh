@@ -7,9 +7,9 @@
 # Each tool is a launcher and a folder beside it. A tool goes, launcher and folder, when every file
 # of it is one we shipped (any version: ThemeMaster came from its author's master branch, unpinned,
 # so every version in its history counts; doster00's from the zips 1.14 pinned) or one the tool
-# writes itself (logs, caches, ThemeMaster's data/ and debug/). It stays, whole, when anything else
-# is there: a file the user edited, pictures the user put in Loading Picker's gallery/ or Display
-# Tuner's images/, a link. Display Tuner also stays when its helper is installed or its settings
+# writes itself (settings, logs, caches, downloads: TOOLS below). It stays, whole, when anything
+# else is there: a file the user edited, pictures the user put in Loading Picker's gallery/ or
+# Display Tuner's images/, a link. Display Tuner also stays when its helper is installed or its settings
 # saved (displaytuner.service, /usr/local/bin/displaytuner, ~/.config/displaytuner.cfg): the
 # adjustment it keeps applying could not be changed or undone without it. "Display Tuner -
 # Update.sh", which we never shipped, means the user installed doster00's tools by hand: Display
@@ -24,16 +24,23 @@ DT_BIN=/usr/local/bin/displaytuner
 DT_CFG=/home/ark/.config/displaytuner.cfg
 [ -d "$T" ] || exit 0
 python3 - "$T" "$DT_SERVICE" "$DT_BIN" "$DT_CFG" <<'PY' || true
-import hashlib, os, shutil, sys
+import fnmatch, hashlib, os, shutil, sys
 
 T, DT_SERVICE, DT_BIN, DT_CFG = sys.argv[1:5]
 
-# name, launcher, folder, what the tool writes itself (relative to the folder; "x/" = all under x)
+# name, launcher, folder, what the tool writes itself (relative to the folder; "x/" = all under x,
+# a pattern matches in its own folder level). ThemeMaster: its settings, controls, logs, theme
+# lists and previews, and what its versions wrote for debugging. Theme Store: the catalog and
+# previews it downloads. Loading Picker: its downloads, and the online photos it keeps in gallery/
+# when one is chosen (the chosen picture itself is /roms/launchimages/loading.jpg and stays).
 TOOLS = [
-    ("ThemeMaster", "ThemeMaster.sh", "ThemeMaster", ["ThemeMaster.log", "data/", "debug/"]),
-    ("Theme Store", "Theme Store.sh", "themestore", ["log.txt", "apply.txt"]),
+    ("ThemeMaster", "ThemeMaster.sh", "ThemeMaster",
+     ["ThemeMaster.log", "ThemeMaster.cfg", "paramcontrols.txt", "DEBUG.TXT", "debug_themes.txt",
+      "debug_joyad.txt", "*.log", "*.version", "data/", "debug/"]),
+    ("Theme Store", "Theme Store.sh", "themestore", ["log.txt", "apply.txt", "cache/"]),
     ("Display Tuner", "Display Tuner.sh", "displaytuner", ["log.txt", "install.txt"]),
-    ("Loading Picker", "Loading Picker.sh", "loadingpicker", ["log.txt", "cache/"]),
+    ("Loading Picker", "Loading Picker.sh", "loadingpicker",
+     ["log.txt", "cache/", "gallery/picsum-*.jpg"]),
 ]
 
 # The files we shipped: the first 16 hex digits of the SHA-256, and the path under roms/tools.
@@ -417,7 +424,16 @@ def sha16(p):
 
 
 def own(rel, writes):
-    return any(rel == w or (w.endswith("/") and rel.startswith(w)) for w in writes)
+    for w in writes:
+        if w.endswith("/"):
+            if rel.startswith(w):
+                return True
+        elif "*" in w:
+            if rel.count("/") == w.count("/") and fnmatch.fnmatchcase(rel, w):
+                return True
+        elif rel == w:
+            return True
+    return False
 
 
 def why_kept(name, launcher, folder, writes):

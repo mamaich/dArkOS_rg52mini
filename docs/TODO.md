@@ -66,13 +66,17 @@ them. At first they were to stay on cards updated from 1.14 or older; later the 
 owner changed that: an update to 1.15 removes them from `roms/tools` unless the user has
 changed them (`ota/hooks/1.15-drop-theme-tools.sh`). A tool goes, launcher and folder, when
 every file of it is one we shipped (any version in ThemeMaster's history, which images took
-unpinned; doster00's from 1.14's pinned zips) or one the tool writes itself (logs, caches,
-ThemeMaster's `data/` and `debug/`); a file edited or added by the user, pictures in Loading
-Picker's `gallery/` or Display Tuner's `images/`, or a link keeps it whole, and so does Display
+unpinned; doster00's from 1.14's pinned zips) or one the tool writes itself (settings, logs,
+caches, downloads: ThemeMaster's `ThemeMaster.cfg`, `paramcontrols.txt`, `data/`, `debug/` and
+its versions' debug files, Theme Store's `cache/`, Loading Picker's `cache/` and the online
+photos it keeps in `gallery/` as `picsum-*.jpg`); a file edited or added by the user, the
+user's own pictures in Loading Picker's `gallery/` or Display Tuner's `images/`, or a link
+keeps it whole, and so does Display
 Tuner's helper or saved settings (`displaytuner.service`, `/usr/local/bin/displaytuner`,
 `~/.config/displaytuner.cfg`: without the tool that adjustment could not be changed or undone)
 or a "Display Tuner - Update.sh" beside it (never ours: a hand install). Tried in WSL on the
-1.13 and 1.14 images' `roms/tools` in 14 cases. The release image was already built, so only
+1.13 and 1.14 images' `roms/tools` in 18 cases, and without deleting on the owner's card,
+where all four would go (ThemeMaster had been started once: its `ThemeMaster.cfg`). The release image was already built, so only
 its two packages were made again. In their place, **Install OldBits
 Hub** (the owner: like Install PortMaster, for those who want it; its games run well here):
 `scripts/rk3562/oldbits/`, the launcher in `roms/tools`, the installer in
