@@ -296,7 +296,10 @@ Not taken:
 
 PPSSPP 2.0.2 with the patch is now faster in fast forward than 1.20.4 was on 2026-12-22 (Ape Escape
 Racing 293-295 %, Hot Shots Golf 2 356-357 %, the same bench); 1.20.4 was not run again (the bench's
-vblank offset for the image's 1.20.4 is to be found again). 1.20.4 stays the default until the owner says.
+vblank offset for the image's 1.20.4 is to be found again). The owner, 2026-12-28: 2.0.2 with the patch is
+the default for the PSP and PSP Minis (`standalone-2.0` first in `es_systems.cfg`; `ota/hooks/1.15-ppsspp2.sh`
+does the same in a user's own copy; a choice made in EMULATOR SETTINGS stays). The release build of that day was
+stopped for it, 2 h 20 min in, and started again.
 
 ## For 1.14 (released 2026-12-21)
 

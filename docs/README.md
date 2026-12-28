@@ -1065,13 +1065,18 @@ In master for 1.15, not released yet (VERSION says 1.15):
   GPU is the limit, and at normal speed, the same. God of War, Silent Hill:
   Origins and Syphon Filter: Logan's Shadow are held to 30 fps while "Limit
   to 30 fps" is Auto (Off in the graphics settings lets them run free).
+  The default for the PSP and PSP Minis since 2026-12-28 (the owner):
+  "standalone-2.0" is first in their lists in `es_systems.cfg`, and ES takes
+  the first unless the player chose another in EMULATOR SETTINGS (that choice
+  stays). On an updated card with its own `es_systems.cfg`,
+  `ota/hooks/1.15-ppsspp2.sh` puts it first too.
 - PSP: PPSSPP 2.0 from upstream (2.0.2 of 2026-12-22; measured below as
   2.0.1, 2.0.2 the same) as a second engine, "standalone-2.0" in
   EMULATOR SETTINGS for the PSP and PSP Minis (`/opt/ppsspp2`, SDL3, its own
   SDL3_ttf in `/opt/ppsspp2/lib`; `build_ppsspp2sa.sh`, `ppsspp2-patch-*`:
   ours for 1.20 ported). It shares `/roms/psp/ppsspp` with 1.20.4 (saves,
   states, controls) and keeps its own `ppsspp.ini.sdl2`, started from 1.20's.
-  1.20.4 stays the default: where the CPU limits, 2.0.1 has 5-7 % less
+  Without that patch 1.20.4 stayed the default: where the CPU limits, 2.0.1 has 5-7 % less
   headroom in fast forward and the same load at 60 fps; where the GPU limits
   (Ape Escape Racing at 8x) it is faster, 82.7 % against 65.8 %
   (PERFORMANCE.md, "PSP: PPSSPP 2.0.1 beside 1.20.4"). From EasyPSP 0.0.5
@@ -1079,7 +1084,7 @@ In master for 1.15, not released yet (VERSION says 1.15):
   Frameskip, in both, off by default, with our own way out of it (Ape at 8x:
   65.8 -> 90 % in 1.20.4, 82.7 -> 91.7 % in 2.0.1); EasyPSP's other speed
   defaults gave nothing here. A device updated from 1.14 with its own
-  `es_systems.cfg` gets the entry from `ota/hooks/1.15-ppsspp2.sh`.
+  `es_systems.cfg` gets the entry, first in the list, from `ota/hooks/1.15-ppsspp2.sh`.
 - PSP: "Render duplicate frames to 60hz" off in PPSSPP's settings (the
   owner, 2026-12-22). A game drawing 30 frames a second (Ape Escape Racing,
   Hot Shots Golf 2) was presented 60 times; now 30, the same picture with
