@@ -530,9 +530,10 @@ apart:
 
 1. The game ES started gets one SIGTERM, what its own exit does: RetroArch
    writes the game's save memory, and the state too when Auto Save State is
-   on. Only one: a second SIGTERM makes RetroArch `exit(1)` at once, without
-   saving, so the shells, `sudo` and the like that would pass the signal on
-   get none.
+   on. Only one: up to 1.15 a second SIGTERM made RetroArch `exit(1)` at
+   once, without saving (from 1.16 a repeat within 8 s is the same request,
+   `retroarch-patch-0028`), so the shells, `sudo` and the like that would
+   pass the signal on get none.
 2. Up to 15 s for the game to end, and 5 more for the scripts that started it.
 3. `sync`, then `systemctl poweroff --check-inhibitors=yes`. A shutdown lock
    (the DDR tool while it writes the eMMC) holds it back, and nothing is

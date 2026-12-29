@@ -4895,6 +4895,12 @@ dual-boot card GammaOS's `n3ds` is an alias of it. Encrypted dumps do not run.
   -> `~KernelSystem` -> `~ThreadManager` -> `Kernel::Thread::Stop` ->
   `Core::Timing::UnscheduleEvent` on timing already gone, at address 0x18. Upstream
   has it too; the owner: wait for their fix.
+  2026-12-30: the `exit()` at the bottom of that stack is RetroArch's own,
+  called from its signal handler at the second SIGTERM of the unit's stop
+  ("RetroArch with mupen64plus_next could outlive a SIGTERM" below);
+  `retroarch-patch-0028` (1.16) no longer calls it. Not confirmed by a run:
+  1.15's build did not crash in 6 stops that day (Castlevania, 40 s in), and
+  neither did the patched RetroArch in 6.
 - **GLES (RetroArch's gl driver, `citra_graphics_api` OpenGL) did not work at
   all**: every game crashed at its first draw. Found on 2026-11-09, three causes
   and a fourth that cost minutes at every start: azahar-nano's async GPU worker
@@ -5559,18 +5565,72 @@ today's master; they were not looked at.
   `ota/hooks/1.3-mupen64plus-threaded.sh` unless the user set it. N64 still
   starts `parallel_n64` in retroarch32 by default; mupen64plus_next and,
   since 1.9, armN64 are choices in ES.
-* **RetroArch with mupen64plus_next can outlive a SIGTERM.** On 2026-10-25
+* **RetroArch with mupen64plus_next could outlive a SIGTERM, and a game
+  stopped with its unit lost its save memory — cause found 2026-12-30, fixed
+  for 1.16** (`retroarch-patch-0028`, `retroarch-next-13`). On 2026-10-25
   `systemctl stop` of a transient unit running it (SIGTERM to the whole
   cgroup: the bash launcher, n64.sh and RetroArch) left RetroArch running,
   the picture frozen, until the 90 s stop timeout's SIGKILL, on libmali
   g29p1-4 and -5 alike. A SIGTERM to RetroArch alone ended it in 0.6 s
   (2026-10-24), and its own quit (the hotkey twice, `quit_press_twice`) in
-  1.4 s. Why the two differ was not found; the whole cgroup against one
-  process is the open question. retroarch32 with `parallel_n64` did the same
-  once in a test harness (2026-10-18). Stopping ES (the power key's power-off,
-  a shutdown, an update) sends SIGTERM to its whole cgroup, game included, so
-  a power-off during an N64 game took a minute and a half. `TimeoutStopSec=10`
-  in `emulationstation.service` (1.3) cuts that to 10 s.
+  1.4 s. retroarch32 with `parallel_n64` did the same once in a test harness
+  (2026-10-18).
+
+  What differs is a second SIGTERM. systemd signals every process of a unit
+  it stops and, once the unit's main process is gone, signals what is left
+  again (stop-sigterm, then final-sigterm); with a launcher script as the
+  main process that is 4.3 ms after the first (ftrace's `signal_generate`,
+  both from systemd). RetroArch 1.22.2 began its orderly quit on the first
+  signal and called `exit(1)` from the signal handler on the second
+  (`frontend_unix_sighandler`): the atexit handlers and the static
+  destructors ran under threads that were still running, and the save
+  memory was never written. Seen on 2026-12-30 with the release build, the
+  unit stopped by systemd: mupen64plus_next hung for 90 s (final-sigterm
+  timed out, SIGKILL; the Mali blob, 1 of 1), aborted in glibc
+  ("pthread_mutex_lock ... assertion failed", 3 of 3 on a trial Mesa setup)
+  or, once, crashed in `FrameBufferList::renderBuffer`, its list of
+  post-processing steps freed under the emulator's thread; the `.srm` was
+  not written in 3 of 4 stops (N64) and 1 of 1 (GBA, mGBA). Two SIGTERM 4 ms
+  apart to RetroArch alone did the same. Azahar's crash at a stop ("Stopped
+  by SIGTERM" in the 3DS section) has that `exit()` at the bottom of its
+  stack.
+
+  ES's unit is stopped the same way at a power-off, a shutdown or an update,
+  and its main process is a bash wrapper that leaves SIGTERM at its default
+  (`SigCgt` on the console): by that, a power-off with a RetroArch game
+  running lost what the game had written to its save memory since its
+  start. Not tried from ES itself. `darkos-lowbat` (1.14) sends the game one
+  SIGTERM and waits, so a low battery's power-off saved.
+
+  The patch: a SIGTERM or SIGINT within 8 s of the one that began the quit
+  is the same request; a later one ends RetroArch with `_exit(1)`, as master
+  does on any second signal. Checked 2026-12-30 with trial builds bound over
+  the console's: gone in 0.6 s, the `.srm` written, nothing in the journal
+  (N64 4 of 4, GBA 1 of 1, and with two SIGTERM 4 ms apart). retroarch-next
+  did not hang, it ended with `_exit(1)` and lost the save memory the same
+  way; with its patch it logs "Content ran for a total of ..." and its
+  buffered output comes out (3 of 3 against 0 of 3). `TimeoutStopSec=10` in
+  `emulationstation.service` (1.3, when a power-off during an N64 game took
+  a minute and a half) stays for whatever else will not end. To try on the
+  first 1.16 build: a power-off from ES with a game running.
+* **mupen64plus_next could end in a segmentation fault at a random moment of
+  a game — found 2026-12-30, fixed for 1.16**
+  (`mupen64plus-nx-patch-drawarrays-overread`). With the threaded renderer
+  (the image's setting since 1.3) GLideN64's wrapper copies a draw's vertex
+  array into a ring buffer for the GL thread, and `wrDrawArrays` took one
+  vertex (88 bytes) more than the draw has. Clipped triangles are drawn from
+  a `std::vector`; when clipping fills it to its reserve the extra vertex
+  lies past the block, and where that block is the last thing mapped in its
+  heap the copy faults (`memmove` under `RingBufferPool::createPoolBuffer`,
+  on the emulator's thread). Rare: 3 times in about 40 runs of AeroGauge's
+  demo under retroarch-next on a trial Mesa setup, 16-17 s in; not seen in
+  ordinary runs on the Mali blob. The read is there with both drivers,
+  though: under an LD_PRELOAD allocator that ends every block of a whole
+  number of vertices at an unreadable page the release core faulted in every
+  run (5 of 5, the Mali blob included), the patched one in none (6 of 6).
+  gonetz/GLideN64 master (a04081a) has the same line; the standalone
+  mupen64plus built from it did not fault under that allocator (2 runs, the
+  Mali blob) and is left as it is.
 * **`liblc3-0`, `libreadline7` "could not install"** — these are deliberate.
   `bluetooth_needed_packages.txt` lists the names from several Debian releases
   side by side, and the ones that do not exist in trixie are simply skipped.

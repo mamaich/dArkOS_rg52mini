@@ -4,8 +4,13 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.16
 
-**Where 1.16 stands** (2026-12-29; VERSION says 1.16, nothing new in master
-since v1.15). Open, from 1.15 and before:
+**Where 1.16 stands** (2026-12-30; VERSION says 1.16). In master since
+v1.15: RetroArch's repeated SIGTERM (`retroarch-patch-0028`,
+`retroarch-next-13`) and mupen64plus_next's read past its vertex array
+(`mupen64plus-nx-patch-drawarrays-overread`), both in docs/KNOWN-ISSUES.md,
+both checked with trial builds on the console and in no image yet. To try on
+the first 1.16 build: a power-off from ES with a RetroArch game running (the
+save memory written, no wait). Open, from 1.15 and before:
 
 - Dolphin's ND Demo at 46-48 fps since 1.14, against 50-51 up to 1.13: the
   console's state rather than a release ("For 1.15" below), not looked at

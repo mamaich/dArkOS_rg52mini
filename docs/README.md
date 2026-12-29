@@ -1159,7 +1159,19 @@ in RetroArch. The owner checked NPU UPSCALE on a TV on 1.15 (2026-12-29): it
 works. Not checked: the package from 1.13 on the console (made the same way
 from the published 1.13 image), MTP.
 
-In master for 1.16, not released yet (VERSION says 1.16): nothing yet.
+In master for 1.16, not released yet (VERSION says 1.16):
+
+- RetroArch (64-bit, 32-bit and retroarch-next): a game ended by the stop of
+  its unit, as a power-off does, quits in order and writes its save memory.
+  Before, systemd's second SIGTERM cut the quit short, and mupen64plus_next
+  could hang for the stop's timeout or crash (`retroarch-patch-0028`,
+  `retroarch-next-13`; KNOWN-ISSUES.md, "RetroArch with mupen64plus_next
+  could outlive a SIGTERM"). Checked with trial builds on the console.
+- mupen64plus_next: a rare segmentation fault during a game, a read one
+  vertex past an array in GLideN64's threaded renderer
+  (`mupen64plus-nx-patch-drawarrays-overread`; KNOWN-ISSUES.md,
+  "mupen64plus_next could end in a segmentation fault"). Checked the same
+  way.
 
 See TODO.md, "For 1.16", for what is planned.
 

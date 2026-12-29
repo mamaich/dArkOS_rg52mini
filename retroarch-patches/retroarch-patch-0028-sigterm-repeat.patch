@@ -1,0 +1,74 @@
+dArkOS RG52 Mini: a SIGTERM or SIGINT within 8 seconds of the one that began RetroArch's quit is that
+request again, and a later one ends RetroArch with _exit() where 1.22.2 calls exit().
+RetroArch quits in order on the first signal (the save memory written, the core unloaded, about half a
+second) and on a second called exit(1) from the signal handler. systemd sends SIGTERM to every process
+of a unit it stops and, as soon as the unit's main process is gone, once more to what is left of them
+(stop-sigterm, then final-sigterm): with a launcher script as the main process, 4 ms after the first
+(ftrace's signal events on the console). ES's unit is such a unit: its main process, a bash wrapper,
+leaves SIGTERM at its default. So a game ended by the stop of its unit, as a power-off ends it, lost
+what it had not saved, and exit() ran the static destructors under threads that still ran:
+mupen64plus_next hung until the stop's timeout (2026-10-25) or crashed in
+FrameBufferList::renderBuffer, its list of post-processing steps freed under the emulator's thread;
+glibc aborted in pthread_mutex_lock; Azahar crashed in dynarmic (docs/KNOWN-ISSUES.md). Master has
+_exit() there since (retroarch-next); the 8 seconds are ours.
+Checked on the console 2026-12-30, a unit with the game stopped by systemd. As released, with
+mupen64plus_next: hung for 90 s until SIGKILL (1 of 1, the Mali blob) or aborted (3 of 3, a trial Mesa
+setup), the .srm not written (N64 3 of 4, GBA 1 of 1). With the patch: gone in 0.6 s, the .srm written,
+nothing in the journal (N64 4 of 4, GBA 1 of 1), and the same with two SIGTERM 4 ms apart sent to
+RetroArch alone.
+--- a/frontend/drivers/platform_unix.c
++++ b/frontend/drivers/platform_unix.c
+@@ -49,6 +49,7 @@
+ #endif
+ 
+ #include <signal.h>
++#include <time.h>
+ #include <pthread.h>
+ 
+ #ifdef HAVE_CONFIG_H
+@@ -145,6 +146,10 @@
+ #endif
+ 
+ static volatile sig_atomic_t unix_sighandler_quit;
++/* CLOCK_MONOTONIC seconds of the signal that began the quit. */
++static volatile sig_atomic_t unix_sighandler_first;
++/* For this long after it a repeat is the same request, see the handler. */
++#define UNIX_SIGHANDLER_GRACE 8
+ 
+ #ifndef ANDROID
+ static enum frontend_fork unix_fork_mode = FRONTEND_FORK_NONE;
+@@ -2759,18 +2764,33 @@
+ /*#include <valgrind/valgrind.h>*/
+ static void frontend_unix_sighandler(int sig)
+ {
++   struct timespec now;
+ #ifdef VALGRIND_PRINTF_BACKTRACE
+    VALGRIND_PRINTF_BACKTRACE("SIGINT");
+ #endif
+    (void)sig;
++   /* A signal within UNIX_SIGHANDLER_GRACE seconds of the one that began
++    * the quit is that request again, not a demand to stop at once. systemd
++    * sends SIGTERM to what is left of a unit a second time as soon as the
++    * unit's main process is gone (stop-sigterm, then final-sigterm): a few
++    * ms after the first when that process is a launcher script. The quit
++    * then ended here, and the game's save memory was never written. */
++   clock_gettime(CLOCK_MONOTONIC, &now);
++   if (     unix_sighandler_quit >= 1
++         && now.tv_sec - unix_sighandler_first < UNIX_SIGHANDLER_GRACE)
++      return;
+    unix_sighandler_quit++;
+    if (unix_sighandler_quit == 1)
+    {
++      unix_sighandler_first = now.tv_sec;
+ #if defined(HAVE_SDL_DINGUX)
+       retroarch_ctl(RARCH_CTL_SET_SHUTDOWN, NULL);
+ #endif
+    }
+-   if (unix_sighandler_quit == 2) exit(1);
++   /* _exit, not exit, as upstream has it since: exit() runs the atexit
++    * handlers and the static destructors under threads that still run,
++    * which hung (mupen64plus_next) or crashed (Azahar, mupen64plus_next). */
++   if (unix_sighandler_quit == 2) _exit(1);
+    /* in case there's a second deadlock in a C++ destructor or something */
+    if (unix_sighandler_quit >= 3) abort();
+ }
