@@ -238,7 +238,7 @@ process libmali or malisx2 (KNOWN-ISSUES, "Vulkan: Arm's driver or
 malisx2"). `cleanup_filesystem.sh`
 deletes the Mesa ICDs so only the Mali one is left.
 
-**There is no hardware desktop OpenGL, and there cannot be.** ARM's blob does
+**There is no hardware desktop OpenGL in the image.** ARM's blob does
 not implement it — no `glBegin`, no GLX. Mesa is installed and provides
 `libGL.so.1`, `libGLX_mesa` and a `dri` directory that includes
 `panfrost_dri.so`, but panfrost cannot attach to this kernel: the GPU is driven
@@ -247,6 +247,12 @@ because the GPU node in `rk3562.dtsi` says
 `compatible = "arm,mali-bifrost"` — and `CONFIG_DRM_PANFROST` is not set. So anything that asks for desktop GL gets
 llvmpipe, which will report a respectable OpenGL 4.5 and rasterise it on four
 Cortex-A53 cores.
+
+It can be had, though, at a price. A trial on 2026-12-29/30 kept kbase from
+starting with a kernel argument, loaded panfrost built as a module outside
+the tree and put Mesa 26.3 in the blob's place: desktop OpenGL 3.1 on the
+GPU and GLES as fast as the blob's, with a Vulkan two to five times slower.
+Nothing of it is in an image; TODO.md, "A panfrost mode".
 
 The practical rule: an emulator that speaks GLES or Vulkan runs on the GPU, and
 one that needs desktop GL will start and be unplayable. That is why the recipes
