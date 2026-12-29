@@ -56,7 +56,7 @@ followed.
 
 ## State of the port
 
-The current release is 1.14 (build 12202026, 2026-12-21); from 1.1 on, a card
+The current release is 1.15 (build 12282026, 2026-12-29); from 1.1 on, a card
 updates over the air (OTA.md). The first release of this fork was build
 09162026, published 2026-09-19.
 What was checked on hardware in those first weeks:
@@ -930,7 +930,7 @@ Dolphin's ND Demo at 46-48 against 50-51 in every smoke from 1.10 to 1.13,
 the same with 1.13's Dolphin, libraries, kernel or rotate layer put back one
 at a time.
 
-In master for 1.15, not released yet (VERSION says 1.15):
+New in 1.15 (build 12282026, 2026-12-29):
 
 - Azahar: GammaOS's cover map (`azahar-patch-072`, 2026-12-21). A CPU
   access beside every cached surface, on a page a framebuffer or texture
@@ -1126,8 +1126,42 @@ In master for 1.15, not released yet (VERSION says 1.15):
   one game in it every later game in "performance" ran at 2208 MHz, and the
   desktop could reach it, until a reboot (KNOWN-ISSUES.md, "2208 MHz outlived
   the game").
+- Options → Tools: Install OldBits Hub, like Install PortMaster, for those
+  who want it (the owner, 2026-12-28). OldBits Hub is closed and not in the
+  image: the installer downloads it from oldbits.net, checks its SHA-256 and
+  puts it into ports. ThemeMaster and doster00's Theme Store, Display Tuner
+  and Loading Picker are out of the image, and the update to 1.15 removes
+  them from `roms/tools` unless the user has changed them (TODO.md, "Changed
+  2026-12-28").
 
-See TODO.md, "For 1.15", for what is planned.
+Checked for 1.15: the release build (20261228172926, from 76143fc,
+rk3562_core_builds bd68e57, kernel_rk3562 74b76272a as in 1.14; its two
+update packages carry the hooks of e43e4b4, the tag v1.15) on the owner's
+dual-boot card, by its package from 1.14 over 1.14 (2026-12-28, after a
+rollback of the fourth test build): every step done, the boot in 48 s, no
+failed unit; ThemeMaster, Theme Store, Display Tuner and Loading Picker
+removed from the owner's card, Install OldBits Hub in their place; PPSSPP
+2.0.2 first for the PSP and PSP Minis, in the hand-edited `es_systems.cfg`
+too; the cores' options unchanged. A rollback to 1.14 by the update's own
+means came back and booted with no failed unit. Then each as ES starts it,
+with sound and the right picture, at the test builds' speed: ARMSX2,
+Dolphin, DraStic and DSperate, Azahar, PPSSPP 2.0.2 and 1.20.4, N64 on
+three cores (armN64 among them) and on retroarch-next, Dreamcast,
+Atomiswave, Saturn standalone and on retrorun, Zeebo, GBA (arqGBA, and on
+retroarch-next), SNES, Mega Drive, PS1 (SwanStation, and on
+retroarch-next), Sega CD, J2ME and the port Mina the Hollower. NPU UPSCALE
+in the release image: 3DS, PSP, PS1 (32-bit RetroArch and SwanStation) and
+Mega Drive; with PPSSPP 2.0.2 on the fourth test build, the same emulator:
+all 30 frames a second upscaled, no failed job. ARMSX2 is byte for byte the
+build the armsx2 session checked on the console before (five games from a
+cold boot, Jak's frame bit for bit, not slower). Both new slang presets load
+in RetroArch. The owner checked NPU UPSCALE on a TV on 1.15 (2026-12-29): it
+works. Not checked: the package from 1.13 on the console (made the same way
+from the published 1.13 image), MTP.
+
+In master for 1.16, not released yet (VERSION says 1.16): nothing yet.
+
+See TODO.md, "For 1.16", for what is planned.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini

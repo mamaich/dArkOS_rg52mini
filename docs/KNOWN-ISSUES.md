@@ -1697,7 +1697,7 @@ On the console (nce8-nce10, NCE, malisx2):
 | nce10 (the series as committed): the remake / Super Mario 3D Land / Sonic Generations | plays (95%) / 119.6 / 89.2 |
 GammaOS measured the same (Super Mario 3D Land 61.8 against 60.8, Luigi's
 Mansion 2 32.8 against 29.9). Every game keeps mode 3;
-`sys_gammaos_azahar_nano_async_gpu=N` still sets another for tests. For 1.15
+`sys_gammaos_azahar_nano_async_gpu=N` still sets another for tests. Since 1.15
 the core option Async GPU (`azahar-patch-077`, from ROCKNIX) sets it from the
 menu at the next start of a game: Auto (mode 3 here), Enabled (3) or Disabled
 (0); the variable, when set, still decides.
@@ -3730,7 +3730,7 @@ taken over from GammaOS Next, where it proved stable.
 - **After the game:** perfnorm brought back boost 0, the GPU on
   simple_ondemand with a 900 MHz ceiling, and the GPU idle at 300 MHz.
 
-**2208 MHz outlived the game, up to 1.14 (fixed for 1.15).** Once boost has
+**2208 MHz outlived the game, up to 1.14 (fixed in 1.15).** Once boost has
 been on, this kernel keeps `cpuinfo_max_freq` at 2208000 after `perfoc off`
 turns boost off (the turbo OPP stays usable; only a reboot puts 2016000
 back). `gpu-cpucap` (since 2d09078) took the CPU's top from that file, so
@@ -5634,7 +5634,7 @@ The rest of this section is as written for 1.7:
   games are not compatible with FreeJ2ME (ViMAP's "Diamonds Duel" needs an XML
   parser it lacks).
 
-## J2ME: freej2me at 42 fps — in every image up to 1.14, fixed for 1.15
+## J2ME: freej2me at 42 fps — in every image up to 1.14, fixed in 1.15
 
 The 1.14 smoke gave the `freej2me` core (hex007's, not ES's default
 `freej2me-plus`) 41.8 fps, where an earlier smoke on another card gave 60.

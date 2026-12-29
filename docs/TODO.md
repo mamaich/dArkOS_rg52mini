@@ -2,7 +2,28 @@
 
 A working list, not a roadmap. Ordered by what a build would answer soonest.
 
-## For 1.15
+## For 1.16
+
+**Where 1.16 stands** (2026-12-29; VERSION says 1.16, nothing new in master
+since v1.15). Open, from 1.15 and before:
+
+- Dolphin's ND Demo at 46-48 fps since 1.14, against 50-51 up to 1.13: the
+  console's state rather than a release ("For 1.15" below), not looked at
+  again.
+- ARMSX2 3.0.3 below 2.9.5 in Jak (the armsx2 session's lead, "For 1.15"
+  below).
+- Throttling: the 75/85 °C trip points are a kernel change, the owner's
+  decision when the fan comes (January 2027).
+- The image's `libav*` are Debian's 7.1.6, not `build_ffmpeg.sh`'s rkmpp
+  build ("For 1.15" below); nothing in the image uses them.
+- Not checked on 1.15: the package from 1.13 on a console, MTP.
+
+## For 1.15 (released 2026-12-29)
+
+**Released as 1.15 on 2026-12-29**: build 20261228172926, from 76143fc (its
+two update packages with the hooks of e43e4b4, tag v1.15), rk3562_core_builds
+bd68e57, kernel_rk3562 74b76272a (as in 1.14). What was checked on the
+release build: docs/README.md, "Checked for 1.15".
 
 **Where 1.15 stands** (2026-12-23; VERSION says 1.15). In master since
 v1.14: Azahar's cover map (`azahar-patch-072`, docs/README.md) and native
@@ -58,7 +79,7 @@ Azahar's profile, trained before 072, was trained again on the series 000-077 on
 2026-12-27 (`azahar.sh`, `pgo/azahar-nano-21271-20261227.profdata.gz`), for the fourth
 test build.
 
-**Changed 2026-12-28** (the owner's word that day; in no image yet): Options → Tools no longer
+**Changed 2026-12-28** (the owner's word that day; in the 1.15 image, the hooks in its packages): Options → Tools no longer
 gets ThemeMaster (upstream's, from its master branch) or doster00's Theme Store, Display Tuner
 and Loading Picker (1.14, "Added 2026-12-16" below): they do not work on this device, and the
 themes they offer are not made for its screen. `ota/hooks/1.14-doster00-tools.sh` is gone with
@@ -128,8 +149,8 @@ Open, from the checks of 1.14:
   start (so in earlier images too). The build leaves `/usr/include/SDL3` in
   the image (and `/root/.cargo`, ~10 MB, up to the second test build:
   Dolphin's cubeb builds its Rust PulseAudio backend when cargo is there;
-  the cleanup removes it since a1934e3). Both fixed in master for 1.15 (the
-  owner, 2026-12-27), in no image yet: the cleanup removes SDL3's headers,
+  the cleanup removes it since a1934e3). Both fixed in 1.15 (the
+  owner, 2026-12-27): the cleanup removes SDL3's headers,
   cmake and pkg-config files, and keeps a copy of the three GL libraries in
   `/usr/lib/aarch64-linux-gnu/ffmpeg-gl`, which only `ffmpeg`, `ffprobe` and
   `ffplay` find, through their RPATH (patchelf). Found on the way: the image's

@@ -175,7 +175,7 @@ KNOWN-ISSUES, "Headphones: the speaker played too".
 | b3fdc2d | 1.14 | `rknpu`: an abort keeps the core's interrupt off while it takes the core off the job; a FENCE_IN error frees the job (the review of 2026-12-20) |
 
 The submodule was pinned at 84be12412 from 1.8 to 1.11; 70524fc9e is in
-1.12, c0c147352 in 1.13, 74b76272a in 1.14.
+1.12, c0c147352 in 1.13, 74b76272a in 1.14 and 1.15.
 
 ## Babble filter
 
