@@ -526,8 +526,27 @@ their own.
 
 **What the mode does not have**: malisx2 and the VULKAN DRIVER choice;
 Vulkan for 32-bit programs; OpenCL; ARM's driver's speed in anything that
-draws with Vulkan. HDMI in the mode has not been tried (the owner asked
-for that check on 2026-12-30).
+draws with Vulkan.
+
+**HDMI in the mode** (2026-12-30, the owner's cable into a capture card,
+1920x1080 at 60 Hz; the owner asked for the check). The console boots in
+the mode with the cable in and ES comes up on the TV as it does with ARM's
+driver. Twelve games gave the right picture there: RetroArch's gl driver
+(GBA; N64 with mupen64plus_next; N64 in the 32-bit RetroArch, which is the
+32-bit Mesa), Yaba Sanshiro, flycast, PPSSPP 2 and Dolphin on OpenGL,
+Azahar and ARMSX2 on PanVK, a port (Mina the Hollower), and NPU UPSCALE
+both ways (the GLES path with a Mega Drive game, the Vulkan layer with a
+PSP one, 1440x816 inside the 1080p swapchain). The kernel log stayed clean.
+Frames a second:
+
+| | the mode, TV | the mode, panel | ARM's driver, TV |
+|---|---|---|---|
+| mupen64plus_next, AeroGauge | 57.5 | 60 | 52.5 |
+| flycast, Crazy Taxi | 46.5 (OpenGL) | 40.6 (OpenGL) | 56.7 (Vulkan) |
+| Dolphin, ND Demo | 30.4 (OpenGL) | 25.5 (OpenGL) | 45.8 (Vulkan) |
+
+The other nine ran at their full 60 or 30. flycast and Dolphin gain on the
+TV because nothing is turned there: SDL's swap has no RGA pass to wait for.
 
 For whoever tests in the mode: a screen grab by ffmpeg's kmsgrab can show a
 black wedge across a RetroArch picture, in about one grab of three. It is

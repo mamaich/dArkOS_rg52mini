@@ -28,7 +28,7 @@ next section), and with it `portmaster-e2big.sh` no longer making an empty
 `libgl_dArkOS.txt` (docs/KNOWN-ISSUES.md, "PortMaster: libgl_dArkOS.txt
 without PortMaster's part").
 
-## The panfrost mode: desktop OpenGL by a reboot (the owner's idea, 2026-12-29; in the branch `panfrost-mode`, in no image yet)
+## The panfrost mode: desktop OpenGL by a reboot (the owner's idea, 2026-12-29; in master since 2026-12-30, first built into the 1.16 test image of that day)
 
 A second GPU mode, panfrost and Mesa instead of kbase and ARM's blob, for
 what wants desktop OpenGL and got llvmpipe or gl4es. docs/HARDWARE.md, "The
@@ -74,16 +74,19 @@ Open:
   emulators, each with three builds of Mesa, which do not share entries).
   Look again in the first days of January 2027 and bring the numbers to
   the owner, who decides on the limit then.
-- Not tried: HDMI in the mode (the owner asked for the check on
-  2026-12-30; it waits for the cable); an image build with the two stages;
-  the Mesa stage as a whole with patch 0003 (the arm64 half was built with
-  it in the trial's tree, and `pan_bo.c`, the one file it changes, was
-  compiled in the armhf tree).
-- **Merging the mode**: the submodule's part (Dolphin's patches 015 and
-  016) is on the branch `panfrost-mode` of rk3562_core_builds, which the
-  branch here points to. That branch goes to the submodule's master
-  together with this one. Both patches are harmless without the mode (ARM's
-  driver on Vulkan measured the same with them), but Dolphin is rebuilt.
+- HDMI in the mode: checked on 2026-12-30 with the cable in from boot
+  (HARDWARE.md, "HDMI in the mode"). Not tried: the cable pulled or put in
+  while the console runs.
+- Merged on the owner's word of 2026-12-30: master b9e44fd, and
+  rk3562_core_builds' master 3cb5784 for Dolphin's patches 015 and 016.
+  The 1.16 test build started that evening is the first image build with
+  the module and Mesa stages, and the first run of the Mesa stage as a
+  whole with patch 0003.
+- Seen once in that HDMI check, with ARM's driver, so the image as released:
+  RetroArch (mupen64plus_next) died of a segmentation fault at its start,
+  the first game after a boot with the cable in, 30 ms after the kernel's
+  "HDMI connected, disabling internal panel" line. Three more starts of the
+  same game were fine. Not looked into.
 - **Dolphin on PanVK** leaves GPU page faults and a job timeout in the ND
   Demo (HARDWARE.md, "PanVK's job submission"). Not looked into, since the
   image sets OpenGL for it in the mode.
