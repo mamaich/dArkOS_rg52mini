@@ -548,6 +548,12 @@ Frames a second:
 The other nine ran at their full 60 or 30. flycast and Dolphin gain on the
 TV because nothing is turned there: SDL's swap has no RGA pass to wait for.
 
+The cable pulled and put back with ES in front, in the mode: `hdmi-hotplug.sh`
+restarted ES both times, on the panel at 720x1280 five seconds after the
+pull (by the display controller's state; nobody photographed the panel in
+the nine seconds it was on) and on the TV at 1080p two seconds after the
+cable went back (the capture card's frame). No GPU line in the kernel log.
+
 For whoever tests in the mode: a screen grab by ffmpeg's kmsgrab can show a
 black wedge across a RetroArch picture, in about one grab of three. It is
 the grab reading a buffer that is being drawn again; the panel does not

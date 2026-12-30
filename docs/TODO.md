@@ -75,8 +75,8 @@ Open:
   Look again in the first days of January 2027 and bring the numbers to
   the owner, who decides on the limit then.
 - HDMI in the mode: checked on 2026-12-30 with the cable in from boot
-  (HARDWARE.md, "HDMI in the mode"). Not tried: the cable pulled or put in
-  while the console runs.
+  (HARDWARE.md, "HDMI in the mode"), and with the cable pulled and put
+  back while ES was in front. Not tried: either with a game running.
 - Merged on the owner's word of 2026-12-30: master b9e44fd, and
   rk3562_core_builds' master 3cb5784 for Dolphin's patches 015 and 016.
   The 1.16 test build started that evening is the first image build with
@@ -87,6 +87,13 @@ Open:
   the first game after a boot with the cable in, 30 ms after the kernel's
   "HDMI connected, disabling internal panel" line. Three more starts of the
   same game were fine. Not looked into.
+- Seen once in the same check, in the mode but not the GPU's doing: ES,
+  restarted by `hdmi-hotplug.sh` after the cable was pulled, could not open
+  its sound ("MUSIC Error - Unable to open SDLMixer audio: ALSA: Couldn't
+  open audio device: No such device") - `~/.asoundrc` still named the HDMI
+  card three seconds after the restart. The cable went back six seconds
+  later, so whether ES stays silent on the panel after a pull was not seen.
+  To try: pull the cable, listen to ES's sounds.
 - **Dolphin on PanVK** leaves GPU page faults and a job timeout in the ND
   Demo (HARDWARE.md, "PanVK's job submission"). Not looked into, since the
   image sets OpenGL for it in the mode.
