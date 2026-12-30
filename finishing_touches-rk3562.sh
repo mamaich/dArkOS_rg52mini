@@ -610,8 +610,9 @@ sudo cp "dArkOS_Tools/rk3562/Disable Low Battery Shutdown.sh" "dArkOS_Tools/rk35
 # open kernel driver with Mesa, chosen by a reboot; build_panfrost.sh made its kernel modules and
 # build_panfrost-mesa.sh its libraries. darkos-gpu-mode sets each boot up and makes the switch;
 # Options > Advanced has "Switch to Panfrost GPU Driver" or "Switch to Mali GPU Driver", the one
-# that leaves the current mode (darkos-gpu-mode keeps that so). Only for an image that has both
-# halves of the stack.
+# that leaves the current mode (darkos-gpu-mode keeps that so). darkos-gpu-settings keeps the
+# emulators' settings that belong to a driver stack (their graphics backends) as a set for each
+# mode. Only for an image that has both halves of the stack.
 if [ -f Arkbuild/usr/lib/aarch64-linux-gnu/panfrost/libMali.so ] && ls Arkbuild/lib/modules/*/extra/panfrost.ko > /dev/null 2>&1; then
   # Every library of the mode finds what it needs in the image. A name that does not resolve
   # here would be a program that does not start there.
@@ -630,6 +631,7 @@ if [ -f Arkbuild/usr/lib/aarch64-linux-gnu/panfrost/libMali.so ] && ls Arkbuild/
     exit 1
   fi
   sudo install -m 755 scripts/rk3562/darkos-gpu-mode Arkbuild/usr/local/bin/darkos-gpu-mode
+  sudo install -m 755 scripts/rk3562/darkos-gpu-settings Arkbuild/usr/local/bin/darkos-gpu-settings
   sudo install -m 644 scripts/rk3562/darkos-gpu-mode.service Arkbuild/etc/systemd/system/darkos-gpu-mode.service
   sudo chroot Arkbuild/ bash -c "systemctl enable darkos-gpu-mode"
   sudo cp "dArkOS_Tools/rk3562/Switch to Panfrost GPU Driver.sh" Arkbuild/opt/system/Advanced/

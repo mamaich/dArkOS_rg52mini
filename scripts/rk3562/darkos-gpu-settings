@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""dArkOS RG52 Mini: the emulators' settings that belong to a GPU driver stack, a set for each stack.
+
+The image has two GPU modes (darkos-gpu-mode): mali, Arm's driver, and panfrost, the open driver with
+Mesa. A few settings are right for one of them only: the backend an emulator draws with (on Arm's
+driver Vulkan is the fast one, on Mesa it is OpenGL), and what goes with a backend. Those settings -
+the keys TABLE below names, and nothing else in a file - are kept in two sets:
+
+  - when a file was last used in the other mode, its values of those keys are saved as that mode's,
+    and this mode's are written: the ones saved when this mode was last left, or, for a key that
+    was never saved, the image's preset for this mode;
+  - a key with neither stays as it is.
+
+So each mode starts with the settings chosen for it, and what the user changes in a mode stays that
+mode's: it is there again after a switch away and back. The rest of every file - controls,
+resolution, language - is one for both modes.
+
+  darkos-gpu-settings apply mali|panfrost    darkos-gpu-mode runs it at boot, before EmulationStation
+  darkos-gpu-settings status                 which mode each file is in, and what is saved
+
+A file is taken as it is found: one that is not there at boot (a second card not in) is brought to
+the mode at the next boot that finds it. The state is /var/lib/darkos/gpu-settings/state.json:
+{"files": {path: mode}, "pending": {path: mode}, "saved": {mode: {path: [[section, key, line or
+null], ...]}}}; a file not named there is in the mali mode, as the image installs it.
+docs/HARDWARE.md, "The panfrost mode".
+"""
+import glob
+import json
+import os
+import sys
+
+STATE_DIR = "/var/lib/darkos/gpu-settings"
+STATE = os.path.join(STATE_DIR, "state.json")
+MODES = ("mali", "panfrost")
+
+# (files, style, section, key, {mode: value})
+#   files    a path or a glob; every file it names is handled on its own
+#   style    "ini": key = value under [section] (PPSSPP, flycast, Dolphin, ARMSX2);
+#            "ra": RetroArch's key = "value", no sections
+#   presets  the value the image gives a mode that has no saved one. The mali mode needs none:
+#            its values are the ones the image installs, saved when the mode is first left.
+# The panfrost presets are the backends measured on the console to be the faster ones there
+# (docs/HARDWARE.md has the numbers).
+TABLE = [
+]
+
+
+def log(msg):
+    print("darkos-gpu-settings: " + msg, file=sys.stderr)
+
+
+# --- files: lines in, lines out, the rest of the file untouched ----------------------------------
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
+            text = f.read()
+    except OSError:
+        return None, "\n"
+    eol = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(eol)
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines, eol
+
+
+def write_lines(path, lines, eol):
+    st = os.stat(path)
+    tmp = path + ".gpu-settings.tmp"
+    with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+        f.write(eol.join(lines) + eol)
+        f.flush()
+        os.fsync(f.fileno())
+    try:
+        os.chown(tmp, st.st_uid, st.st_gid)
+        os.chmod(tmp, st.st_mode & 0o7777)
+    except OSError:
+        pass          # the ROMs partition has no owners
+    os.replace(tmp, path)
+
+
+def is_head(line):
+    s = line.strip()
+    return s.startswith("[") and s.endswith("]")
+
+
+def find(lines, section, key):
+    """Index of key's line (in section, if the file has sections), -1 if none."""
+    cur = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if is_head(line):
+            cur = s[1:-1]
+            continue
+        if (section is None or cur == section) and "=" in s and s.split("=", 1)[0].strip() == key:
+            return i
+    return -1
+
+
+def put(lines, section, key, line):
+    """key's line replaced by line, added when key has none, removed when line is None."""
+    i = find(lines, section, key)
+    if line is None:
+        if i >= 0:
+            del lines[i]
+        return
+    if i >= 0:
+        lines[i] = line
+        return
+    if section is None:
+        lines.append(line)
+        return
+    head = -1
+    for j, l in enumerate(lines):
+        if l.strip() == "[%s]" % section:
+            head = j
+            break
+    if head < 0:
+        lines += ["[%s]" % section, line]
+        return
+    end = head + 1
+    while end < len(lines) and not is_head(lines[end]):
+        end += 1
+    while end > head + 1 and not lines[end - 1].strip():
+        end -= 1
+    lines.insert(end, line)
+
+
+def make_line(style, key, value):
+    return '%s = "%s"' % (key, value) if style == "ra" else "%s = %s" % (key, value)
+
+
+# --- the state -------------------------------------------------------------------------------------
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    st.setdefault("files", {})
+    st.setdefault("pending", {})
+    st.setdefault("saved", {})
+    for m in MODES:
+        st["saved"].setdefault(m, {})
+    return st
+
+
+def save_state(st):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f, indent=1, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, STATE)
+
+
+def saved_line(entries, section, key):
+    """(True, line or None) if the set has the key, (False, None) if not."""
+    for s, k, line in entries:
+        if s == section and k == key:
+            return True, line
+    return False, None
+
+
+def keys_of(path_keys):
+    """{path: [(style, section, key, presets), ...]} for the files that exist."""
+    out = {}
+    for pattern, style, section, key, presets in path_keys:
+        for path in sorted(glob.glob(pattern)):
+            if os.path.isfile(path):
+                out.setdefault(path, []).append((style, section, key, presets))
+    return out
+
+
+def apply(mode):
+    st = load_state()
+    changed = 0
+    for path, keys in keys_of(TABLE).items():
+        was = st["files"].get(path, "mali")
+        # "pending": a switch of this file that was begun. Its old set is in the state already, so
+        # a power-off between the steps below is finished here, or undone when the boot is in the
+        # other mode again, without the half-switched file being taken for anybody's settings.
+        begun = st["pending"].get(path)
+        if begun is None and was == mode:
+            continue
+        lines, eol = read_lines(path)
+        if lines is None:
+            continue
+        if begun is None:
+            st["saved"][was][path] = [
+                [section, key, (lines[find(lines, section, key)] if find(lines, section, key) >= 0 else None)]
+                for _, section, key, _ in keys]
+        st["pending"][path] = mode
+        save_state(st)
+        mine = st["saved"][mode].get(path, [])
+        new = list(lines)
+        for style, section, key, presets in keys:
+            have, line = saved_line(mine, section, key)
+            if have:
+                put(new, section, key, line)
+            elif mode in presets:
+                put(new, section, key, make_line(style, key, presets[mode]))
+        if new != lines:
+            try:
+                write_lines(path, new, eol)
+            except OSError as e:
+                log("cannot write %s: %s" % (path, e))
+                continue
+            changed += 1
+        st["files"][path] = mode
+        del st["pending"][path]
+        save_state(st)
+    log("%s: %d file(s) changed" % (mode, changed))
+    return 0
+
+
+def status():
+    st = load_state()
+    for path, keys in keys_of(TABLE).items():
+        lines, _ = read_lines(path)
+        print("%s: %s" % (path, st["files"].get(path, "mali")))
+        for _, section, key, _ in keys:
+            i = find(lines or [], section, key)
+            print("    %s%s" % ("[%s] " % section if section else "", lines[i].strip() if i >= 0 else key + " (not set)"))
+    for m in MODES:
+        n = sum(len(v) for v in st["saved"][m].values())
+        print("saved for %s: %d key(s) in %d file(s)" % (m, n, len(st["saved"][m])))
+    return 0
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "apply" and sys.argv[2] in MODES:
+        return apply(sys.argv[2])
+    if len(sys.argv) == 2 and sys.argv[1] == "status":
+        return status()
+    print("usage: darkos-gpu-settings apply mali|panfrost | status", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

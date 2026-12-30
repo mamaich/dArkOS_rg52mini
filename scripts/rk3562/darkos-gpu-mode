@@ -17,6 +17,8 @@
 #   - desktop GL's names (libGL.so.1 ...) do not exist in the mali mode, on purpose. Here they are
 #     links into panfrost/, made at boot and removed by the next boot in the mali mode.
 # Without the argument the boot is an ordinary one, whatever was done before.
+# In either mode it then has darkos-gpu-settings give the emulators that mode's set of the
+# settings that belong to a driver stack (the graphics backend each draws with).
 # If panfrost does not come up, the next boot is set back to mali and the console restarts: no
 # GPU driver at all would leave a black screen.
 #
@@ -165,6 +167,11 @@ case "$1" in
       drop_gl_names
     fi
     menu_entry
+    # the emulators' settings that belong to a driver stack (their graphics backends): this mode's set
+    if [ -x /usr/local/bin/darkos-gpu-settings ]; then
+      /usr/local/bin/darkos-gpu-settings apply "$(this_boot)" || say "the emulators' settings were not switched"
+    fi
+    exit 0
     ;;
   *)
     sed -n '2,/^ARG=/p' "$0" | grep '^#   darkos-gpu-mode' | sed 's/^#   //' >&2
