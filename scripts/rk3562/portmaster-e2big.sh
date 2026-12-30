@@ -21,7 +21,12 @@
 # It also points gl4es at the render-target fix (LIBGL_GLES), and lets the Vulkan driver chosen in
 # ES (DARKOS_VULKAN) through to a port run with $ESUDO, see below. And it keeps libgl_dArkOS.txt,
 # which gl4es ports source instead of libgl_default.txt: the same, and the image's gl4es
-# (/usr/lib/gl4es, build_gl4es.sh) for a port without a gl4es of its own.
+# (/usr/lib/gl4es, build_gl4es.sh) for a port without a gl4es of its own. In the panfrost GPU
+# mode (darkos-gpu-mode) a gl4es port still runs on gl4es, over Mesa's GLES, and the file sets
+# LIBGL_NOTEST for it there: gl4es's test of the driver fails on Mesa and leaves it drawing
+# nothing. Mesa's desktop OpenGL is for a program that asks SDL for it; ours gives a GLES context
+# otherwise, and a gl4es port handed Mesa's libGL instead drew nothing too (Chromium BSU,
+# 2026-12-30).
 #
 # And it drops PortMaster's cache of what it found of the device (--drop-cache does only that).
 # PortMaster 2026.11 probes the device with device_info.txt, the screen's size from the first
@@ -49,12 +54,14 @@
 # no game controller in a port (dArkOS 1.13, found 2026-11-28).
 #
 # PortMaster overwrites its files when it updates itself, so this runs at boot
-# and from portmaster-e2big.path whenever mod_dArkOS.txt or control.txt changes.
+# and from portmaster-e2big.path whenever mod_dArkOS.txt, control.txt, pugwash or
+# libgl_default.txt changes.
 
 MARK="# dArkOS RG52 Mini: E2BIG guard"
 MARK_GL4ES="# dArkOS RG52 Mini: gl4es render-target fix"
 MARK_VULKAN="# dArkOS RG52 Mini: Vulkan driver through sudo"
 MARK_LIBGL="# dArkOS RG52 Mini: the image's gl4es"
+MARK_MESAGL4ES="# dArkOS RG52 Mini: gl4es on Mesa"
 
 # control.txt: get_controls keeps sdl_controllerconfig small. Prints "patched" when it did;
 # exit 2 when the line it follows is not there, and then it leaves the file alone.
@@ -193,6 +200,29 @@ print("patched")
 PY
 }
 
+# libgl_dArkOS.txt that holds our lines only gets PortMaster's part back. Up to 1.15 this script
+# made the file empty when libgl_default.txt was not there yet - PortMaster's installer writes
+# mod_dArkOS.txt, which starts this, before it - and a port that sources it then had no LIBGL_ES,
+# LIBGL_GL or LIBGL_FB and no gl4es folder of its own on its library path. Prints "rebuilt" when
+# it did; exit 2 when the file holds something else too (the user's), and then it is left alone.
+libgl_rebuild() {
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+p, d = sys.argv[1:3]
+s = open(p, encoding="utf-8", newline="").read()
+dflt = open(d, encoding="utf-8", newline="").read()
+if "LIBGL_ES" in s or "LIBGL_ES" not in dflt:
+    sys.exit(0)
+# a block of ours: its mark's line to the next line that is "fi"
+rest = re.sub(r"(?ms)^# dArkOS RG52 Mini: (the image's gl4es|gl4es on Mesa).*?^fi[ \t]*\r?\n?", "", s)
+if rest.strip():
+    sys.exit(2)
+# in place: the file keeps its owner, mode and ACL; the caller adds our blocks again
+open(p, "w", encoding="utf-8", newline="").write(dflt)
+print("rebuilt")
+PY
+}
+
 DIRS="/opt/system/Tools/PortMaster /roms/ports/PortMaster /roms2/ports/PortMaster /roms/tools/PortMaster"
 
 drop_cache() {
@@ -246,10 +276,18 @@ fi
 VULKAN
     logger -t portmaster-e2big "Vulkan driver pass-through added to $f"
   fi
-  # gl4es ports source libgl_${CFW_NAME}.txt, else libgl_default.txt; PortMaster has no dArkOS one
-  lg="$dir/libgl_dArkOS.txt"
-  if [ -f /usr/lib/gl4es/libGL.so.1 ] && ! grep -qF "$MARK_LIBGL" "$lg" 2>/dev/null; then
-    [ -f "$lg" ] || cp "$dir/libgl_default.txt" "$lg" 2>/dev/null || : > "$lg"
+  # gl4es ports source libgl_${CFW_NAME}.txt, else libgl_default.txt; PortMaster has no dArkOS one.
+  # Ours starts as a copy of libgl_default.txt, so it is made once that is there (the path unit
+  # runs this again when it appears), and one made without it is put right.
+  lg="$dir/libgl_dArkOS.txt"; ld="$dir/libgl_default.txt"
+  if [ -f "$lg" ] && [ -f "$ld" ]; then
+    r=$(libgl_rebuild "$lg" "$ld")
+    [ "$r" = rebuilt ] && logger -t portmaster-e2big "$lg held our lines only: started again from libgl_default.txt"
+  fi
+  if [ ! -f "$lg" ] && [ -f "$ld" ] && [ -f /usr/lib/gl4es/libGL.so.1 ]; then
+    cp "$ld" "$lg" 2>/dev/null
+  fi
+  if [ -f "$lg" ] && [ -f /usr/lib/gl4es/libGL.so.1 ] && ! grep -qF "$MARK_LIBGL" "$lg"; then
     cat >> "$lg" <<'LIBGL'
 
 # dArkOS RG52 Mini: the image's gl4es (added by /usr/local/bin/portmaster-e2big.sh)
@@ -261,6 +299,20 @@ if [ ! -d "$PWD/gl4es.$DEVICE_ARCH" ] && [ ! -d "$PWD/gl4es" ] && [ -f /usr/lib/
 fi
 LIBGL
     logger -t portmaster-e2big "image gl4es fallback added to $lg"
+  fi
+  # an image with the panfrost GPU mode: gl4es on Mesa
+  if [ -f "$lg" ] && [ -x /usr/local/bin/darkos-gpu-mode ] && ! grep -qF "$MARK_MESAGL4ES" "$lg"; then
+    cat >> "$lg" <<'MESAGL4ES'
+
+# dArkOS RG52 Mini: gl4es on Mesa (added by /usr/local/bin/portmaster-e2big.sh)
+# In the panfrost GPU mode (darkos-gpu-mode; there is no /dev/mali0 then) gl4es's test of the
+# driver finds no pbuffer config on Mesa's GBM display, gives up ("default to none") and draws
+# nothing: an empty screen. Told not to test, it works with its ES2 defaults.
+if [ ! -e /dev/mali0 ] && [ -z "$LIBGL_NOTEST" ]; then
+    export LIBGL_NOTEST=1
+fi
+MESAGL4ES
+    logger -t portmaster-e2big "gl4es on Mesa (the panfrost mode) added to $lg"
   fi
   ct="$dir/control.txt"
   if [ -f "$ct" ]; then

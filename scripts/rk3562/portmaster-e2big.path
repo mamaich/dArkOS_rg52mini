@@ -17,6 +17,12 @@ PathChanged=/opt/system/Tools/PortMaster/control.txt
 PathChanged=/roms/ports/PortMaster/control.txt
 PathChanged=/roms2/ports/PortMaster/control.txt
 PathChanged=/roms/tools/PortMaster/control.txt
+# libgl_default.txt: libgl_dArkOS.txt starts as its copy, and PortMaster's installer may write
+# mod_dArkOS.txt (the first run) before it
+PathChanged=/opt/system/Tools/PortMaster/libgl_default.txt
+PathChanged=/roms/ports/PortMaster/libgl_default.txt
+PathChanged=/roms2/ports/PortMaster/libgl_default.txt
+PathChanged=/roms/tools/PortMaster/libgl_default.txt
 Unit=portmaster-e2big.service
 
 [Install]
