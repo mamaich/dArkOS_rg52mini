@@ -1,0 +1,94 @@
+panvk/jm: the command buffer's pool BOs are named by its last batch, not by every batch
+
+panvk_gpu_queue_submit gave every batch the BOs of the whole command buffer's descriptor,
+varying and TLS pools ("FIXME: should be done at the batch level"), removed duplicates by comparing
+every pair, and the panfrost kernel driver then looked up, referenced and locked each of them for
+both jobs of the batch. An emulator that ends a render pass hundreds of times in a command buffer
+spent its render thread there: ARMSX2 on the RG52 Mini (Mali-G52, kernel 5.10) had the GS thread
+at 100 % of a core with 64 % of the samples in the submit ioctl (ww_mutex_lock_interruptible,
+panfrost_gem_mapping_get, objects_lookup, dma_resv_add_excl_fence) and 20 % in the duplicate
+loop, at 2.5 frames a second in Jak and Daxter; 8.7 with this, the thread at 21 %.
+
+A job reaches a BO without naming it: a BO is mapped into the GPU's address space when its handle
+is made (panfrost_gem_open). Jobs run in order without it: a queue's jobs are chained by the
+queue's sync object. What naming a pool's BOs gives is the kernel's reference, which keeps them
+mapped while jobs that use them are queued - also when the application frees the command buffer
+early or is killed. The last jobs of the command buffer run after all its others, so the pools
+are named there, once (duplicates dropped as before), and every other batch names only its own
+BOs: the framebuffer's and a blit's (the display waits on their fences), the tiler heap and the
+sample positions.
+
+Leaving the pools out altogether was tried first: the same speed, but Dolphin, stopped with frames
+still queued, then had jobs whose descriptors were gone (a page fault at the job's own address and
+a job timeout for each).
+
+For Mesa 26.3.3. Not upstream.
+
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -252,25 +252,53 @@
+       struct panvk_cmd_buffer *cmdbuf =
+          container_of(submit->command_buffers[j], struct panvk_cmd_buffer, vk);
+ 
++      /* The command buffer's descriptor, varying and TLS pools are named to
++       * the kernel by one batch, the last that has a job, and not by every
++       * batch. Every batch used to name all of them, the whole command
++       * buffer's, and the kernel then looked up, referenced and locked each
++       * one for both jobs of the batch, after an every-pair pass here to
++       * drop duplicates: with hundreds of batches in a command buffer that
++       * was most of the submitting thread's time.
++       *
++       * A job does not need its BOs named to reach them (a BO is in the
++       * GPU's address space from the moment it is created) or to run in
++       * order (a queue's jobs are chained by the queue's sync object). What
++       * the list gives the pools is the kernel's reference, which keeps
++       * them mapped while jobs that use them are queued, whatever the
++       * application does meanwhile. The last jobs of the command buffer run
++       * after all its others, so their reference does that for all of them.
++       * A batch names its own BOs as before: the framebuffer's and a
++       * blit's, whose reservation objects hand the job's fence to whoever
++       * else uses them (the display), the tiler heap, the sample positions. */
++      struct panvk_batch *pools_batch = NULL;
++
+       list_for_each_entry(struct panvk_batch, batch, &cmdbuf->batches, node) {
+-         /* FIXME: should be done at the batch level */
+-         unsigned nr_bos = panvk_pool_num_bos(&cmdbuf->desc_pool) +
+-                           panvk_pool_num_bos(&cmdbuf->varying_pool) +
+-                           panvk_pool_num_bos(&cmdbuf->tls_pool) +
++         if (batch->vtc_jc.first_job || batch->frag_jc.first_job)
++            pools_batch = batch;
++      }
++
++      list_for_each_entry(struct panvk_batch, batch, &cmdbuf->batches, node) {
++         bool pools = batch == pools_batch;
++         unsigned nr_bos = (pools ? panvk_pool_num_bos(&cmdbuf->desc_pool) +
++                                    panvk_pool_num_bos(&cmdbuf->varying_pool) +
++                                    panvk_pool_num_bos(&cmdbuf->tls_pool)
++                                  : 0) +
+                            batch->fb.bo_count + (batch->blit.src ? 1 : 0) +
+                            (batch->blit.dst ? 1 : 0) +
+                            (batch->vtc_jc.first_tiler ? 1 : 0) + 1;
+          unsigned bo_idx = 0;
+          uint32_t bos[nr_bos];
+ 
+-         panvk_pool_get_bo_handles(&cmdbuf->desc_pool, &bos[bo_idx]);
+-         bo_idx += panvk_pool_num_bos(&cmdbuf->desc_pool);
+-
+-         panvk_pool_get_bo_handles(&cmdbuf->varying_pool, &bos[bo_idx]);
+-         bo_idx += panvk_pool_num_bos(&cmdbuf->varying_pool);
+-
+-         panvk_pool_get_bo_handles(&cmdbuf->tls_pool, &bos[bo_idx]);
+-         bo_idx += panvk_pool_num_bos(&cmdbuf->tls_pool);
++         if (pools) {
++            panvk_pool_get_bo_handles(&cmdbuf->desc_pool, &bos[bo_idx]);
++            bo_idx += panvk_pool_num_bos(&cmdbuf->desc_pool);
++
++            panvk_pool_get_bo_handles(&cmdbuf->varying_pool, &bos[bo_idx]);
++            bo_idx += panvk_pool_num_bos(&cmdbuf->varying_pool);
++
++            panvk_pool_get_bo_handles(&cmdbuf->tls_pool, &bos[bo_idx]);
++            bo_idx += panvk_pool_num_bos(&cmdbuf->tls_pool);
++         }
+ 
+          for (unsigned i = 0; i < batch->fb.bo_count; i++)
+             bos[bo_idx++] = pan_kmod_bo_handle(batch->fb.bos[i]);
