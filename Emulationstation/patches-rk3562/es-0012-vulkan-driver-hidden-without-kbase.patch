@@ -1,0 +1,30 @@
+dArkOS: EMULATOR SETTINGS does not offer VULKAN DRIVER in the panfrost GPU mode (darkos-gpu-mode,
+Options > Advanced > Switch to Panfrost GPU Driver). Arm's driver and malisx2 both need Arm's kernel
+driver, which that mode keeps from starting, and libvulkan_darkos.so then loads Mesa's PanVK whatever
+DARKOS_VULKAN or vulkan.conf says: a choice that changes nothing is not shown. The mode is told by
+/dev/mali0, as the selector tells it. A system's saved choice is kept and counts again in the mali mode.
+
+--- a/es-app/src/DarkosVulkan.h
++++ b/es-app/src/DarkosVulkan.h
+@@ -10,6 +10,7 @@
+ #include <fstream>
+ #include <sstream>
+ #include <string>
++#include <unistd.h>
+ 
+ namespace DarkosVulkan
+ {
+@@ -39,8 +40,13 @@
+ 	}
+ 
+ 	// es_systems is a comma-separated list: a system's name may hold spaces ("Sega Atomiswave").
++	// Not in the panfrost GPU mode (darkos-gpu-mode; no /dev/mali0): mali and malisx2 both need Arm's
++	// kernel driver, and the one Vulkan driver there is Mesa's PanVK, whatever is chosen. The choice
++	// made in the mali mode stays in the settings and counts again there.
+ 	inline bool offered(const std::string& system)
+ 	{
++		if (access("/dev/mali0", F_OK) != 0)
++			return false;
+ 		std::istringstream names(confValue("es_systems"));
+ 		std::string name;
+ 		while (std::getline(names, name, ','))

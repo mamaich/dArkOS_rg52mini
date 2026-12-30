@@ -1,0 +1,12 @@
+[Unit]
+Description=GPU driver stack of this boot: kbase with libmali, or panfrost with Mesa
+Before=emulationstation.service
+
+[Service]
+# oneshot so EmulationStation waits for it
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/darkos-gpu-mode boot
+
+[Install]
+WantedBy=multi-user.target

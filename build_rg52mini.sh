@@ -60,6 +60,8 @@ source ./prepare.sh
 source ./setup_partition-rk3562.sh
 source ./bootstrap_rootfs-rk3562.sh
 source ./build_kernel-rk3562.sh
+# The panfrost GPU mode's kernel modules, out of tree, against the kernel just built
+source ./build_panfrost.sh
 
 # Copy rk3562_core_builds submodule into chroot
 # This is the bmdhacks fork of rk3566_core_builds.
@@ -123,6 +125,8 @@ source ./build_vkrotate.sh
 source ./build_npusr.sh
 source ./build_vkselect.sh
 source ./build_malisx2.sh
+# Mesa for the panfrost GPU mode (desktop OpenGL, GLES, PanVK), in directories of its own
+source ./build_panfrost-mesa.sh
 source ./build_gl4esfix.sh
 source ./build_trigaxesoff.sh
 source ./build_gl4es.sh

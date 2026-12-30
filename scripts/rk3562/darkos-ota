@@ -70,6 +70,27 @@ class OtaError(Exception):
     pass
 
 
+# The kernel argument of the panfrost GPU mode (darkos-gpu-mode). In that mode a stand-in is
+# bind-mounted over libmali's file and desktop GL's names are links made at boot, so the files of
+# the build are not all what the disk shows: an update or a roll-back is done in the mali mode.
+PANFROST_ARG = "initcall_blacklist=kbase_driver_init"
+
+
+def panfrost_mode():
+    try:
+        with open("/proc/cmdline") as f:
+            return PANFROST_ARG in f.read().split()
+    except OSError:
+        return False
+
+
+def need_mali_mode(what):
+    if panfrost_mode():
+        raise OtaError("%s is done with the Mali GPU driver: switch to it (Options > Advanced > "
+                       "Switch to Mali GPU Driver, or 'darkos-gpu-mode set mali' and a restart) "
+                       "and start again" % what)
+
+
 # where hooks write: the screen, until it is gone (out)
 HOOK_OUT = None
 
@@ -801,6 +822,7 @@ def load_state():
 def install(pkg, assume_yes=False):
     if os.geteuid() != 0:
         raise OtaError("run as root")
+    need_mali_mode("an update")
     rel = release()
     m = read_manifest(pkg)
     if m.get("device") != rel.get("DEVICE", "rg52mini"):
@@ -1184,6 +1206,7 @@ def cmd_rollback(dry_run=False):
         else:
             print("an update half applied: everything goes back as it was")
         return
+    need_mali_mode("a roll-back")
     log("rolling back to %s (%s)" % (st.get("from_version"), st.get("from_build_id")))
     hold = inhibit_shutdown()
     try:
@@ -1256,6 +1279,8 @@ def main():
             if not e:
                 print("none")
                 return 0
+            # before the download, not after it
+            need_mali_mode("an update")
             install(download(e))
         elif a.cmd == "install":
             install(a.package)

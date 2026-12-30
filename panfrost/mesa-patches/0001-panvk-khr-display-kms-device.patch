@@ -1,0 +1,147 @@
+panvk: give the WSI the KMS device for VK_KHR_display
+
+PanVK passes no display fd to the common WSI at all (-1). On a SoC whose GPU is not the display
+controller (the RG52 Mini: panfrost's DRM device has no connectors, the panel and HDMI are
+rockchip-drm's) vkGetPhysicalDeviceDisplayPropertiesKHR then finds no display, and every program
+that draws straight to the screen stops there: PPSSPP, Dolphin, RetroArch's Vulkan driver, SDL's
+KMSDRM Vulkan. As v3dv does: the first platform device with KMS and a connected output is opened
+when the instance enables VK_KHR_display, and its fd is what the WSI gets.
+
+For Mesa 26.3.3. Not upstream.
+
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -11,7 +11,11 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include <fcntl.h>
+ #include <sys/stat.h>
++#include <unistd.h>
++#include <xf86drm.h>
++#include <xf86drmMode.h>
+ 
+ #include "util/disk_cache.h"
+ #include "util/os_misc.h"
+@@ -409,11 +413,67 @@
+    return device->kmod.dev->props.timestamp_cycles_to_ns_factor;
+ }
+ 
++/* VK_KHR_display on a SoC whose GPU is not the display controller (Rockchip,
++ * Amlogic, ...): the GPU's own DRM device has no connectors, so the WSI is
++ * given the KMS device, as v3dv does: the first platform device with KMS and
++ * a connected output. -1 if there is none.
++ */
++static int
++open_display_device(const struct panvk_instance *instance)
++{
++   if (!instance->vk.enabled_extensions.KHR_display)
++      return -1;
++
++   drmDevicePtr devices[8];
++   int count = drmGetDevices2(0, devices, ARRAY_SIZE(devices));
++   int display_fd = -1;
++
++   for (int i = 0; i < count && display_fd < 0; i++) {
++      if (devices[i]->bustype != DRM_BUS_PLATFORM ||
++          !(devices[i]->available_nodes & (1 << DRM_NODE_PRIMARY)))
++         continue;
++
++      int fd = open(devices[i]->nodes[DRM_NODE_PRIMARY], O_RDWR | O_CLOEXEC);
++      if (fd < 0)
++         continue;
++
++      bool connected = false;
++      drmModeResPtr res = drmIsKMS(fd) ? drmModeGetResources(fd) : NULL;
++      if (res) {
++         for (int c = 0; c < res->count_connectors && !connected; c++) {
++            drmModeConnectorPtr conn =
++               drmModeGetConnectorCurrent(fd, res->connectors[c]);
++            if (conn) {
++               connected = conn->connection == DRM_MODE_CONNECTED;
++               drmModeFreeConnector(conn);
++            }
++         }
++         drmModeFreeResources(res);
++      }
++
++      if (connected)
++         display_fd = fd;
++      else
++         close(fd);
++   }
++
++   if (count > 0)
++      drmFreeDevices(devices, count);
++
++   if (PANVK_DEBUG(STARTUP))
++      mesa_logi("Display device for VK_KHR_display: fd %d.", display_fd);
++
++   return display_fd;
++}
++
+ void
+ panvk_physical_device_finish(struct panvk_physical_device *device)
+ {
+    panvk_wsi_finish(device);
+ 
++   if (device->drm.display_fd >= 0)
++      close(device->drm.display_fd);
++
+    free_disk_cache(device);
+ 
+    pan_kmod_dev_destroy(device->kmod.dev);
+@@ -430,6 +490,8 @@
+ {
+    VkResult result;
+ 
++   device->drm.display_fd = -1;
++
+    result = create_kmod_dev(device, instance, drm_device);
+    if (result != VK_SUCCESS)
+       return result;
+@@ -537,6 +599,8 @@
+ 
+    device->vk.supported_sync_types = device->sync_types;
+ 
++   device->drm.display_fd = open_display_device(instance);
++
+    result = panvk_wsi_init(device);
+    if (result != VK_SUCCESS)
+       goto fail;
+@@ -544,6 +608,11 @@
+    return VK_SUCCESS;
+ 
+ fail:
++   if (device->drm.display_fd >= 0) {
++      close(device->drm.display_fd);
++      device->drm.display_fd = -1;
++   }
++
+    free_disk_cache(device);
+ 
+    if (device->memory.budget)
+--- a/src/panfrost/vulkan/panvk_physical_device.h
++++ b/src/panfrost/vulkan/panvk_physical_device.h
+@@ -56,6 +56,9 @@
+    struct {
+       dev_t primary_rdev;
+       dev_t render_rdev;
++      /* The KMS device for VK_KHR_display where the GPU is not the display
++       * controller; -1 if there is none or the extension is not enabled. */
++      int display_fd;
+    } drm;
+ 
+    struct {
+--- a/src/panfrost/vulkan/panvk_wsi.c
++++ b/src/panfrost/vulkan/panvk_wsi.c
+@@ -49,7 +49,8 @@
+ 
+    result = wsi_device_init(&physical_device->wsi_device,
+                             panvk_physical_device_to_handle(physical_device),
+-                            panvk_wsi_proc_addr, &instance->vk.alloc, -1,
++                            panvk_wsi_proc_addr, &instance->vk.alloc,
++                            physical_device->drm.display_fd,
+                             &instance->drirc.options,
+                             &(struct wsi_device_options){.sw_device = false});
+    if (result != VK_SUCCESS)

@@ -606,6 +606,37 @@ sudo install -m 644 scripts/rk3562/darkos-lowbat.service Arkbuild/etc/systemd/sy
 sudo chroot Arkbuild/ bash -c "systemctl enable darkos-lowbat"
 sudo cp "dArkOS_Tools/rk3562/Disable Low Battery Shutdown.sh" Arkbuild/opt/system/Advanced/
 sudo cp "dArkOS_Tools/rk3562/Disable Low Battery Shutdown.sh" "dArkOS_Tools/rk3562/Enable Low Battery Shutdown.sh" Arkbuild/usr/local/bin/
+# The panfrost GPU mode (docs/HARDWARE.md, "The panfrost mode"): a second GPU driver stack, the
+# open kernel driver with Mesa, chosen by a reboot; build_panfrost.sh made its kernel modules and
+# build_panfrost-mesa.sh its libraries. darkos-gpu-mode sets each boot up and makes the switch;
+# Options > Advanced has "Switch to Panfrost GPU Driver" or "Switch to Mali GPU Driver", the one
+# that leaves the current mode (darkos-gpu-mode keeps that so). Only for an image that has both
+# halves of the stack.
+if [ -f Arkbuild/usr/lib/aarch64-linux-gnu/panfrost/libMali.so ] && ls Arkbuild/lib/modules/*/extra/panfrost.ko > /dev/null 2>&1; then
+  # Every library of the mode finds what it needs in the image. A name that does not resolve
+  # here would be a program that does not start there.
+  # (each architecture's own loader lists them: ldd of the chroot knows only the 64-bit one)
+  PF_UNRESOLVED=$(for f in $(cd Arkbuild && find usr/lib/aarch64-linux-gnu/panfrost usr/lib/arm-linux-gnueabihf/panfrost -type f -name '*.so*' 2>/dev/null); do
+      case "$f" in
+        usr/lib/aarch64-linux-gnu/*) PF_LD=/lib/ld-linux-aarch64.so.1 ;;
+        *) PF_LD=/lib/ld-linux-armhf.so.3 ;;
+      esac
+      sudo chroot Arkbuild ${PF_LD} --list "/$f" 2>&1 | grep -E 'not found|cannot|[Ee]rror' | sed "s|^|/$f:|"
+    done)
+  if [ -n "${PF_UNRESOLVED}" ]; then
+    echo "The panfrost mode's libraries need what the image does not have:"
+    echo "${PF_UNRESOLVED}"
+    echo "Stopping here."
+    exit 1
+  fi
+  sudo install -m 755 scripts/rk3562/darkos-gpu-mode Arkbuild/usr/local/bin/darkos-gpu-mode
+  sudo install -m 644 scripts/rk3562/darkos-gpu-mode.service Arkbuild/etc/systemd/system/darkos-gpu-mode.service
+  sudo chroot Arkbuild/ bash -c "systemctl enable darkos-gpu-mode"
+  sudo cp "dArkOS_Tools/rk3562/Switch to Panfrost GPU Driver.sh" Arkbuild/opt/system/Advanced/
+  sudo cp "dArkOS_Tools/rk3562/Switch to Panfrost GPU Driver.sh" "dArkOS_Tools/rk3562/Switch to Mali GPU Driver.sh" Arkbuild/usr/local/bin/
+else
+  echo "The panfrost GPU mode is not in this image: no modules or no Mesa."
+fi
 # DDR Overclock (RG52 Mini only: the installer carries its loaders): the 928 MHz
 # memory loader in the internal eMMC, installed or removed (docs/HARDWARE.md, "The
 # memory clock"). Its entry in Options -> Tools goes to the ROMs partition below;

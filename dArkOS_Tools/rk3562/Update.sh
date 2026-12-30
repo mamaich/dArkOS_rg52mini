@@ -37,6 +37,25 @@ Run() {
   return ${PIPESTATUS[0]}
 }
 
+# The panfrost GPU mode (Options > Advanced > Switch to Panfrost GPU Driver) puts Mesa in
+# libmali's place for the boot, so darkos-ota refuses to update or roll back there. Offer the
+# switch back: on "yes" the next boots are set to mali and the console restarts, with a reminder
+# to open Update again. Returns 0 if the update may go on (the mali mode).
+NeedMali() {
+  # $1: "update" or "roll-back"
+  /usr/local/bin/darkos-gpu-mode status 2>/dev/null | grep -q '^this boot: panfrost' || return 0
+  dialog --clear --title "dArkOS update" --yes-label "Switch and restart" --no-label "Cancel" \
+    --yesno "\nThe Panfrost GPU driver is on. Updates and roll-backs are done with the Mali driver only.\n\nSwitch to the Mali driver now? The console restarts; then open Options > Update again to go on with the $1.\n\nAfterwards Options > Advanced > Switch to Panfrost GPU Driver brings Panfrost back." \
+    $height $width 2>&1 > /dev/tty1 || return 1
+  if sudo /usr/local/bin/darkos-gpu-mode set mali > /dev/null 2>&1; then
+    Msg "dArkOS update" "The Mali driver is on. The console will now restart.\n\nAfter the restart, open Options > Update again: the $1 has not been installed yet."
+    sudo reboot
+    exit 0
+  fi
+  Msg "dArkOS update" "The switch to the Mali driver did not work. Nothing was changed."
+  return 1
+}
+
 # " (N more updates)" for a list of versions longer than one
 More() {
   local n
@@ -48,6 +67,7 @@ Apply() {
   # $1: what to show, $2: a note for the question (or ""), rest: darkos-ota arguments
   local what="$1" note="$2" next after=""
   shift 2
+  NeedMali update || return
   dialog --clear --title "dArkOS update" --yes-label "Update" --no-label "Cancel" \
     --yesno "\nInstall $what?$note\n\nThe update cannot be stopped once started. Keep the device on (or on the charger) until it says it is done." \
     $height $width 2>&1 > /dev/tty1 || return
@@ -128,6 +148,7 @@ Rollback() {
   # $1: the version before the update; $2: "unfinished" for an update stopped half way
   local q="\nReturn to dArkOS $1, the version before the last update?\n\nEvery file the update changed goes back to how it was, settings changed since the update among them."
   [ "$2" = unfinished ] && q="\nAn update to dArkOS was stopped half way (the power went, or it was closed). Put everything back as it was in dArkOS $1?"
+  NeedMali roll-back || return
   dialog --clear --title "dArkOS update" --yes-label "Roll back" --no-label "Cancel" \
     --yesno "$q" $height $width 2>&1 > /dev/tty1 || return
   if Run rollback; then

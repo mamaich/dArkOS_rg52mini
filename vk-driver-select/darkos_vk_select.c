@@ -16,6 +16,11 @@
  *  4. mali.
  * A driver that does not load is reported on stderr and libmali is taken instead.
  * DARKOS_VULKAN_DEBUG=1 reports the choice.
+ *
+ * In the panfrost GPU mode (darkos-gpu-mode: Arm's kernel driver kept from starting, Mesa in
+ * libmali's place) neither of the two can run, both need kbase. There the driver is Mesa's
+ * PanVK, whatever was chosen: "mali" and "malisx2" both mean it while /dev/mali0 is absent.
+ * A driver named by its path is still taken as named.
  */
 #include <ctype.h>
 #include <dlfcn.h>
@@ -36,6 +41,8 @@ typedef VkResult_ (*PFN_negotiate)(unsigned *version);
 static const char *const kConf = "/etc/darkos/vulkan.conf";
 static const char *const kMali = "/usr/lib/aarch64-linux-gnu/libmali.so";
 static const char *const kMalisx2 = "/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so";
+static const char *const kKbase = "/dev/mali0";
+static const char *const kPanvk = "/usr/lib/aarch64-linux-gnu/panfrost/libvulkan_panfrost.so";
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static PFN_gipa real_gipa;          /* vk_icdGetInstanceProcAddr */
@@ -131,6 +138,12 @@ static void choose(void)
       fprintf(stderr, "darkos vulkan: unknown driver \"%s\" (%s); using mali\n", choice, from);
       path = kMali;
    }
+   if ((path == kMali || path == kMalisx2) && access(kKbase, F_OK) != 0 && access(kPanvk, R_OK) == 0) {
+      /* Mesa offers PanVK on this GPU family (Bifrost) only when asked: it is not conformant there. */
+      setenv("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER", "1", 0);
+      path = kPanvk;
+      from = "no kbase";
+   }
    if (!open_driver(path)) {
       fprintf(stderr, "darkos vulkan: %s did not load (%s); using mali\n", path, dlerror());
       path = kMali;
@@ -138,7 +151,7 @@ static void choose(void)
          fprintf(stderr, "darkos vulkan: %s did not load either (%s)\n", path, dlerror());
    }
    const char *debug = getenv("DARKOS_VULKAN_DEBUG");
-   if (path != kMali || (debug && *debug == '1'))
+   if ((path != kMali && path != kPanvk) || (debug && *debug == '1'))
       fprintf(stderr, "darkos vulkan: %s for %s (%s)\n", path, program, from);
 }
 

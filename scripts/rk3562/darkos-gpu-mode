@@ -1,0 +1,173 @@
+#!/bin/bash
+# darkos-gpu-mode: which GPU driver stack this boot runs, and the switch between the two.
+#
+#   mali      Arm's kernel driver (kbase) with libmali: the image's own, what everything is built
+#             and tuned for
+#   panfrost  the open kernel driver with Mesa: desktop OpenGL for the ports that want it, GLES
+#             through Mesa, Vulkan only as Mesa's PanVK, no OpenCL
+#
+# The kernel drivers cannot be exchanged in a running system (kbase does not let go of the GPU:
+# docs/HARDWARE.md), so the mode is a kernel argument: initcall_blacklist=kbase_driver_init keeps
+# kbase from starting. "boot" below, run before EmulationStation by darkos-gpu-mode.service, then
+# loads panfrost and puts Mesa in libmali's place for this boot only:
+#   - every EGL/GLES/gbm name in /usr/lib/<triplet> is a link to libMali.so, the blob, and SDL
+#     opens the blob by its own name too. A stand-in (panfrost/libMali.so: no code, it needs
+#     Mesa's and glvnd's libraries by path) is bind-mounted over the blob, so each of those names
+#     leads to Mesa. Nothing on the disk changes.
+#   - desktop GL's names (libGL.so.1 ...) do not exist in the mali mode, on purpose. Here they are
+#     links into panfrost/, made at boot and removed by the next boot in the mali mode.
+# Without the argument the boot is an ordinary one, whatever was done before.
+# If panfrost does not come up, the next boot is set back to mali and the console restarts: no
+# GPU driver at all would leave a black screen.
+#
+#   darkos-gpu-mode status             this boot's mode and the next boots'
+#   darkos-gpu-mode set mali|panfrost  set the next boots (the APPEND line of extlinux.conf)
+#   darkos-gpu-mode boot               (the service) set this boot up
+#   darkos-gpu-mode release            take the stand-in off the blob
+#
+# Options > Advanced has one of "Switch to Panfrost GPU Driver" and "Switch to Mali GPU Driver":
+# the one that leaves the mode the next boots are set to (kept so here, at boot and by "set").
+ARG="initcall_blacklist=kbase_driver_init"
+CONF=${DARKOS_GPU_EXTLINUX:-/boot/extlinux/extlinux.conf}
+TRIPLETS="aarch64-linux-gnu arm-linux-gnueabihf"
+# libGLdispatch among them: the image's own libOpenGL.so.0 (Debian's, kept by the cleanup) needs
+# it by name
+GLNAMES="libGL.so.1 libGL.so libOpenGL.so.0 libOpenGL.so libGLX.so.0 libGLdispatch.so.0"
+# a directory with gpu-sched.ko and panfrost.ko, for a trial of modules that are not installed;
+# empty: modprobe (the image's, /lib/modules/<release>/extra)
+MODDIR=${DARKOS_GPU_MODDIR:-}
+MENU=/opt/system/Advanced
+TO_PANFROST="Switch to Panfrost GPU Driver.sh"
+TO_MALI="Switch to Mali GPU Driver.sh"
+PATH=/usr/sbin:/sbin:/usr/bin:/bin
+
+say() { echo "darkos-gpu-mode: $*"; logger -t darkos-gpu-mode "$*" 2>/dev/null; }
+this_boot() { grep -qw -- "$ARG" /proc/cmdline && echo panfrost || echo mali; }
+next_boot() { grep -E '^[[:space:]]*APPEND' "$CONF" 2>/dev/null | grep -qw -- "$ARG" && echo panfrost || echo mali; }
+mounted_on() { awk -v p="$1" '$5 == p { f = 1 } END { exit !f }' /proc/self/mountinfo; }
+have_stack() {
+  [ -f /usr/lib/aarch64-linux-gnu/panfrost/libMali.so ] || return 1
+  if [ -n "$MODDIR" ]; then [ -f "$MODDIR/panfrost.ko" ]; else modinfo panfrost > /dev/null 2>&1; fi
+}
+
+# The entry of Options > Advanced: the switch away from the mode the next boots are set to.
+menu_entry() {
+  local show hide
+  [ -d "$MENU" ] || return 0
+  if [ "$(next_boot)" = panfrost ]; then show=$TO_MALI; hide=$TO_PANFROST; else show=$TO_PANFROST; hide=$TO_MALI; fi
+  rm -f "$MENU/$hide"
+  if have_stack && [ -f "/usr/local/bin/$show" ]; then
+    cmp -s "/usr/local/bin/$show" "$MENU/$show" || install -m 755 "/usr/local/bin/$show" "$MENU/$show"
+  else
+    rm -f "$MENU/$show"
+  fi
+}
+
+set_next() {
+  local want=$1 tmp=$CONF.new
+  [ "$(next_boot)" = "$want" ] && return 0
+  if [ "$want" = panfrost ]; then
+    have_stack || { say "panfrost and Mesa are not installed"; return 1; }
+    sed -E "/^[[:space:]]*APPEND/ s/[[:space:]]*\$/ $ARG/" "$CONF" > "$tmp" || return 1
+  else
+    sed -E "/^[[:space:]]*APPEND/ s/[[:space:]]+$ARG//g" "$CONF" > "$tmp" || return 1
+  fi
+  # the line must still boot this system: nothing but the argument (and blanks at line ends) differs
+  if [ "$(sed -E "s/[[:space:]]+$ARG//g; s/[[:space:]]+\$//" "$tmp" | md5sum)" != "$(sed -E "s/[[:space:]]+$ARG//g; s/[[:space:]]+\$//" "$CONF" | md5sum)" ] ||
+     ! grep -qE '^[[:space:]]*APPEND .*root=' "$tmp"; then
+    rm -f "$tmp"; say "extlinux.conf not as expected, left as it is"; return 1
+  fi
+  sync "$tmp" 2>/dev/null; mv -f "$tmp" "$CONF" && sync
+  [ "$(next_boot)" = "$want" ] || { say "extlinux.conf did not take the change"; return 1; }
+  say "next boots: $want"
+}
+
+# desktop GL's names out of the library path (the mali mode has none)
+drop_gl_names() {
+  local T n l
+  for T in $TRIPLETS; do
+    for n in $GLNAMES; do
+      l=/usr/lib/$T/$n
+      [ -L "$l" ] && case "$(readlink "$l")" in panfrost/*) rm -f "$l" ;; esac
+    done
+  done
+}
+
+release() {
+  local T blob
+  for T in $TRIPLETS; do
+    blob=$(readlink -f /usr/lib/$T/libMali.so 2>/dev/null)
+    [ -n "$blob" ] && mounted_on "$blob" && umount -l "$blob" && say "stand-in taken off $blob"
+  done
+  drop_gl_names
+}
+
+boot_panfrost() {
+  local T D blob n i
+  if [ ! -d /sys/module/panfrost ]; then
+    if [ -n "$MODDIR" ]; then
+      [ -d /sys/module/gpu_sched ] || insmod "$MODDIR/gpu-sched.ko" || return 1
+      insmod "$MODDIR/panfrost.ko" || return 1
+    else
+      modprobe panfrost || return 1
+    fi
+  fi
+  for i in $(seq 50); do
+    grep -qs '^DRIVER=panfrost' /sys/class/drm/renderD*/device/uevent && break
+    sleep 0.1
+  done
+  grep -qs '^DRIVER=panfrost' /sys/class/drm/renderD*/device/uevent || { say "panfrost has no render node"; return 1; }
+  udevadm settle -t 5 2>/dev/null
+  for T in $TRIPLETS; do
+    D=/usr/lib/$T
+    [ -f $D/panfrost/libMali.so ] || continue
+    blob=$(readlink -f $D/libMali.so)
+    [ -f "$blob" ] || { say "$D/libMali.so leads nowhere"; return 1; }
+    mounted_on "$blob" || mount --bind $D/panfrost/libMali.so "$blob" || return 1
+    for n in $GLNAMES; do
+      [ -e $D/panfrost/$n ] || continue
+      # a name the image has itself (libOpenGL.so.0 is Debian's) stays as it is
+      if [ -L $D/$n ]; then
+        case "$(readlink $D/$n)" in panfrost/*) ;; *) continue ;; esac
+      elif [ -e $D/$n ]; then
+        continue
+      fi
+      ln -sfn panfrost/$n $D/$n
+    done
+  done
+  say "panfrost with Mesa for this boot"
+}
+
+case "$1" in
+  status)
+    echo "this boot: $(this_boot)"
+    echo "next boots: $(next_boot)"
+    ;;
+  set)
+    case "$2" in
+      mali|panfrost) set_next "$2"; rc=$?; menu_entry; exit $rc ;;
+      *) echo "usage: darkos-gpu-mode set mali|panfrost" >&2; exit 2 ;;
+    esac
+    ;;
+  release)
+    release
+    ;;
+  boot)
+    if [ "$(this_boot)" = panfrost ]; then
+      if ! boot_panfrost; then
+        say "panfrost did not come up; the next boot is set back to mali, rebooting"
+        release
+        set_next mali && systemctl --no-block reboot
+        menu_entry
+        exit 1
+      fi
+    else
+      drop_gl_names
+    fi
+    menu_entry
+    ;;
+  *)
+    sed -n '2,/^ARG=/p' "$0" | grep '^#   darkos-gpu-mode' | sed 's/^#   //' >&2
+    exit 2
+    ;;
+esac
