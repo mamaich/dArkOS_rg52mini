@@ -91,7 +91,8 @@ Not in a package (see `ROOT_EXCLUDE` in `make-ota.py`):
    - the build;
    - the battery (`min_battery`, default 20%, or the charger);
    - free space on `/` and on `/boot`;
-   - no update half applied.
+   - no update half applied;
+   - the GPU mode: ARM's driver, not panfrost ("The panfrost mode" below).
 2. **Takes a read-only btrfs snapshot of `/`** (`/.ota-snapshot-<old build>`).
    Only the latest one is kept: the one of the update before goes once the
    package has been checked (step 3; clients up to 1.13 dropped it here, so a
@@ -227,6 +228,29 @@ Checked on the console (2026-11-09) with a test feed: the real 1.8 → 1.9
 package and a made-up 1.9 → 1.10 one. Update showed both lines, installed 1.9
 and restarted. `rollback --dry-run` then told what the update had changed by
 its record: 3 entries would go back, none kept.
+
+## The panfrost mode
+
+An update or a roll-back is done with ARM's GPU driver only (the owner's
+call of 2026-12-30). In the panfrost mode (HARDWARE.md, "The panfrost
+mode") a stand-in library is mounted over ARM's blob and Mesa's names are
+linked into the library directories: a package that brought a new blob, or
+a roll-back that put an old one back, would meet a mount where the file
+should be, and its hooks would run with another driver than the one they
+were tried with. So `darkos-ota install`, `update` and `rollback` say so
+and stop before they touch anything when the kernel was started with
+`initcall_blacklist=kbase_driver_init` (`rollback --dry-run` still
+answers).
+
+Options > Update makes it one question: "The Panfrost GPU driver is on.
+Updates and roll-backs are done with the Mali driver only. Switch to the
+Mali driver now?" "Switch and restart" sets the Mali mode
+(`darkos-gpu-mode set mali`), says that Options > Update has to be opened
+again after the restart, and restarts; "Cancel" changes nothing. The
+update itself is not started by this: an extra restart is no price for
+something that happens a few times a year. Afterwards Options > Advanced >
+Switch to Panfrost GPU Driver brings the mode back; the update does not
+remember it.
 
 ## Quick Mode
 

@@ -23,63 +23,67 @@ save memory written, no wait). Open, from 1.15 and before:
   build ("For 1.15" below); nothing in the image uses them.
 - Not checked on 1.15: the package from 1.13 on a console, MTP.
 
-## A panfrost mode: desktop OpenGL by a reboot (the owner's idea, 2026-12-29; a trial, nothing in the image)
+In the branch `panfrost-mode`, not in master: the panfrost GPU mode (the
+next section), and with it `portmaster-e2big.sh` no longer making an empty
+`libgl_dArkOS.txt` (docs/KNOWN-ISSUES.md, "PortMaster: libgl_dArkOS.txt
+without PortMaster's part").
 
-The idea: a second GPU mode, panfrost and Mesa instead of kbase and ARM's
-blob, for the ports that want desktop OpenGL and get llvmpipe or gl4es
-today. Chosen by a reboot, since kbase cannot be unloaded and bound again.
-Tried on the owner's console over 1.15 on 2026-12-29/30. Its files are not
-in the repository: the session's folder `~/rg52/sess19/pf` on the build
-machine has the sources, the scripts and the logs.
+## The panfrost mode: desktop OpenGL by a reboot (the owner's idea, 2026-12-29; in the branch `panfrost-mode`, in no image yet)
 
-What the trial was made of:
+A second GPU mode, panfrost and Mesa instead of kbase and ARM's blob, for
+what wants desktop OpenGL and got llvmpipe or gl4es. docs/HARDWARE.md, "The
+panfrost mode", has what it is made of, what it gives and the numbers;
+OTA.md and BUILDING.md have their parts. Tried on the owner's console over
+1.15 on 2026-12-29/30, first as a trial by hand, then with the branch's
+files.
 
-- The kernel as released. `initcall_blacklist=kbase_driver_init` on the
-  boot line keeps kbase from starting; that argument is the switch.
-- panfrost (5.10's), gpu-sched and the shmem helper built as modules outside
-  the tree with the kernel's own toolchain. The RK3562 BSP needed: the
-  interrupt names in upper case, the OPP table through
-  `rockchip_init_opp_table`, the SCMI clock parked while the power domain is
-  off, and all four clocks of the node enabled at probe. With only the
-  first clock on, loading the module hung the console for good.
-- Mesa 26.3.3 built for both architectures (panfrost and PanVK only, GLES 1
-  on, no LLVM at run time), in a directory of its own. Debian's 25.0.7 is no
-  use here: it has no GLES 1, so ES aborts, and it picks tiler bins that
-  make a draw of 131072 triangles time out. One patch of ours is needed:
-  PanVK found no display, because the GPU's DRM node has no connectors here,
-  and is given the display's.
-- A unit before ES. With the argument on the boot line it loads the modules,
-  mounts a stand-in over the blob (every EGL, GLES and gbm name in the image
-  leads to that file, and SDL opens it by its own name) and links desktop
-  GL's names; without the argument it removes the links. If panfrost does
-  not come up it sets the boot line back and reboots.
+The owner's decisions of 2026-12-30: the mode goes into the image; the
+switch is a pair of entries in Options > Advanced and holds until switched
+back; the module is built outside the kernel tree; an update is done in the
+Mali mode only, and Options > Update offers the switch; VULKAN DRIVER is
+hidden in the mode; Mesa's shader cache is limited to 512 MB for now; the
+emulators' driver-bound settings are kept for each mode, with presets.
 
-What it gave, the blob / panfrost:
+Checked on the console with the branch's files: the module loads and the
+mode comes up at boot; the switch entries; ES without VULKAN DRIVER in the
+mode and with it in the Mali mode; `darkos-ota` refusing in the mode;
+Options > Update in the mode (the roll-back entry chosen: the question
+about the Mali driver comes first, "Switch and restart" sets the Mali
+mode, says to open Options > Update again and restarts; nothing was
+rolled back); the settings both ways (three keys in three files into the
+panfrost mode and back at the restart, owner, mode, size and ACL of each
+file as before); NPU UPSCALE both ways; Nanosaur on desktop OpenGL and
+Chromium BSU on gl4es; the Mesa stage in a scratch chroot (arm64 to the
+end, the same files as the trial's).
 
-- ES, RetroArch and the standalone emulators start with no change to them.
-  Desktop OpenGL 3.1, compatibility and core, on the screen through SDL at
-  60 frames a second; a 3.3 core context only with
-  `MESA_GL_VERSION_OVERRIDE=3.3`. Sleep and wake work.
-- GLES with the frame limit off, frames of the core a second: GBA 466 / 468,
-  SNES 320 / 323, Mega Drive 258 / 259, PS1 (pcsx_rearmed, 32-bit) 1224 /
-  1208, PS1 (the DuckStation core) 339 / 338, N64 parallel_n64 137 / 144,
-  armN64 65 / 82, mupen64plus_next 81 / 83.
-- Vulkan is PanVK 1.3, "experimental" for this GPU in Mesa's own words, and
-  far slower: PPSSPP 2 with the limit off 350 % / 152 % of full speed; at
-  the frame limit flycast 57.7 / 25, Dolphin 47.2 / 16.4, ARMSX2 in Jak 13.3
-  / 2.7, Azahar with NPU UPSCALE 56.2 / 33.6. malisx2 works on kbase only,
-  so its emulators ran on PanVK.
+Open:
 
-Open, the owner's to decide: whether it goes into the image at all; what
-the Vulkan emulators do in that mode (their OpenGL backends on Mesa were not
-tried); how the switch looks in the menu, and whether it holds for one boot
-or until switched back; the module outside the tree or
-`CONFIG_DRM_PANFROST=m`; updates in that mode (a package must not write the
-blob while the stand-in is mounted over it); the settings and shader caches
-the emulators keep per driver (PPSSPP falls back to OpenGL once Vulkan
-fails and saves that; armN64 rewrites its cache); PortMaster (its "opengl"
-capability, and no gl4es in that mode); about 80 MB more in the image. Not
-tried: HDMI, a real desktop-GL port, OpenCL.
+- **Dolphin on OpenGL in the mode** (asked of the owner 2026-12-30, no
+  answer yet). Its DRM platform makes a Vulkan surface only. Without a
+  screen the OpenGL backend ran at 88 % of full speed against PanVK's 60 %,
+  so a context for it (through SDL, which has the KMS, rotation and scaled
+  modes already) is worth about a half more; one patch of some 200 lines,
+  and a preset in `darkos-gpu-settings` after it.
+- **Mesa's shader cache**: 13 MB + 1.7 MB (`~/.cache/mesa_shader_cache`,
+  `mesa_shader_cache_db`) on the morning of 2026-12-30 after two days of
+  tests, 40 MB + 2 MB by that afternoon (a day of A/B runs of seven
+  emulators, each with three builds of Mesa, which do not share entries).
+  Look again in the first days of January 2027 and bring the numbers to
+  the owner, who decides on the limit then.
+- Not tried: HDMI in the mode; the stage's armhf half in the
+  scratch chroot (it stopped on that chroot lacking eatmydata, which the
+  image's has); an image build with the two stages.
+- gl4es ports in the mode run with `LIBGL_NOTEST=1` (HARDWARE.md,
+  "PortMaster"): gl4es's ES2 defaults, fewer than its test finds on ARM's
+  driver. One port tried (Chromium BSU). If ports turn out to need more: a
+  gl4es whose test uses a surfaceless context, and the image's gl4es in
+  place of a port's own in the mode; or an SDL that gives desktop OpenGL
+  by default in the mode and no gl4es at all, as ROCKNIX has it.
+- PanVK further: after `mesa-patches/0002` ARMSX2's render thread is at a
+  fifth of a core and Dolphin's waits for the GPU's vertex and tiler slot;
+  what is left is in how PanVK draws (an indirect-draw compute job for each
+  draw), not in the shaders. A panfrost backend for malisx2 would be a
+  project of its own; neither is planned.
 
 The two mupen64plus_next faults the trial ran into were not the driver's:
 docs/KNOWN-ISSUES.md, "RetroArch with mupen64plus_next could outlive a

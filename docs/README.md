@@ -10,7 +10,7 @@ hardware it says so; where it is inference it says that too.
 | | |
 |---|---|
 | [BUILDING.md](BUILDING.md) | environment, the WSL story, how to run a build |
-| [HARDWARE.md](HARDWARE.md) | the kernel patches and what they fixed |
+| [HARDWARE.md](HARDWARE.md) | the kernel patches and what they fixed; the two GPU modes |
 | [KNOWN-ISSUES.md](KNOWN-ISSUES.md) | what is missing from the image and why |
 | [OTA.md](OTA.md) | updates over the air from 1.1 on, and how a release is made |
 | [PERFORMANCE.md](PERFORMANCE.md) | what actually makes emulators faster here |

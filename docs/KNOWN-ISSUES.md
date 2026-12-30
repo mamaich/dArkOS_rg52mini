@@ -6220,6 +6220,58 @@ step. The same list of 1.10 had one more line without a commit of ours:
 a350698 of 2026-11-12, "match vertex uniform precision with the fragment
 shader"), from a clone of that repository's head; left as it came.
 
+## The panfrost GPU mode: what it does not do — by design, from 1.16
+
+Options > Advanced > Switch to Panfrost GPU Driver restarts the console
+with the open driver and Mesa (docs/HARDWARE.md, "The panfrost mode"). It
+is there for real desktop OpenGL; it is not a faster mode, and until
+switched back:
+
+- everything that draws with Vulkan is slower, by two to three times in
+  the heavier emulators (GameCube, PS2, 3DS): Mesa's Vulkan driver for this
+  GPU is experimental. PPSSPP and standalone flycast are set to OpenGL in
+  the mode for that reason, and back to what they were in the Mali mode;
+- there is no malisx2 and no VULKAN DRIVER entry in EMULATOR SETTINGS: one
+  Vulkan driver, Mesa's. The choice saved for each system is kept and
+  holds again in the Mali mode;
+- 32-bit programs have no Vulkan, and nothing has OpenCL;
+- a gl4es port runs on gl4es's plain ES2 defaults (`LIBGL_NOTEST=1`, set by
+  PortMaster's `libgl_dArkOS.txt` in the mode), so it may look plainer than
+  in the Mali mode;
+- an update or a roll-back does not start: Options > Update offers to
+  switch to the Mali driver and restart, and has to be opened again after
+  that (docs/OTA.md, "The panfrost mode").
+
+A console whose panfrost does not come up at boot sets itself back to the
+Mali mode and restarts once.
+
+## PortMaster: libgl_dArkOS.txt without PortMaster's part (2026-12-30) — fixed in 1.16
+
+Found on the owner's console while the panfrost mode's part of that file
+was tried: `/opt/system/Tools/PortMaster/libgl_dArkOS.txt`, made on
+2026-11-27 by 1.13, held our "image's gl4es" block and nothing else. A
+gl4es port sources `libgl_dArkOS.txt` in place of PortMaster's
+`libgl_default.txt`, so with that file it got no `LIBGL_ES`, `LIBGL_GL` or
+`LIBGL_FB`, and its own `gl4es` folder was not put on the library path. A
+port that brings its gl4es did not start: Chromium BSU ended at once with
+"error while loading shared libraries: libGL.so.1: cannot open shared
+object file", back in ES with no message. (A port without a gl4es folder
+got the image's and worked.) With the file put right the same port shows
+its menu.
+
+The cause was in `portmaster-e2big.sh`. It runs when `mod_dArkOS.txt`
+appears, which during PortMaster's installation can be before
+`libgl_default.txt` is unpacked; finding nothing to copy, it started the
+file empty and added our block, and every later run saw our mark and left
+the file alone. From 1.16 it makes the file only when `libgl_default.txt`
+is there, `portmaster-e2big.path` watches that file too, and a
+`libgl_dArkOS.txt` that holds nothing but our blocks is started again from
+`libgl_default.txt` (in place: owner, mode and ACL stay). One with a line
+of the user's is left alone. Which cards have such a file is not known:
+it depends on the order the installer wrote its files in. Tried on the
+owner's console with the new script run by hand: the file went from 509 to
+1814 bytes on the same inode, and nothing else of PortMaster's changed.
+
 ## USB Drive Mount: the stick is gone after ES restarts — not fixed
 
 Seen by the owner, 2026-11-16: a USB stick mounted with Options -> Tools ->

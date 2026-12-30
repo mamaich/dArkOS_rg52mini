@@ -219,7 +219,7 @@ Read off the blobs and the config rather than from documentation, 2026-09-16.
 | EGL | 1.5, with the Mali AFBC/AFRC framebuffer-compression extensions |
 | Vulkan | 1.3, through the same blob |
 | OpenCL | 3.0, in the 64-bit g29p1 and the 32-bit g13p0; through ocl-icd's loader by /etc/OpenCL/vendors/mali.icd (1.9) |
-| Desktop OpenGL | software only — see below |
+| Desktop OpenGL | none on ARM's driver; 3.1 on the GPU in the panfrost mode — see below |
 
 The hardware path is ARM's `libmali-bifrost-g52-g29p1.so`, 57 MB, installed as
 `libMali.so` with `libEGL`, `libGLESv2`, `libgbm` and friends symlinked onto it
@@ -238,21 +238,18 @@ process libmali or malisx2 (KNOWN-ISSUES, "Vulkan: Arm's driver or
 malisx2"). `cleanup_filesystem.sh`
 deletes the Mesa ICDs so only the Mali one is left.
 
-**There is no hardware desktop OpenGL in the image.** ARM's blob does
-not implement it — no `glBegin`, no GLX. Mesa is installed and provides
-`libGL.so.1`, `libGLX_mesa` and a `dri` directory that includes
-`panfrost_dri.so`, but panfrost cannot attach to this kernel: the GPU is driven
-by ARM's own kbase — `CONFIG_MALI_BIFROST`, from `drivers/gpu/arm/bifrost`,
+**ARM's driver has no desktop OpenGL.** The blob does not implement it — no
+`glBegin`, no GLX. Mesa is installed as a dependency of other packages and
+provides `libGLX_mesa` and a `dri` directory that includes
+`panfrost_dri.so`, but panfrost cannot attach while the GPU is driven by
+ARM's own kbase — `CONFIG_MALI_BIFROST`, from `drivers/gpu/arm/bifrost`,
 because the GPU node in `rk3562.dtsi` says
-`compatible = "arm,mali-bifrost"` — and `CONFIG_DRM_PANFROST` is not set. So anything that asks for desktop GL gets
-llvmpipe, which will report a respectable OpenGL 4.5 and rasterise it on four
-Cortex-A53 cores.
+`compatible = "arm,mali-bifrost"` — and `CONFIG_DRM_PANFROST` is not set. So
+anything that asks for desktop GL there gets llvmpipe, which will report a
+respectable OpenGL 4.5 and rasterise it on four Cortex-A53 cores, or nothing
+at all: `cleanup_filesystem.sh` takes `libGL.so.1` out of the library path.
 
-It can be had, though, at a price. A trial on 2026-12-29/30 kept kbase from
-starting with a kernel argument, loaded panfrost built as a module outside
-the tree and put Mesa 26.3 in the blob's place: desktop OpenGL 3.1 on the
-GPU and GLES as fast as the blob's, with a Vulkan two to five times slower.
-Nothing of it is in an image; TODO.md, "A panfrost mode".
+From 1.16 it can be had by a reboot: "The panfrost mode" below.
 
 The practical rule: an emulator that speaks GLES or Vulkan runs on the GPU, and
 one that needs desktop GL will start and be unplayable. That is why the recipes
@@ -281,6 +278,200 @@ GLSL ES compiler at the first shader:
 - **GLES on it is slower than g13p0's** (2026-11-09):
   - Zelda OoT's intro in parallel_n64: 55.7 fps against 59.9;
   - Crazy Taxi in flycast32: 43.1 against 46.7.
+
+### The panfrost mode: desktop OpenGL by a reboot
+
+From 1.16 the image has a second GPU driver stack: the open kernel driver
+panfrost with Mesa, in place of kbase and ARM's blob. It is there for what
+wants real desktop OpenGL — ports, mostly (the owner's idea, 2026-12-29).
+The two stacks cannot be loaded side by side, and kbase cannot be unloaded
+and bound again (a second probe makes `mali1`, and nothing works after it),
+so the mode is chosen by a reboot and holds until it is switched back. The
+Mali mode is the image's default, and the faster one for everything that
+draws with Vulkan.
+
+**The switch** is in Options > Advanced: "Switch to Panfrost GPU Driver" in
+the Mali mode, "Switch to Mali GPU Driver" in the other — one entry, the one
+that leaves the current mode. It asks, sets the mode of the next boots and
+restarts. Under it is `darkos-gpu-mode status | set mali|panfrost`, which
+adds or takes away one kernel argument,
+`initcall_blacklist=kbase_driver_init`, on the APPEND line of
+`/boot/extlinux/extlinux.conf`. With it kbase's init is skipped, the GPU has
+no driver when user space starts, and `/dev/mali0` does not exist. That
+missing node is how everything else tells the mode: ES, the Vulkan
+selector, PortMaster's GL file.
+
+**A boot in the mode.** `darkos-gpu-mode.service` runs `darkos-gpu-mode
+boot` before EmulationStation:
+
+- It loads panfrost and waits for its render node.
+  `/etc/modprobe.d/darkos-panfrost.conf` blacklists the module, so that
+  nothing but this loads it.
+- It bind-mounts a stand-in, `/usr/lib/<triplet>/panfrost/libMali.so`, over
+  the blob of each architecture. Every EGL, GLES and gbm name in the image
+  is a link to the blob's file, and SDL opens that file by its own name, so
+  one mount turns them all to Mesa. The stand-in is an empty library
+  (`panfrost/standin.c`) that needs Mesa's EGL, GLES and gbm by their full
+  paths.
+- It links desktop GL's names (`libGL.so.1`, `libGLX.so.0`, `libOpenGL.so`,
+  `libGLdispatch.so.0`) into the library directories. In the Mali mode it
+  removes those links: `cleanup_filesystem.sh` keeps them out of the image,
+  so that nothing finds a libGL it cannot use.
+- It brings the emulators' driver-bound settings to the mode
+  (`darkos-gpu-settings`, below) and keeps the one fitting entry in
+  Options > Advanced.
+
+If panfrost does not come up, it undoes the mounts, sets the next boot back
+to Mali and reboots: a console with no GPU driver shows nothing.
+
+**The kernel side** is built outside the tree (`build_panfrost.sh`; the
+owner's call of 2026-12-30): the kernel is one for both modes, and its
+config has no `CONFIG_DRM_PANFROST`. `panfrost/prep.py` copies 5.10's
+`drivers/gpu/drm/panfrost`, the DRM scheduler and the shmem GEM helper out
+of the kernel tree and edits them for the RK3562 BSP:
+
+- the interrupt names in upper case (`GPU`, `MMU`, `JOB`), as the BSP's
+  device tree has them for kbase;
+- devfreq through the BSP's `rockchip_init_opp_table`
+  (`panfrost/panfrost_devfreq.c`), and the SCMI clock parked while the
+  power domain is off;
+- all four clocks of the GPU node enabled at probe. With only the first one
+  on, loading the module hung the console for good;
+- the IDVS group size for the G52, and job counters for each slot.
+
+They are `gpu-sched.ko` and `panfrost.ko` in `/lib/modules/<release>/extra`,
+built with the kernel's own toolchain against the tree the image's kernel
+was built in; the stage checks every symbol they need against the kernel's
+`Module.symvers`.
+
+**Mesa** is 26.3.3, built for both architectures by
+`build_panfrost-mesa.sh` into `/usr/lib/<triplet>/panfrost`: panfrost's
+gallium driver (GLES 1, 2 and 3.1, desktop GL), PanVK for arm64 only, and
+glvnd's entry libraries from Debian's packages, all with that directory as
+their RPATH, so that they find each other and nothing else finds them. No
+LLVM is needed at run time. Debian's own Mesa 25.0.7, which the image has
+as a dependency, is no use here: it has no GLES 1, so ES aborts, and it
+picks tiler bins that make a draw of 131072 triangles time out. Two patches
+of ours (`panfrost/mesa-patches`). `0001`: PanVK found no display, because
+the GPU's DRM node has no connectors on this board, and is given the
+display controller's. `0002` is "PanVK's job submission" below. Mesa's own
+shader cache (`~/.cache/mesa_shader_cache*`) is limited to 512 MB at build
+time, the owner's call of 2026-12-30, to be looked at again once the mode
+has been in use. `finishing_touches` stops the build if a library of the
+mode needs something the image lacks.
+
+**Vulkan in the mode** is PanVK 1.3, which Mesa itself calls experimental
+on this GPU (it wants `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`). The selector
+`libvulkan_darkos.so` loads it, with that variable set, whenever the choice
+is ARM's driver or malisx2 and there is no `/dev/mali0`: malisx2 is written
+over kbase and cannot run here. ES hides VULKAN DRIVER in EMULATOR SETTINGS
+in the mode (`es-0012`), since there is one driver; the choice saved for
+each system is kept for the Mali mode. There is no Vulkan for 32-bit
+programs in the mode, and no OpenCL: the blob's file is under the stand-in.
+
+**What it gives**, measured on the owner's console over 1.15 on
+2026-12-29/30 (ARM's driver / the panfrost mode):
+
+- Desktop OpenGL 3.1 on the GPU, compatibility and core profile, through
+  SDL at the panel's 60 frames a second, for a program that asks SDL for
+  it; a 3.3 core context only with `MESA_GL_VERSION_OVERRIDE=3.3`. Nanosaur
+  from PortMaster, which links `libGLX` and `libOpenGL` and has no gl4es,
+  runs at 60.
+- ES, RetroArch and the standalone emulators start with no change to them.
+  Sleep and wake work.
+- GLES is as fast or a little faster. With the frame limit off, frames of
+  the core a second: GBA 466 / 468, SNES 320 / 323, Mega Drive 258 / 259,
+  PS1 (pcsx_rearmed, 32-bit) 1224 / 1208, PS1 (the DuckStation core) 339 /
+  338, N64 parallel_n64 137 / 144, armN64 65 / 82, mupen64plus_next 81 /
+  83.
+- Vulkan is far slower. At the frame limit: flycast 57.7 / 25, Dolphin 47.2
+  / 16.4, ARMSX2 in Jak 13.3 / 8.7 (2.5 before our patch of PanVK, below),
+  Azahar with NPU UPSCALE 56.2 / 34-37; PPSSPP 2 with the limit off 350 % /
+  153 % of full speed.
+- So an emulator that has an OpenGL backend is better off on it in the
+  mode: flycast 40 frames a second, PPSSPP 2 with the limit off 200 %, which
+  is the screen's 60 flips. Those two are switched over by the image
+  ("The emulators' settings" below). Three stay on PanVK: Dolphin (its DRM
+  platform, `dolphinsa-patch-006`, makes a Vulkan surface only, so the
+  OpenGL backend does not start; without a screen it ran at 88 % of full
+  speed against PanVK's 60 %), ARMSX2 (its SDL frontend is Vulkan's alone)
+  and Azahar (its OpenGL wants GLES 3.2 or GL 4.3; Mesa has 3.1 on this
+  GPU).
+- NPU UPSCALE works in the mode, both ways: the GLES library preloaded into
+  RetroArch (Mega Drive, PS1) and the Vulkan layer over PanVK (PSP, 3DS).
+  The NPU has a driver of its own, and both ways hand it the frame through
+  dma-bufs, which Mesa has (`EGL_EXT_image_dma_buf_import`,
+  `VK_EXT_external_memory_dma_buf`).
+- The compiler work done for malisx2 gave nothing here. Mesa's Bifrost
+  compiler with malisx2's changes ported to 26.3.3, and a whole Mesa built
+  from malisx2's tree, ran every test above at the baseline's numbers
+  (the owner's question of 2026-12-30): what holds PanVK back on this GPU
+  is not the shaders.
+
+**PanVK's job submission** (`panfrost/mesa-patches/0002`). A profile of
+ARMSX2 in the mode had its render thread at 100 % of a core, two thirds of
+it in the kernel's submit ioctl and a fifth in a loop of PanVK's that
+removes duplicates: PanVK named every buffer of a command buffer's
+descriptor, varying and TLS pools to the kernel for each batch (each render
+pass) and each of its two jobs, and the kernel looked up, referenced and
+locked every one. With hundreds of render passes in a command buffer, which
+is how a PS2 frame comes out, that was most of the frame. A job does not
+need its buffers named to reach them or to run in order; the naming only
+makes the kernel keep them while jobs are queued. So the patch has the last
+batch of a command buffer name the pools, once, and the others name what is
+theirs (the framebuffer, a blit's ends, the tiler heap). Jak and Daxter in
+ARMSX2 went from 2.5 to 8.7 frames a second, the render thread from 100 %
+to 21 %; Dolphin, flycast, PPSSPP and Azahar are unchanged, and so is the
+kernel log. (Naming the pools nowhere was tried first: the same speed, but
+Dolphin, stopped with frames still queued, left jobs whose descriptors were
+gone - a GPU page fault and a job timeout for each.) Dolphin's own limit in
+the mode is the GPU: its thread waits on the vertex and tiler slot, which
+is 65 % busy, and no change of this kind helps it.
+
+**The emulators' settings** (`darkos-gpu-settings`, the owner's idea of
+2026-12-30). A few settings belong to a driver stack: the backend an
+emulator draws with, first of all. `darkos-gpu-mode boot` runs
+`darkos-gpu-settings apply <mode>`, which keeps the keys its table names,
+and nothing else in a file, in two sets: on entering a mode a file's values
+of those keys are saved as the other mode's, and this mode's are written -
+the ones saved when the mode was last left, or the image's preset for a key
+never saved. So each mode starts with the settings chosen for it, what the
+user changes in a mode is there again after a switch away and back, and
+the rest of every file (controls, resolution, language) is one for both.
+The table in 1.16: PPSSPP's `GraphicsBackend` (both builds' inis, on every
+card) and standalone flycast's `pvr.rend`, OpenGL in the panfrost mode. The
+state is `/var/lib/darkos/gpu-settings/state.json`; `darkos-gpu-settings
+status` shows it. A file is written in place of the old one with its owner,
+mode and ACL kept (a dual-boot card's `/roms` gives a new file an inherited
+ACL otherwise).
+
+**PortMaster.** A port that asks SDL for a desktop OpenGL context gets
+Mesa's in the mode, and nothing has to be set for it. A gl4es port stays on
+gl4es, over Mesa's GLES: SDL here is built for GLES and gives a GLES
+context to a program that asks for nothing else, so such a port handed
+Mesa's `libGL.so.1` in place of gl4es draws nothing (Chromium BSU: an empty
+screen; ROCKNIX, which does hand it over, has an SDL with desktop OpenGL as
+its default). One thing is set for gl4es in the mode. Its test of the
+driver wants a pbuffer config, Mesa's GBM display has none, and gl4es then
+says "default to none" and draws nothing as well; `libgl_dArkOS.txt`
+(`portmaster-e2big.sh` keeps that file) exports `LIBGL_NOTEST=1` when there
+is no `/dev/mali0`, and gl4es works with its ES2 defaults. Chromium BSU
+draws its menu so. The defaults are fewer than what the test finds on
+ARM's driver (no depth textures, no BGRA, no high precision in fragment
+shaders), so a port may look plainer in the mode than out of it; a test
+that works on Mesa would be a change of gl4es itself, and most ports bring
+their own.
+
+**Updates** are done in the Mali mode only: OTA.md, "The panfrost mode".
+
+**What the mode does not have**: malisx2 and the VULKAN DRIVER choice;
+Vulkan for 32-bit programs; OpenCL; ARM's driver's speed in anything that
+draws with Vulkan. HDMI in the mode has not been tried.
+
+For whoever tests in the mode: a screen grab by ffmpeg's kmsgrab can show a
+black wedge across a RetroArch picture, in about one grab of three. It is
+the grab reading a buffer that is being drawn again; the panel does not
+show it (six camera frames of six were whole, 2026-12-30).
 
 ## A silent RGB bridge used to black the screen
 

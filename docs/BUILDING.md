@@ -139,6 +139,42 @@ a path that is gone into `rootfs-deps.removed`. ctime changes with anything
 done to a file, its contents, mode, owner or links, and cannot be set back;
 the mtime cannot tell, because dpkg sets it from the package.
 
+## The panfrost mode's two stages
+
+`build_rg52mini.sh` builds the image's second GPU driver stack
+(HARDWARE.md, "The panfrost mode") in two stages; other devices skip both.
+
+- `build_panfrost.sh`, right after the kernel. `panfrost/prep.py` makes the
+  module's sources from the kernel tree (a copy with the RK3562 edits;
+  nothing is written into the tree), and they are built against the tree
+  as the kernel stage left it, with the same toolchain. A minute, not
+  cached: the modules have to match the kernel just built. The stage
+  checks every symbol they need against the kernel's and their own
+  `Module.symvers` and their vermagic, installs them in
+  `/lib/modules/<release>/extra`, runs depmod and writes
+  `/etc/modprobe.d/darkos-panfrost.conf`.
+- `build_panfrost-mesa.sh`, after malisx2. Mesa (the version and the
+  tarball's sha256 are at its top) with `panfrost/mesa-patches/*.patch`,
+  for arm64 in `Arkbuild` and, with `BUILD_ARMHF=y`, for armhf in
+  `Arkbuild32`. It compiles with the chroot's GCC under qemu, about 50
+  minutes for each architecture on ten threads, so the result is kept as
+  `Arkbuild_package_cache/rk3562/panfrost-mesa.tar.gz` under a key of the
+  version and of the recipe, the stand-in and the patches. What it needs
+  to build and the chroot lacks (meson, bison, LLVM 19 for Mesa's build
+  tools and the rest of `PF_MESA_DEPS`) is installed for the build and
+  purged right after it; the package list before and after must be the
+  same, or the stage stops.
+
+`finishing_touches-rk3562.sh` installs the mode's scripts only when both
+halves are in the image, checks that every library of the mode finds what
+it needs there (each architecture's own loader lists them), and says so
+when the mode is left out.
+
+To try either stage without an image build: the module builds from any
+configured and built kernel tree (`make -C kernel_rk3562 M=<the prepared
+directory> modules`); for Mesa, a chroot of its own as in the next section,
+with the stage's helpers of `utils.sh` defined by hand.
+
 ## One component without the whole image
 
 Nearly every change to an emulator, a core or EmulationStation was built and
