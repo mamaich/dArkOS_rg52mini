@@ -457,9 +457,10 @@ from 73 % to 50 % of a core.
 
 In the mode (2026-12-30): the ND Demo 25.5 on OpenGL against 16.4 on PanVK;
 the Soulcalibur II demo 25.7 against 24.9; the GPU 45-57 % busy on OpenGL
-where PanVK keeps it at 98 %. ARM's driver in the Mali mode: 48 on Vulkan
-in the ND Demo, 25 on its GLES with patch 015 alone, so nothing changes
-there and Vulkan stays its setting.
+where PanVK keeps it at 98 %. ARM's driver in the Mali mode, the same
+binary: 47.4 on Vulkan in the ND Demo, which is what the image's binary
+gives, and 26.4 on its GLES (25.2 before patch 016), so Vulkan stays the
+setting there.
 
 Why it stops at 25. A GameCube game waits for the frame it sent to be drawn
 (its "draw done" comes back from the video thread), so the time the video
