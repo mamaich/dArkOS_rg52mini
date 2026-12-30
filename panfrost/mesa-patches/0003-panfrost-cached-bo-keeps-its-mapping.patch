@@ -1,0 +1,58 @@
+panfrost: a BO in the cache keeps its CPU mapping (64-bit)
+
+panfrost_bo_unreference() unmapped a BO before putting it into the BO cache, and
+panfrost_bo_create() mapped it again when it came out. A program that streams its vertices takes
+the same pool and transient BOs out of the cache within the frame: every frame that is an mmap
+and an munmap for each of them, and then a page fault for every page written. Dolphin's video
+thread on an RG52 Mini (Mali-G52, kernel 5.10, its OpenGL backend on this driver) spent 14 % of
+its time in the kernel, with vm_unmapped_area, mmap_region, __do_munmap, unmap_page_range and
+do_page_fault at the top of that; 9 % with this, and those are gone from the profile.
+
+A cached BO is not touched until it is fetched. One the kernel purged meanwhile (a BO is marked
+evictable while it is in the cache) fails pan_kmod_bo_make_unevictable() at the fetch and is
+freed; panfrost_bo_free() now unmaps what is still mapped, there and when the cache drops a stale
+BO. A 32-bit build keeps the old order: address space is what it is short of, and the cache
+holds up to two seconds of BOs.
+
+For Mesa 26.3.3. Not upstream.
+
+--- a/src/gallium/drivers/panfrost/pan_bo.c
++++ b/src/gallium/drivers/panfrost/pan_bo.c
+@@ -58,6 +58,17 @@
+    };
+ }
+ 
++/* A BO that goes into the cache keeps its CPU mapping where address space is
++ * plentiful. A program that streams its vertices takes the same BOs out of
++ * the cache again within the frame; mapping one anew is an mmap and an munmap
++ * and then a page fault for every page written. A cached BO is not touched
++ * until it is fetched, and one the kernel purged meanwhile is freed there,
++ * mapping and all.
++ */
++#define PAN_BO_CACHE_KEEPS_MAPPING (sizeof(void *) >= 8)
++
++static void panfrost_bo_munmap(struct panfrost_bo *bo);
++
+ UNUSED static bool
+ bo_slot_is_free(struct panfrost_bo *bo)
+ {
+@@ -129,6 +140,9 @@
+    struct pan_kmod_vm *vm = bo->dev->kmod.vm;
+    uint64_t gpu_va = bo->ptr.gpu;
+ 
++   /* A BO that comes from the cache can still be mapped */
++   panfrost_bo_munmap(bo);
++
+    /* reset_bo_slot() will undo the poisoning done in simple_mtx_destroy(), but
+     * we need it for the valgrind annotation.
+     */
+@@ -445,7 +459,8 @@
+     */
+    if (bo->dev && p_atomic_read(&bo->refcnt) == 0) {
+       /* When the reference count goes to zero, we need to cleanup */
+-      panfrost_bo_munmap(bo);
++      if (!PAN_BO_CACHE_KEEPS_MAPPING)
++         panfrost_bo_munmap(bo);
+ 
+       if (dev->debug & (PAN_DBG_TRACE | PAN_DBG_SYNC))
+          pandecode_inject_free(dev->decode_ctx, bo->ptr.gpu,

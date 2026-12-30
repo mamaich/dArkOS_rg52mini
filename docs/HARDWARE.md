@@ -351,10 +351,11 @@ glvnd's entry libraries from Debian's packages, all with that directory as
 their RPATH, so that they find each other and nothing else finds them. No
 LLVM is needed at run time. Debian's own Mesa 25.0.7, which the image has
 as a dependency, is no use here: it has no GLES 1, so ES aborts, and it
-picks tiler bins that make a draw of 131072 triangles time out. Two patches
-of ours (`panfrost/mesa-patches`). `0001`: PanVK found no display, because
-the GPU's DRM node has no connectors on this board, and is given the
-display controller's. `0002` is "PanVK's job submission" below. Mesa's own
+picks tiler bins that make a draw of 131072 triangles time out. Three
+patches of ours (`panfrost/mesa-patches`). `0001`: PanVK found no display,
+because the GPU's DRM node has no connectors on this board, and is given the
+display controller's. `0002` is "PanVK's job submission" below, `0003`
+"panfrost's BO cache". Mesa's own
 shader cache (`~/.cache/mesa_shader_cache*`) is limited to 512 MB at build
 time, the owner's call of 2026-12-30, to be looked at again once the mode
 has been in use. `finishing_touches` stops the build if a library of the
@@ -390,13 +391,11 @@ programs in the mode, and no OpenCL: the blob's file is under the stand-in.
   153 % of full speed.
 - So an emulator that has an OpenGL backend is better off on it in the
   mode: flycast 40 frames a second, PPSSPP 2 with the limit off 200 %, which
-  is the screen's 60 flips. Those two are switched over by the image
-  ("The emulators' settings" below). Three stay on PanVK: Dolphin (its DRM
-  platform, `dolphinsa-patch-006`, makes a Vulkan surface only, so the
-  OpenGL backend does not start; without a screen it ran at 88 % of full
-  speed against PanVK's 60 %), ARMSX2 (its SDL frontend is Vulkan's alone)
-  and Azahar (its OpenGL wants GLES 3.2 or GL 4.3; Mesa has 3.1 on this
-  GPU).
+  is the screen's 60 flips, Dolphin 25.5 in the ND Demo ("Dolphin on
+  OpenGL" below). Those three are switched over by the image ("The
+  emulators' settings" below). Two stay on PanVK: ARMSX2 (its SDL frontend
+  is Vulkan's alone) and Azahar (its OpenGL wants GLES 3.2 or GL 4.3; Mesa
+  has 3.1 on this GPU).
 - NPU UPSCALE works in the mode, both ways: the GLES library preloaded into
   RetroArch (Mega Drive, PS1) and the Vulkan layer over PanVK (PSP, 3DS).
   The NPU has a driver of its own, and both ways hand it the frame through
@@ -424,9 +423,68 @@ ARMSX2 went from 2.5 to 8.7 frames a second, the render thread from 100 %
 to 21 %; Dolphin, flycast, PPSSPP and Azahar are unchanged, and so is the
 kernel log. (Naming the pools nowhere was tried first: the same speed, but
 Dolphin, stopped with frames still queued, left jobs whose descriptors were
-gone - a GPU page fault and a job timeout for each.) Dolphin's own limit in
-the mode is the GPU: its thread waits on the vertex and tiler slot, which
-is 65 % busy, and no change of this kind helps it.
+gone - a GPU page fault and a job timeout for each.) Dolphin's own limit on
+PanVK is the GPU: its thread waits on the vertex and tiler slot, which
+is 65 % busy, and no change of this kind helps it. What "unchanged" means
+for Dolphin's kernel log: the ND Demo on PanVK leaves some six GPU page
+faults, all at VA 0x1141FFFF0, and a job timeout in every run, with the
+patch and without (ten runs of ten on 2026-12-30, six with it and four
+without; timed once, they came 24 seconds after the start, with the demo
+running, not at the stop; in some runs a hundred and more faults at other
+addresses follow). Not looked into; the demo goes on at its frame rate.
+Its OpenGL backend leaves none.
+
+**Dolphin on OpenGL** (`dolphinsa-patch-015` and `-016` in
+rk3562_core_builds; the owner's word of 2026-12-30). Dolphin's DRM platform
+(`dolphinsa-patch-006`) made a Vulkan surface and nothing else, so its
+OpenGL backend could not start on the screen. Patch 015 gives that backend a
+context there, from SDL2: SDL has the KMS code, the RGA rotation for the
+panel and the HDMI modes already. The contexts of the shader compiler
+threads stay plain EGL ones, made beside SDL's. On Mesa the backend gets a
+desktop 3.1 compatibility context, on ARM's driver a GLES one.
+
+The first run on the screen gave 18.3 frames a second in the ND Demo
+against PanVK's 16.4. A profile had 41 % of the video thread in Mesa's
+`u_vbuf_get_minmax_index_mapped`. A Mali of this generation shades the
+vertices of a draw before it sorts the triangles into tiles, so the driver
+needs the lowest and the highest index of every indexed draw;
+`glDrawElements` does not say, and panfrost reads the indices back to find
+out - from the persistently mapped buffer Dolphin streams them into, which
+is write-combined memory and slow to read. Its cache of ranges never hits a
+stream. Patch 016 passes the range, which Dolphin knows, with
+`glDrawRangeElementsBaseVertex`: 25.5 frames a second, the video thread
+from 73 % to 50 % of a core.
+
+In the mode (2026-12-30): the ND Demo 25.5 on OpenGL against 16.4 on PanVK;
+the Soulcalibur II demo 25.7 against 24.9; the GPU 45-57 % busy on OpenGL
+where PanVK keeps it at 98 %. ARM's driver in the Mali mode: 48 on Vulkan
+in the ND Demo, 25 on its GLES with patch 015 alone, so nothing changes
+there and Vulkan stays its setting.
+
+Why it stops at 25. A GameCube game waits for the frame it sent to be drawn
+(its "draw done" comes back from the video thread), so the time the video
+thread needs for a frame decides how many of the console's fields a frame
+takes, and the frame rate moves in steps: in the ND Demo 51, which is the
+emulation's own speed there, then 25.6, then 17. One step up needs the video
+thread's time for a frame - 20 ms of CPU and 3.4 ms of waiting for the RGA
+rotation in SDL's swap - down by a quarter, and that time is spread:
+Dolphin's vertex loader 30 %, Mesa 27 % with no function above 1 %, the
+rest of Dolphin 24 %, the kernel 9 %. Tried and dropped: the vertices
+written to ordinary memory and copied into the mapping in one piece
+(slower; the loader's writes are not what costs). Not done: the profile the
+recipe builds Dolphin with has no OpenGL run, so the backend's own code is
+laid out as cold.
+
+**panfrost's BO cache** (`panfrost/mesa-patches/0003`). The same profile
+had 14 % of the video thread in the kernel, most of it `mmap`, `munmap` and
+page faults: panfrost unmapped a buffer before it put it into its cache and
+mapped it again when it came out, and a program that streams its vertices
+takes the same buffers out again within the frame. With the patch a cached
+buffer keeps its mapping in a 64-bit program (a 32-bit one is short of
+address space, and nothing changes for it): 9 % in the kernel. The frame
+rate is the same within what can be measured. The short set of games ran
+on the patched library with the frame rates of before and a clean kernel
+log.
 
 **The emulators' settings** (`darkos-gpu-settings`, the owner's idea of
 2026-12-30). A few settings belong to a driver stack: the backend an
@@ -439,7 +497,8 @@ never saved. So each mode starts with the settings chosen for it, what the
 user changes in a mode is there again after a switch away and back, and
 the rest of every file (controls, resolution, language) is one for both.
 The table in 1.16: PPSSPP's `GraphicsBackend` (both builds' inis, on every
-card) and standalone flycast's `pvr.rend`, OpenGL in the panfrost mode. The
+card), standalone flycast's `pvr.rend` and Dolphin's `GFXBackend`, OpenGL in
+the panfrost mode. The
 state is `/var/lib/darkos/gpu-settings/state.json`; `darkos-gpu-settings
 status` shows it. A file is written in place of the old one with its owner,
 mode and ACL kept (a dual-boot card's `/roms` gives a new file an inherited
@@ -466,7 +525,8 @@ their own.
 
 **What the mode does not have**: malisx2 and the VULKAN DRIVER choice;
 Vulkan for 32-bit programs; OpenCL; ARM's driver's speed in anything that
-draws with Vulkan. HDMI in the mode has not been tried.
+draws with Vulkan. HDMI in the mode has not been tried (the owner asked
+for that check on 2026-12-30).
 
 For whoever tests in the mode: a screen grab by ffmpeg's kmsgrab can show a
 black wedge across a RetroArch picture, in about one grab of three. It is

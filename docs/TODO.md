@@ -52,27 +52,41 @@ about the Mali driver comes first, "Switch and restart" sets the Mali
 mode, says to open Options > Update again and restarts; nothing was
 rolled back); the settings both ways (three keys in three files into the
 panfrost mode and back at the restart, owner, mode, size and ACL of each
-file as before); NPU UPSCALE both ways; Nanosaur on desktop OpenGL and
-Chromium BSU on gl4es; the Mesa stage in a scratch chroot (arm64 to the
-end, the same files as the trial's).
+file as before; with Dolphin's key added, four in four); NPU UPSCALE both
+ways; Nanosaur on desktop OpenGL and Chromium BSU on gl4es; the Mesa stage
+in a scratch chroot, both halves, with patches 0001 and 0002 (the same file
+lists as the trial's for arm64 and armhf, the same dynamic section in every
+library, the package list as before); Dolphin on OpenGL in both modes, its
+exit by Hotkey + Start, and the short set of games on Mesa with patch 0003.
 
 Open:
 
-- **Dolphin on OpenGL in the mode** (asked of the owner 2026-12-30, no
-  answer yet). Its DRM platform makes a Vulkan surface only. Without a
-  screen the OpenGL backend ran at 88 % of full speed against PanVK's 60 %,
-  so a context for it (through SDL, which has the KMS, rotation and scaled
-  modes already) is worth about a half more; one patch of some 200 lines,
-  and a preset in `darkos-gpu-settings` after it.
+- **Dolphin on OpenGL in the mode**: done on the owner's word of
+  2026-12-30 (`dolphinsa-patch-015`, `-016`, the preset in
+  `darkos-gpu-settings`; HARDWARE.md, "Dolphin on OpenGL"). ND Demo 25.5
+  frames a second against PanVK's 16.4, ARM's driver 48. Left: a profile
+  for the recipe's build that has an OpenGL run in it (the backend's own
+  code is laid out as cold now); whether that is worth a training session
+  is not measured.
 - **Mesa's shader cache**: 13 MB + 1.7 MB (`~/.cache/mesa_shader_cache`,
   `mesa_shader_cache_db`) on the morning of 2026-12-30 after two days of
   tests, 40 MB + 2 MB by that afternoon (a day of A/B runs of seven
   emulators, each with three builds of Mesa, which do not share entries).
   Look again in the first days of January 2027 and bring the numbers to
   the owner, who decides on the limit then.
-- Not tried: HDMI in the mode; the stage's armhf half in the
-  scratch chroot (it stopped on that chroot lacking eatmydata, which the
-  image's has); an image build with the two stages.
+- Not tried: HDMI in the mode (the owner asked for the check on
+  2026-12-30; it waits for the cable); an image build with the two stages;
+  the Mesa stage as a whole with patch 0003 (the arm64 half was built with
+  it in the trial's tree, and `pan_bo.c`, the one file it changes, was
+  compiled in the armhf tree).
+- **Merging the mode**: the submodule's part (Dolphin's patches 015 and
+  016) is on the branch `panfrost-mode` of rk3562_core_builds, which the
+  branch here points to. That branch goes to the submodule's master
+  together with this one. Both patches are harmless without the mode (ARM's
+  driver on Vulkan measured the same with them), but Dolphin is rebuilt.
+- **Dolphin on PanVK** leaves GPU page faults and a job timeout in the ND
+  Demo (HARDWARE.md, "PanVK's job submission"). Not looked into, since the
+  image sets OpenGL for it in the mode.
 - gl4es ports in the mode run with `LIBGL_NOTEST=1` (HARDWARE.md,
   "PortMaster"): gl4es's ES2 defaults, fewer than its test finds on ARM's
   driver. One port tried (Chromium BSU). If ports turn out to need more: a
