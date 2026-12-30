@@ -32,6 +32,7 @@ import sys
 STATE_DIR = "/var/lib/darkos/gpu-settings"
 STATE = os.path.join(STATE_DIR, "state.json")
 MODES = ("mali", "panfrost")
+ACL = "system.posix_acl_access"
 
 # (files, style, section, key, {mode: value})
 #   files    a path or a glob; every file it names is handled on its own
@@ -40,8 +41,16 @@ MODES = ("mali", "panfrost")
 #   presets  the value the image gives a mode that has no saved one. The mali mode needs none:
 #            its values are the ones the image installs, saved when the mode is first left.
 # The panfrost presets are the backends measured on the console to be the faster ones there
-# (docs/HARDWARE.md has the numbers).
+# (docs/HARDWARE.md has the numbers): OpenGL ES on Mesa, where the emulator has it. Not here,
+# because they have no other backend on this screen: Dolphin (its DRM platform is Vulkan's
+# alone), ARMSX2 (its SDL frontend too) and Azahar (it wants GLES 3.2, Mesa has 3.1 on this GPU).
 TABLE = [
+    # PPSSPP, standalone 1.20 and 2.0: an ini each (ppsspp.ini.sdl, ppsspp.ini.sdl2), which the
+    # launcher copies over ppsspp.ini for a run and back after it; on every card that has them
+    ("/roms*/psp/ppsspp/PSP/SYSTEM/ppsspp.ini.sdl*", "ini", "Graphics", "GraphicsBackend",
+     {"panfrost": "0 (OPENGL)"}),
+    # flycast, standalone: 0 is OpenGL, 4 Vulkan
+    ("/home/ark/.config/flycast/emu.cfg", "ini", "config", "pvr.rend", {"panfrost": "0"}),
 ]
 
 
@@ -76,6 +85,19 @@ def write_lines(path, lines, eol):
         os.chmod(tmp, st.st_mode & 0o7777)
     except OSError:
         pass          # the ROMs partition has no owners
+    # The old file's ACL, or none as it had none: on a dual-boot card /roms is ext4 with default
+    # ACLs, and a file made there inherits one that the file it replaces did not have.
+    try:
+        try:
+            acl = os.getxattr(path, ACL)
+        except OSError:
+            acl = None
+        if acl is not None:
+            os.setxattr(tmp, ACL, acl)
+        elif ACL in os.listxattr(tmp):
+            os.removexattr(tmp, ACL)
+    except OSError:
+        pass          # no extended attributes on this file system
     os.replace(tmp, path)
 
 
