@@ -40,12 +40,18 @@ v1.16, none of it in a build yet:
   Knights of Valour (Atomiswave) 54.3 fps against 43.8 while it loads;
   picture and sound in each. The recipe as it is in rk3562_core_builds was
   built once more: the binary that was tried but for the build time flycast
-  writes into itself (the same size, sections and strings). Not tried: a
-  save state of 1.16 loaded in it (no patch touches the save-state code),
-  and nobody has listened to the new sound path. With a game below full
-  speed it stretches the sound instead of running dry, and it writes "ALSA:
-  average tempo ..., underruns ..." to the journal every five seconds, which
-  is where to look first.
+  writes into itself (the same size, sections and strings). A save state
+  made by 1.16's flycast loads in it (2026-12-31, Dead or Alive 2: "Loaded
+  state ver 854", 60 fps from the first second, no loading dip). The set's
+  ALSA writer is not what plays the sound: the image's `emu.cfg` says
+  `backend = auto`, as upstream dArkOS's does, and flycast's auto takes
+  SDL2 when it is built in, so the sound goes the way it does in 1.16 (my
+  earlier note here, that a new sound path was waiting to be listened to,
+  was wrong). Chosen by hand (`backend = alsa`), the writer holds its tempo
+  near 0.97 and the game runs that much slower: Dead or Alive 2 at 57.9
+  fps against 59.9, Knights of Valour at 56.5 against 58.3, one underrun at
+  each start ("ALSA: average tempo ..., underruns ..." in the journal
+  every five seconds). Not a default to change as it is.
 - Dolphin eb28281 (master of 2026-12-29, 15 commits after 53f2f92), pinned
   in rk3562_core_builds on the owner's word of 2026-12-31 (take it, and
   say in the README that the saves do not fit): as fast as the pin before
@@ -61,6 +67,16 @@ v1.16, none of it in a build yet:
   by a quarter before). Tried with the cable in on 2026-12-31: Dead or
   Alive 2 upright at 58.8 fps against 58.5 turned, and nothing changes on
   the panel (KNOWN-ISSUES.md, "retrorun on a TV").
+- The RK628 HDMI bridge's two kernel faults (kernel 3a96932;
+  KNOWN-ISSUES.md, "HDMI: a pulled cable left the panel dark, and no TV
+  after a sleep"): a failed read no longer mutes the hot-plug interrupt,
+  and the chip is set up again after a deep sleep, in the background when
+  no cable is known. On the console with the owner at the cable
+  (2026-12-31, 1.16 with the test kernel, the same source): three sleeps
+  with HDMI active, the cable pulled and plugged awake and during a sleep,
+  the picture on the right output each time; the wake with the panel takes
+  0.71 s, as with the image's kernel (0.70; the third version of the fix
+  took 0.84). Not yet in an image build.
 - Mesa's shader cache in the panfrost mode is limited to 256 MB, not 512
   (the owner, 2026-12-31: that will do; two days of tests of every emulator
   had filled 55 MB in 12080 files). It is a build option of Mesa, so the
@@ -68,11 +84,6 @@ v1.16, none of it in a build yet:
 
 Waiting:
 
-- For the owner with the HDMI cable: the RK628 bridge's two kernel faults
-  (a picture that stays off the TV after a wake with the cable in;
-  KNOWN-ISSUES.md): the third fix passes every test on the console and
-  costs 0.14 s at each wake; a fourth, which sets the chip up in the
-  background, is built and not tried.
 - Left: arqN64 1.12 against armN64, slower in two games of three (43.5
   against 51.7, 44.1 against 50.3, 49.5 against 50.2). The libretro flycast
   v2.7 with christianhaitian's performance patch: the trial build does not
@@ -196,7 +207,15 @@ Open:
   open audio device: No such device") - `~/.asoundrc` still named the HDMI
   card three seconds after the restart. The cable went back six seconds
   later, so whether ES stays silent on the panel after a pull was not seen.
-  To try: pull the cable, listen to ES's sounds.
+  Tried on 2026-12-31 (the Mali mode, the kernel with the RK628 fix), three
+  pulls: `~/.asoundrc` was the speaker's 3 to 4 s before ES restarted each
+  time, ES held the speaker's PCM open afterwards, no error in its log, and
+  the owner heard Kodi's sound from the speaker. ES's own menu makes no
+  sound on that console (no music files, and the theme names no sounds),
+  so there is nothing of ES's to listen to. Not seen again; the status
+  flaps of the unfixed bridge driver are the likely cause of the one time.
+  If it does come back: `hdmi-hotplug.sh` could run `audio-switch.sh`
+  itself right before it restarts ES.
 - **Dolphin on PanVK** leaves GPU page faults and a job timeout in the ND
   Demo (HARDWARE.md, "PanVK's job submission"). Not looked into, since the
   image sets OpenGL for it in the mode.
@@ -1154,7 +1173,9 @@ not work.
   file found nothing either; a reboot brought the TV back. So after a deep
   suspend the TV is not found at all, cable in or not, until a reboot (the
   rk628 bridge's hot-plug detection after the wake?); a re-probe from the
-  wake hook alone would not help.
+  wake hook alone would not help. **Found and fixed for 1.17**: the chip
+  does not keep its registers over a deep sleep (KNOWN-ISSUES.md, "HDMI: a
+  pulled cable left the panel dark, and no TV after a sleep").
   Once in 30 stops on 2026-11-25 (the AI-SR session's runs) RetroArch with
   Azahar, paused, under the layer before cf25a84, did not end on SIGTERM:
   systemd killed it after 90 s; ES came back, no NPU timeout, nothing left

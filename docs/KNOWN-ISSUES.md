@@ -6456,6 +6456,59 @@ these were found and left, none of them new in 1.16 unless it says so.
   PortMaster is the stable channel's version of the build's day. The GLSL
   shaders were one of these until 1.16 (next section).
 
+## HDMI: a pulled cable left the panel dark, and no TV after a sleep (2026-12-30) — the RK628 bridge, fixed in the kernel for 1.17
+
+Two faults of the kernel's driver for the RK628 RGB-to-HDMI bridge
+(`drivers/misc/rk628`), in every release up to 1.16.
+
+* **Seen, the first.** 2026-12-30, the owner pulled the HDMI cable from a
+  console that had booted with it: the panel stayed dark. The console was
+  alive (ssh), the kernel still said `card0-HDMI-A-1: connected`, and the
+  bridge's interrupt count (`grep 4-0050 /proc/interrupts`) had not moved
+  at the pull. Without ssh it looks like a hang; the "console hang after
+  HDMI unplug" of 2026-11-25 was most likely this.
+* **Why.** The HDMITX block of the chip does not always answer on i2c:
+  around a hot-plug a read ends in -ENXIO or a timeout (`rk628_i2c_read:
+  i2c err reg=0x70320`), and at rest, read five times a second for sixteen
+  minutes, the status register gave -ENXIO three times and a wrong value
+  three times. `hdmi_readb()` returned whatever its stack held when the
+  read failed, and the interrupt handler wrote that back into `HDMI_STATUS`
+  with the hot-plug interrupt masked: from then on no cable change reached
+  the kernel until a reboot. The same garbage read as "connected" with no
+  cable in.
+* **Seen, the second.** After any deep sleep HDMI was gone until a reboot:
+  a cable plugged during the sleep or after it gave no picture on the TV
+  (the owner, 2026-12-30; first met on 2026-11-26, TODO.md).
+* **Why.** The chip does not keep its registers over a deep sleep (they
+  read as after a reset, the HDMITX block held in reset), and `rk628.c`
+  left its suspend and resume callbacks out under `CONFIG_FB`, expecting
+  the framebuffer's blank events, which nothing sends on this system.
+* **Fix** (kernel_rk3562 3a96932). Reads are tried again and a failed one
+  is never used or written back; the cable's state and a register written
+  back take a value only when two reads in a row gave it; detect and the
+  interrupt handler unmask the interrupt again; the connector is polled
+  every ten seconds as a net. The chip is put down and brought up with the
+  system: in the resume path when a cable is known to be in (the display,
+  ordered after the chip by a device link, sets its picture on it), and on
+  a workqueue when none is, with every register access waiting for that
+  work, so that the chip's 140 ms are not put on every wake.
+* **Tried** on the owner's console on 2026-12-31, 1.16 with a test kernel
+  of the same source: three sleeps with HDMI active, the picture back on
+  the TV after each; the owner at the cable - pulled and plugged awake
+  (the panel lit 4 s after the pull, the TV 5 s after the plug), pulled
+  during a sleep (the panel after the wake), plugged during a sleep (the
+  TV 6 s after the wake); the seconds are the user space's own switch
+  (`hdmi-hotplug.sh` waits for the state to hold and restarts ES). No i2c
+  error lines. The wake with the panel active, to the end of the devices'
+  resume: 0.71 s, 0.71, 0.71, against 0.70 with the image's kernel; a
+  version with the chip always brought up in the resume path took 0.84.
+* **By hand on a kernel without the fix**, over ssh: `echo detect | sudo
+  tee /sys/class/drm/card0-HDMI-A-1/status` has the driver read the cable
+  again, and the picture comes back on the panel. After a sleep, `echo 4`
+  and then `echo 0` to `/sys/class/graphics/fb0/blank` (the driver's own
+  power-off and power-on of the chip) brought it back once, the cable seen
+  3 s later; otherwise a reboot.
+
 ## Dolphin's save states of 1.15 and 1.16 do not load in 1.17 (2026-12-31) — by design, to be said in the release
 
 * **What.** 1.17 builds Dolphin at eb28281 (master of 2026-12-29), whose

@@ -173,6 +173,7 @@ KNOWN-ISSUES, "Headphones: the speaker played too".
 | 74b7627 | 1.14 | NCE: the guest's state is the thread's own, and goes at fork and exec (the review of 2026-12-20) |
 | b9c6040, 92e749d | 1.14 | `rk817`: revision B's factory battery and charger values, taken when U-Boot found the HUSB311 (below, "The battery's values by board revision"); the OCV calibration compares milli-percent with milli-percent |
 | b3fdc2d | 1.14 | `rknpu`: an abort keeps the core's interrupt off while it takes the core off the job; a FENCE_IN error frees the job (the review of 2026-12-20) |
+| 3a96932 | 1.17 | the RK628 HDMI bridge: a register read that fails is tried again and never used or written back (it muted the hot-plug interrupt), the cable's state takes a value only when two reads agree, the connector is polled every 10 s; the chip is put down and brought up with the system's sleep, on a workqueue when no cable is known (KNOWN-ISSUES, "HDMI: a pulled cable left the panel dark, and no TV after a sleep") |
 
 The submodule was pinned at 84be12412 from 1.8 to 1.11; 70524fc9e is in
 1.12, c0c147352 in 1.13, 74b76272a in 1.14, 1.15 and 1.16.
