@@ -4,7 +4,8 @@
 # Cache key: hash of the flycastsa recipe AND its patches (which the recipe copies
 # from the working tree). Keying on the recipe alone would miss patch-only changes
 # (e.g. the rg52mini 270-degree rotation patch) and silently reuse a stale build.
-FLYCASTSA_RECIPE_SHA=$(cat rk3562_core_builds/scripts/flycastsa.sh rk3562_core_builds/patches/flycastsa-patch* 2>/dev/null | sha1sum | awk '{print $1}')
+# The profile for clang's profile-guided optimisation (pgo/flycast-*) counts too.
+FLYCASTSA_RECIPE_SHA=$(cat rk3562_core_builds/scripts/flycastsa.sh rk3562_core_builds/patches/flycastsa-patch* rk3562_core_builds/pgo/flycast-*.profdata.xz 2>/dev/null | sha1sum | awk '{print $1}')
 if [ -f "Arkbuild_package_cache/${CHIPSET}/flycastsa.tar.gz" ] && \
    [ "$(cat Arkbuild_package_cache/${CHIPSET}/flycastsa.commit 2>/dev/null)" == "${FLYCASTSA_RECIPE_SHA}" ]; then
     sudo tar -xvzpf Arkbuild_package_cache/${CHIPSET}/flycastsa.tar.gz
@@ -16,12 +17,21 @@ else
 	# "pathspec 'v2.6' did not match" / no CMakeLists.txt. Start from clean dirs.
 	sudo rm -rf Arkbuild/home/ark/${CHIPSET}_core_builds/flycast \
 	            Arkbuild/home/ark/${CHIPSET}_core_builds/flycast-build
+	# Flycast builds with clang (1.17: ThinLTO and a profile): with its amd64 build when it can
+	# (xtool.sh), which runs natively; the recipe falls back to the chroot's clang under qemu.
+	xenv=""
+	call_chroot "dpkg -s clang lld llvm >/dev/null 2>&1 || (apt-get -y update && eatmydata apt-get -y install clang lld llvm)"
+	if setup_xtool; then
+	  mount_xtool
+	  xenv="CLANG_CC=${XTOOL_LLVM}/bin/aarch64-linux-gnu-clang CLANG_CXX=${XTOOL_LLVM}/bin/aarch64-linux-gnu-clang++"
+	fi
 	call_chroot "cd /home/ark &&
 	  cd ${CHIPSET}_core_builds &&
 	  chmod 777 builds-alt.sh &&
-	  eatmydata ./builds-alt.sh flycastsa
+	  ${xenv} eatmydata ./builds-alt.sh flycastsa
 	  "
 	verify_action
+	umount_xtool
 	sudo mkdir -p Arkbuild/opt/flycastsa
 	if [[ "$CHIPSET" = "rk3326" ]]; then
 	  ext="-rk3326"
