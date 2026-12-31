@@ -21,16 +21,20 @@
 # docs/OTA.md describes the format and the release procedure.
 
 import argparse
+import array
+import fcntl
 import fnmatch
 import hashlib
 import json
 import os
+import select
 import shutil
 import signal
 import stat
 import subprocess
 import sys
 import tarfile
+import termios
 import time
 import urllib.error
 import urllib.request
@@ -110,15 +114,10 @@ def need_mali_mode(what):
                        "or 'darkos-gpu-mode set mali') and start again" % what)
 
 
-# where hooks write: the screen, until it is gone (out)
-HOOK_OUT = None
-
-
 def out(msg):
     """To the screen (the menu's progress box). One that is gone (the menu
     closed) never stops an update or its undoing: what follows goes nowhere,
-    the hooks' output too."""
-    global HOOK_OUT
+    the hooks' output too (run_hook)."""
     try:
         print(msg, flush=True)
     except (OSError, ValueError):
@@ -126,7 +125,6 @@ def out(msg):
             sys.stdout = open(os.devnull, "w")
         except OSError:
             pass
-        HOOK_OUT = subprocess.DEVNULL
 
 
 def log(msg):
@@ -222,6 +220,11 @@ def uboot_partition():
         if label == "uboot":
             return "/dev/" + name
     raise OtaError("no uboot partition on " + disk)
+
+
+# percent of charge an update or a roll-back needs when no charger is in (a
+# package may name its own for the update: "min_battery")
+MIN_BATTERY = 20
 
 
 def battery_ok(minimum):
@@ -850,10 +853,10 @@ def install(pkg, assume_yes=False):
         raise OtaError("the package updates build %s (%s), this is %s (%s)"
                        % (m.get("from_build_id"), m.get("from_version"),
                           rel["BUILD_ID"], rel.get("VERSION")))
-    ok, cap = battery_ok(m.get("min_battery", 20))
+    ok, cap = battery_ok(m.get("min_battery", MIN_BATTERY))
     if not ok:
         raise OtaError("charge the battery to %d%% or connect the charger "
-                       "(now %s%%)" % (m.get("min_battery", 20), cap))
+                       "(now %s%%)" % (m.get("min_battery", MIN_BATTERY), cap))
     st = load_state()
     if st.get("status") == "applying":
         raise OtaError("a previous update was interrupted; run "
@@ -939,6 +942,55 @@ def install(pkg, assume_yes=False):
         release_hold(hold)
 
 
+def run_hook(path, env):
+    """A hook's lines, errors too, go to the screen through this process
+    (out). Up to 1.16 a hook wrote to the screen itself: when the screen's
+    reader went away between two of its lines the hook was killed by SIGPIPE,
+    and the update undone for it. The hook's end is what is waited for, not
+    the pipe's: a program the hook left running may hold the pipe open, and
+    may go on writing to it."""
+    p = subprocess.Popen(["bash", path], env=env, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT)
+    fd = p.stdout.fileno()
+    buf = b""
+
+    def lines(final=False):
+        nonlocal buf
+        *full, buf = buf.split(b"\n")
+        if final and buf:
+            full.append(buf)
+            buf = b""
+        for ln in full:
+            out(ln.decode("utf-8", "replace").rstrip("\r"))
+
+    while p.poll() is None:
+        if select.select([fd], [], [], 0.2)[0]:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break       # the hook closed its streams and runs on: wait below
+            buf += chunk
+            lines()
+    p.wait()
+    # all the hook wrote is in the pipe by now: that much is read, and no more
+    # (what a program it left running writes from here on is not waited for)
+    try:
+        n = array.array("i", [0])
+        fcntl.ioctl(fd, termios.FIONREAD, n)
+        left = n[0]
+    except OSError:
+        left = 1 << 20
+    while left > 0 and select.select([fd], [], [], 0)[0]:
+        chunk = os.read(fd, min(left, 65536))
+        if not chunk:
+            break
+        left -= len(chunk)
+        buf += chunk
+    lines(final=True)
+    p.stdout.close()
+    if p.returncode:
+        raise subprocess.CalledProcessError(p.returncode, ["bash", path])
+
+
 def apply(m, rel, pkg, stage, state, order, gone, uboot, uboot_part):
     save_state(state)
     journal = state["journal"]
@@ -963,8 +1015,7 @@ def apply(m, rel, pkg, stage, state, order, gone, uboot, uboot_part):
             log("hook " + h)
             env = dict(os.environ, OTA_FROM=rel.get("VERSION", ""),
                        OTA_TO=m["version"], OTA_DUALBOOT="1" if is_dualboot() else "0")
-            subprocess.run(["bash", os.path.join(stage, h)], check=True, env=env,
-                           stdout=HOOK_OUT)
+            run_hook(os.path.join(stage, h), env)
         subprocess.run(["sync"])
     except Exception as ex:
         # nothing before restore() may stop it (a full disk is one way here)
@@ -1226,21 +1277,29 @@ def cmd_rollback(dry_run=False):
             print("an update half applied: everything goes back as it was")
         return
     need_mali_mode("a roll-back")
+    # as an update: it rewrites as many files, and must not stop half done
+    ok, cap = battery_ok(MIN_BATTERY)
+    if not ok:
+        raise OtaError("charge the battery to %d%% or connect the charger "
+                       "(now %s%%)" % (MIN_BATTERY, cap))
     log("rolling back to %s (%s)" % (st.get("from_version"), st.get("from_build_id")))
+    # the shutdown lock is held until the state says "rolled-back": the
+    # package database is put back under it too (up to 1.16 it was let go
+    # after the files)
     hold = inhibit_shutdown()
     try:
         restore(st)
+        if merge:
+            try:
+                rollback_packages(st, now)
+            except Exception as ex:
+                log("package database: not merged, the old build's put back (%s: %s)"
+                    % (type(ex).__name__, ex))
+        shutil.rmtree(AFTER_DIR, ignore_errors=True)
+        st["status"] = "rolled-back"
+        save_state(st)
     finally:
         release_hold(hold)
-    if merge:
-        try:
-            rollback_packages(st, now)
-        except Exception as ex:
-            log("package database: not merged, the old build's put back (%s: %s)"
-                % (type(ex).__name__, ex))
-    shutil.rmtree(AFTER_DIR, ignore_errors=True)
-    st["status"] = "rolled-back"
-    save_state(st)
     log("rolled back; reboot")
 
 
