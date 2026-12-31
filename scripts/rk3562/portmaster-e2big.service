@@ -1,6 +1,8 @@
 [Unit]
 Description=PortMaster: keep SDL_GAMECONTROLLERCONFIG under the kernel's 128 KB limit
-After=local-fs.target
+# darkos-androidroms.service: on a dual-boot card /roms and /opt/system/Tools, where PortMaster is,
+# are bound by it and not by fstab (it does nothing on any other card)
+After=local-fs.target darkos-androidroms.service
 
 [Service]
 Type=oneshot

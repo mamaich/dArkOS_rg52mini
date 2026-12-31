@@ -1,5 +1,8 @@
 [Unit]
 Description=PortMaster: re-add the E2BIG guard and the rest after PortMaster installs or updates
+# a dual-boot card's /roms and Tools are bound by this service: the watches go on the files there,
+# not on the empty folders under the binds
+After=darkos-androidroms.service
 
 [Path]
 PathChanged=/opt/system/Tools/PortMaster/mod_dArkOS.txt

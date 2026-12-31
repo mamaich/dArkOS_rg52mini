@@ -1,5 +1,8 @@
 [Unit]
 Description=GPU driver stack of this boot: kbase with libmali, or panfrost with Mesa
+# after a dual-boot card's /roms is there (darkos-androidroms.service; nothing on another card):
+# darkos-gpu-settings switches PPSSPP's ini under /roms/psp
+After=darkos-androidroms.service
 Before=emulationstation.service
 
 [Service]
