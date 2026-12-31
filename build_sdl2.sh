@@ -58,6 +58,11 @@ if [ "$UNIT" == "rg52mini" ]; then
   # Scaled fullscreen modes (960x540 ... 640x360), scaled onto the panel by
   # the same RGA pass that rotates; needs the rotation patch above.
   sudo cp sdl2-patch-0008-kmsdrm-scaled-modes.patch ${CHROOT_DIR}/home/ark/${CHIPSET}_core_builds/patches/sdl2-patch-0008-kmsdrm-scaled-modes.patch
+  # Panfrost mode: Mesa's eglSwapBuffers returns before the GPU has drawn the
+  # frame, and the RGA copied it half drawn (a picture in tiles). With Mesa a
+  # thread waits for the GPU, copies and flips; the ARM driver's path is as it
+  # was. Needs the two patches above.
+  sudo cp sdl2-patch-0009-kmsdrm-present-thread.patch ${CHROOT_DIR}/home/ark/${CHIPSET}_core_builds/patches/sdl2-patch-0009-kmsdrm-present-thread.patch
 fi
 
 # Build and install SDL2
