@@ -140,8 +140,19 @@ fail() { msg "$(m "$1")"; ExitMenu; }
 
 # URL, SHA, SIZE, VER from the catalog's "hub"; a non-zero return when any is missing or odd.
 read_catalog() {
-  local json
-  json=$(curl -fsS --max-time 30 "$API" 2>/dev/null) || return 2
+  local json try
+  # The catalog is some 290 KB, and the site may take its time over it (2026-12-31: 23 to 78 s
+  # for the plain answer, 5 to 17 s for the gzip one, and a transfer that stops halfway now and
+  # then; the 30 s there were at first failed more often than not). So: compressed, an attempt
+  # given up when it stands still for 20 s or lasts over 60, and three attempts.
+  json=
+  for try in 1 2 3; do
+    json=$(curl -fsS --compressed --connect-timeout 15 --speed-limit 500 --speed-time 20 \
+                --max-time 60 "$API" 2>/dev/null) && [ -n "$json" ] && break
+    json=
+    sleep 1
+  done
+  [ -n "$json" ] || return 2
   eval "$(printf '%s' "$json" | python3 -c '
 import json, re, shlex, sys
 try:
