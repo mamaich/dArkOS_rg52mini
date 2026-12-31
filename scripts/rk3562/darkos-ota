@@ -74,6 +74,7 @@ class OtaError(Exception):
 # bind-mounted over libmali's file and desktop GL's names are links made at boot, so the files of
 # the build are not all what the disk shows: an update or a roll-back is done in the mali mode.
 PANFROST_ARG = "initcall_blacklist=kbase_driver_init"
+EXTLINUX = "/boot/extlinux/extlinux.conf"
 
 
 def panfrost_mode():
@@ -84,11 +85,29 @@ def panfrost_mode():
         return False
 
 
+def panfrost_next():
+    """The next boots are set to the panfrost mode: the argument is in extlinux.conf's APPEND line,
+    whatever this boot runs on ('darkos-gpu-mode set panfrost' with no restart after it)."""
+    try:
+        with open(EXTLINUX) as f:
+            return any(PANFROST_ARG in line.split() for line in f
+                       if line.split()[:1] == ["APPEND"])
+    except OSError:
+        return False
+
+
 def need_mali_mode(what):
     if panfrost_mode():
         raise OtaError("%s is done with the Mali GPU driver: switch to it (Options > Advanced > "
                        "Switch to Mali GPU Driver, or 'darkos-gpu-mode set mali' and a restart) "
                        "and start again" % what)
+    # No package carries extlinux.conf, so the argument would outlive a roll-back to a build
+    # that has no panfrost mode (1.15 and older): no GPU driver at all at the next boot, and
+    # nothing there to take the argument out again.
+    if panfrost_next():
+        raise OtaError("%s is done with the Mali GPU driver, and the next start is set to "
+                       "Panfrost: set it back (Options > Advanced > Switch to Mali GPU Driver, "
+                       "or 'darkos-gpu-mode set mali') and start again" % what)
 
 
 # where hooks write: the screen, until it is gone (out)
