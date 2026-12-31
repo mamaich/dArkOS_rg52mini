@@ -150,6 +150,46 @@ edit("panfrost_job.c", "\t\t\tif (job) {\n\t\t\t\tpfdev->jobs[j] = NULL;\n",
      "\t\t\tif (job) {\n\t\t\t\tpfdev->jobs[j] = NULL;\n"
      "\t\t\t\tjs_ns[j] += ktime_get_ns() - js_start[j];\n\t\t\t\tjs_jobs[j]++;\n")
 
+# 6. Sleep with the GPU at work. 5.10's driver suspends through pm_runtime_force_suspend(), and
+# its runtime-suspend callback answers -EBUSY while a job is on the hardware: the kernel then gives
+# the whole suspend up ("panfrost ff320000.gpu: PM: failed to suspend: error -16", "Abort: Device
+# ff320000.gpu failed to suspend") and the console stays awake. Seen on 2026-12-31 on the second
+# of two sleeps from ES's menu; with a game drawing, a job is on the hardware most of the time.
+# User space is frozen by then, so nothing new is queued: what the scheduler still holds runs out
+# in a few frames' time. Wait for that (the GPU seen idle three times in a row, 2 ms apart, so
+# that a job the scheduler pushes after another's end is not missed), then suspend; again if a
+# job slipped in between.
+edit("panfrost_drv.c", "#include <linux/pm_runtime.h>\n",
+     "#include <linux/pm_runtime.h>\n#include <linux/delay.h>\n")
+edit("panfrost_drv.c",
+     "static const struct dev_pm_ops panfrost_pm_ops = {\n"
+     "\tSET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)\n",
+     "static int __maybe_unused panfrost_rk_system_suspend(struct device *dev)\n"
+     "{\n"
+     "\tstruct panfrost_device *pfdev = platform_get_drvdata(to_platform_device(dev));\n"
+     "\tint ret, tries = 0, waited = 0, quiet, i;\n"
+     "\n"
+     "\tdo {\n"
+     "\t\tfor (i = 0, quiet = 0; i < 250 && quiet < 3; i++) {\n"
+     "\t\t\tif (panfrost_job_is_idle(pfdev)) {\n"
+     "\t\t\t\tquiet++;\n"
+     "\t\t\t} else {\n"
+     "\t\t\t\tquiet = 0;\n"
+     "\t\t\t\twaited++;\n"
+     "\t\t\t}\n"
+     "\t\t\tusleep_range(2000, 2500);\n"
+     "\t\t}\n"
+     "\t\tret = pm_runtime_force_suspend(dev);\n"
+     "\t} while (ret == -EBUSY && ++tries < 5);\n"
+     "\tif (waited || tries || ret)\n"
+     "\t\tdev_info(dev, \"sleep: waited %d times 2 ms for the GPU's jobs, %d more tries, result %d\\n\",\n"
+     "\t\t\t waited, tries, ret);\n"
+     "\treturn ret;\n"
+     "}\n"
+     "\n"
+     "static const struct dev_pm_ops panfrost_pm_ops = {\n"
+     "\tSET_SYSTEM_SLEEP_PM_OPS(panfrost_rk_system_suspend, pm_runtime_force_resume)\n")
+
 open(os.path.join(OUT, "Kbuild"), "w").write("""# Out-of-tree build: panfrost with the scheduler and the shmem GEM helper the release kernel lacks.
 obj-m := gpu-sched.o panfrost.o
 
