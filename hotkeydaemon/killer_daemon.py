@@ -78,12 +78,16 @@ async def handle_event(device):
     async for event in device.async_read_loop():
         keys = device.active_keys()
         if keymap["f1"] in keys and event.code == keymap["f3"]:
-            # SIGTERM by name (pkill matches the 15-character process name, the '*' covers a cut-off
-            # last letter) and to what pidof finds (it goes by the program's path: flycast renames
-            # its main thread, so pkill alone never reached it); then up to KILL_WAIT seconds for it
-            # to close, and kill -9 to what is still there.
+            # One SIGTERM to each process found by name (pgrep matches the 15-character process
+            # name, the '*' covers a cut-off last letter) or by pidof (it goes by the program's
+            # path: flycast renames its main thread, so the name alone never reached it); then up
+            # to KILL_WAIT seconds for it to close, and kill -9 to what is still there. Up to 1.16
+            # this was a pkill and then a kill of pidof's list, so most programs got SIGTERM twice
+            # a few milliseconds apart, and one whose handler takes the second for "end now" (as
+            # RetroArch did) lost what it writes at exit.
             name = args.process_name
-            runcmd(f"pkill {name}*; pids=$(pidof {name}); if [ -n \"$pids\" ]; then kill $pids; fi; exit 0", shell=True)
+            runcmd(f"pids=$( {{ pgrep '{name}*'; pidof {name} | tr ' ' '\\n'; }} | sort -un ); "
+                   f"if [ -n \"$pids\" ]; then kill $pids; fi; exit 0", shell=True)
             deadline = time.monotonic() + KILL_WAIT
             while time.monotonic() < deadline and subprocess.run(["pidof", name], stdout=subprocess.DEVNULL).returncode == 0:
                 time.sleep(0.1)
