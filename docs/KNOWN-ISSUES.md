@@ -6288,3 +6288,198 @@ daemon lives in a unit of its own; until then: run USB Drive Mount again
 after an HDMI plug. The tool itself is upstream's (`dArkOS_Tools/USB Drive
 Mount.sh`), mounts `/dev/sda1` only, as uid 1002 (ArkOS's ark; dArkOS' is
 1000; NTFS, FAT and exFAT give everybody write access anyway).
+
+## Install OldBits Hub: "could not be reached" on a working network (2026-12-31) — in 1.15, fixed in 1.16
+
+Found in the review before 1.16. The installer (Options > Tools > Install
+OldBits Hub, `oldbits-hub-install.sh`) first asks the site for its catalog,
+some 290 KB of JSON, and gave that request 30 seconds. On 2026-12-31 the
+site took 23 to 78 seconds over the plain answer (three runs of ours: 38.5,
+31.8, and one broken off at 77.6; four of a reviewer's eight were over 30),
+and 5 to 17 seconds over the gzip one, with a transfer that stops halfway
+now and then. So the installer said "oldbits.net could not be reached...
+Connect to Wi-Fi" more often than not, on a console that was connected.
+
+From 1.16 the request asks for the compressed answer (`curl --compressed`),
+gives an attempt up when it stands still for 20 seconds or lasts over 60,
+and is made up to three times. Tried three times from WSL with the
+installer's own function: 3.7, 2.6 and 16.5 seconds, each at the first
+attempt. An update brings the new installer (it is a file of the image).
+
+## The dual-boot card: boot jobs that did not wait for /roms (2026-12-31) — fixed in 1.16
+
+Found in the review before 1.16. On a dual-boot card (dArkOS beside GammaOS
+Next) `/roms` and `/opt/system/Tools` are not in fstab: they are bound by
+`darkos-androidroms.service` (docs/OTA.md, "Dual-boot card"), half a second
+into the units' start. Three units that read or write files there were not
+ordered after it:
+
+- `portmaster-e2big.service` (PortMaster's `mod_dArkOS.txt` and
+  `libgl_dArkOS.txt` under `/opt/system/Tools/PortMaster`);
+- `portmaster-e2big.path`, whose watches then went on the empty folders
+  under the binds and not on PortMaster's files;
+- `darkos-gpu-mode.service`, whose `darkos-gpu-settings` switches PPSSPP's
+  ini under `/roms/psp` when the GPU mode changes.
+
+On the owner's card at one boot (journal, seconds from the start): the bind
+done at 7.69; `portmaster-e2big.service` finished at 7.39, before it, having
+found no PortMaster; `darkos-gpu-settings` ran at 7.95, after it, by a
+quarter of a second's luck; the PortMaster job ran once more at 19.5,
+which is why the card's files were right in the end. From 1.16 the three
+units have `After=darkos-androidroms.service`. On any other card that
+service does not start (its condition is `/boot/dualboot`), and the line
+orders nothing. A card whose `/roms` is in fstab was never affected:
+`local-fs.target` covered it.
+
+## A roll-back with the next start set to panfrost (2026-12-31) — refused from 1.16
+
+Found in the review before 1.16; never met on a console. An update or a
+roll-back is refused in the panfrost mode (docs/OTA.md, "The panfrost
+mode"), but the check looked at this boot only. After `darkos-gpu-mode set
+panfrost` with no restart (the menu's script restarts at once; the command
+by hand does not) a roll-back to 1.15 would have gone through and left
+`initcall_blacklist=kbase_driver_init` in `/boot/extlinux/extlinux.conf`,
+which no package carries: 1.15 would then start with no GPU driver at all
+and with nothing in it that knows the argument, and the file would have to
+be put right on a PC. From 1.16 `darkos-ota` also refuses while the
+argument is on an `APPEND` line of that file, and says how to set the next
+start back (`darkos-gpu-mode set mali`, or the menu). Tried in WSL on eight
+made-up files (stock, panfrost, CRLF line ends, tabs and no final newline,
+the argument in a comment only, another blacklist, an empty file, no file).
+
+## Found in the review before 1.16 and left as they are (2026-12-31)
+
+The owner asked for a look at what could break in 1.16 and in the two
+releases before it. What was fixed has its own sections above and below;
+these were found and left, none of them new in 1.16 unless it says so:
+
+- **PPSSPP 2's settings first made in the panfrost mode stay on OpenGL.**
+  The launcher makes `ppsspp.ini.sdl2` as a copy of `ppsspp.ini.sdl` at the
+  first start of standalone-2.0; in the panfrost mode that copy holds
+  OpenGL, and `darkos-gpu-settings` takes a file it sees for the first time
+  as a Mali-mode file, so back in the Mali mode it is not given Vulkan
+  again. Only for a console whose first PPSSPP 2 start is in the panfrost
+  mode; the backend can be set in PPSSPP's own menu. New in 1.16. A fix
+  would tell `darkos-gpu-settings` about the copy when the launcher makes
+  it.
+- **The hotkey daemon ends a program with two SIGTERMs** a few milliseconds
+  apart (`killer_daemon.py`: `pkill` by name and then `kill` of the same
+  pids; since 1.15). RetroArch needed a fix for a second SIGTERM (Smaller
+  things, `retroarch-patch-0028`); DraStic, ScummVM, ARMSX2 and PPSSPP were
+  looked at and take it; the other standalone emulators and ports were not
+  looked at.
+- **A roll-back does not look at the battery**, as an update does, and lets
+  go of the shutdown lock before it puts the Debian packages back.
+- **A hook's output goes to a pipe**; a hook is killed by SIGPIPE, and the
+  update undone, if the screen's reader goes away between the client's
+  "hook ..." line and the hook's first line. A narrow window, never seen.
+- **A port that brings an old libstdc++** on its library path may not start
+  in the panfrost mode: Mesa 26.3.3's `libgallium` needs `GLIBCXX_3.4.29`.
+  No port on the owner's card does; PortMaster's catalog was not gone
+  through.
+- **Save states of PPSSPP 2.0.2 most likely do not load in 1.20.4** (the
+  older standalone, still in the image); not tried.
+- **Four Mega Bezel presets do not load** on Arm's Vulkan driver, with
+  1.15's shader set as with 1.16's: `MBZ__1__ADV`, `MBZ__2__ADV-GLASS`,
+  `MBZ__2__ADV-NO-REFLECT` and `MBZ__4__STD-NO-REFLECT` ("Failed to create
+  swapchain", GPU fault lines in the kernel log; RetroArch goes on without
+  a shader).
+- **The sleep hook starts ES after a wake when ES's unit is not active**
+  (upstream's line, for an ES it stopped itself as stuck before the sleep).
+  A program that stops `emulationstation.service` to run by itself gets ES
+  drawing over it after a sleep. Nothing in the image runs that way; our
+  test stand did, and the owner saw ES flash over a game during a test.
+- **Build leftovers in the image**: SDL3's source tree in `/home/ark/sdl3`
+  and a `.git` folder in `/opt/ppsspp2/assets/debugger` (space only).
+- **`roms.tar` is in no package**: an update never changes what the image
+  puts on the games partition at first boot. 1.16's is 1.15's (666 members
+  compared), so nothing was missed this time.
+- **Build inputs that still follow a branch's head** and so can change
+  between a test build and the release build with no commit of ours: the
+  slang shaders (checked before each release), Sharp-Shimmerless,
+  retroarch-assets, libretro-core-info, freej2me, the nes-box theme, the
+  PICO-8 carts in `roms.tar`, plutovg and plutosvg for ARMSX2, the image
+  viewer, meson, and Debian's security updates (75 to 81 packages a build).
+  PortMaster is the stable channel's version of the build's day. The GLSL
+  shaders were one of these until 1.16 (next section).
+
+## Pixel Transparency 3.1 on the gl driver: a blue haze, and slower (2026-12-31) — never released; the GLSL shaders are pinned from 1.16
+
+Found in the review before 1.16, on the test build 1.16-20261230203234.
+
+* **What.** The build took libretro's GLSL shaders from upstream's head, as
+  it took the slang ones. Between 1.15's build (upstream 4e970d4c,
+  2026-12-26) and the test build (5d06afcc, 2026-12-30) upstream took
+  "Update Pixel Transparency to 3.1 (#588)". On RetroArch's `gl` driver,
+  which is the image's default and the one GLSL presets are for:
+  - `handheld/pixel_transparency.glslp`,
+    `presets/pixel_transparency/pixel_transparency-authentic_gbc_fast.glslp`
+    and `...-lcd-grid-v2.glslp`, which drew a normal picture in 1.15, drew
+    a blue haze with the game barely visible;
+  - of the new presets `handheld/sunlight_shimmer.glslp` and its
+    `-accurate`, `-authentic_gbc_fast` and `-lcd-grid-v2` twins were washed
+    out, and `pixel_transparency-accurate.glslp` was a black screen;
+  - the `-ags001`, `-dot`, `-lcd1x`, `-lcd3x`, `-simpletex_lcd` and
+    `-zfast_lcd` presets were fine with both sets.
+
+  RetroArch's log has "[GL] Floating-point FBO was requested, but is not
+  supported. Falling back to UNORM." for each such pass (56 lines over the
+  20 presets with the new set, none with the old): 3.1 keeps its
+  intermediate pictures in float framebuffers, which RetroArch's gl driver
+  does not make on this GLES driver.
+* **And slower.** Frames a second in a GBA game (mGBA, the panel's 60 Hz,
+  the GPU at its top frequency), 1.15's set / the test build's:
+  `handheld/pixel_transparency` 60 / 36, `-authentic_gbc_fast` 43 / 36,
+  `-lcd-grid-v2` 25 / 33, `-lcd3x` 49 / 42; the new `-accurate` 31 and
+  `handheld/sunlight_shimmer` 26; no shader 60. So the main preset was a
+  full-speed one in 1.15, and somebody uses it.
+* **Why nothing caught it.** Every one of the 20 presets loads without an
+  error, in the 64-bit and in the 32-bit RetroArch; only the picture shows
+  it. And the release procedure checked the slang set alone (on Vulkan,
+  where the same update draws as before: 20 presets compared picture by
+  picture with 1.15's set, 4 new ones looked at).
+* **Now.** `GLSL_COMMIT` in `build_retroarch.sh` pins the set at 4e970d4c,
+  for both RetroArch trees, and the build stops when the set is not
+  fetched. 1.15's image holds exactly that commit (1497 files compared).
+  The 1.16 release image has 1.15's two `shaders_glsl` folders. Nothing was
+  released with 3.1, so no card and no update needs a repair.
+* **To move the pin** (or to take it off): both sets on the console,
+  `tools/slangcheck/slangcheck.py --driver gl --shots DIR` over the presets
+  that changed, in the 64-bit RetroArch and, with `--ra` and `--cfg`, in the
+  32-bit one, and the pictures side by side (docs/OTA.md, "Release
+  procedure"). Upstream has not been told: the fault is as much RetroArch's
+  gl driver on GLES as the shader's.
+
+## The panfrost mode: the console did not go to sleep, one time in two from ES's menu (2026-12-31) — never released, fixed in 1.16
+
+Found in the review before 1.16, on the test build 1.16-20261230203234; the
+Mali mode is not concerned.
+
+* **What.** In the panfrost mode a press of the power key darkened the
+  screen and lit it again two seconds on, the console still awake:
+
+      PM: dpm_run_callback(): pm_runtime_force_suspend+0x0/0xf8 returns -16
+      panfrost ff320000.gpu: PM: failed to suspend: error -16
+      PM: Some devices failed to suspend, or early wake event detected
+
+  and `systemd-suspend.service` failed. With ES's menu in front: 3 of 6
+  sleeps in one series, 1 of 2 in another. In a GBA and an N64 game, 8 of
+  8 slept.
+* **Why.** 5.10's panfrost suspends through `pm_runtime_force_suspend()`,
+  and its runtime-suspend callback answers `-EBUSY` while a job is on the
+  hardware. The module is loaded last of all drivers, so it is the first
+  to be suspended, 5 ms after user space is frozen: a frame of ES's menu
+  that was handed to the GPU just before is still being drawn then. (A
+  game's frame is done sooner.) The trial of 2026-12-29/30 slept a few
+  times and met none ("Sleep and wake work" in docs/HARDWARE.md).
+* **Now.** `panfrost/prep.py`, edit 6: the module's system-sleep callback
+  first waits until the GPU is seen idle three times in a row, 2 ms apart
+  (user space is frozen, so nothing new is queued; half a second at most),
+  then suspends, and tries again if a job slipped in between. It logs a
+  line when it had to wait.
+* **Tried** on the owner's console with the module built from that file
+  (the kernel tree and compiler of the image's build; `gpu-sched.ko` came
+  out byte for byte the image's): 16 sleeps from ES's menu, 4 in a GBA
+  game and 4 in an N64 game, 24 of 24 slept; in 4 of them a job was still
+  on the hardware, each gone after one wait of 2 ms. No failed unit, no
+  panfrost error in the kernel log, the game going on after each wake.

@@ -379,7 +379,10 @@ programs in the mode, and no OpenCL: the blob's file is under the stand-in.
   from PortMaster, which links `libGLX` and `libOpenGL` and has no gl4es,
   runs at 60.
 - ES, RetroArch and the standalone emulators start with no change to them.
-  Sleep and wake work.
+  Sleep and wake work (from 1.16's release build the module waits for the
+  GPU's last job before it suspends: the trial's module gave the sleep up
+  one time in two from ES's menu, KNOWN-ISSUES.md, "The panfrost mode: the
+  console did not go to sleep").
 - GLES is as fast or a little faster. With the frame limit off, frames of
   the core a second: GBA 466 / 468, SNES 320 / 323, Mega Drive 258 / 259,
   PS1 (pcsx_rearmed, 32-bit) 1224 / 1208, PS1 (the DuckStation core) 339 /

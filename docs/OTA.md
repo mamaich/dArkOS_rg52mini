@@ -240,7 +240,11 @@ should be, and its hooks would run with another driver than the one they
 were tried with. So `darkos-ota install`, `update` and `rollback` say so
 and stop before they touch anything when the kernel was started with
 `initcall_blacklist=kbase_driver_init` (`rollback --dry-run` still
-answers).
+answers). From 1.16's release build they also stop while that argument is in
+`/boot/extlinux/extlinux.conf` for the next start (`darkos-gpu-mode set
+panfrost` with no restart yet): no package carries that file, so a roll-back
+to a build without the mode would start with no GPU driver at all
+(KNOWN-ISSUES.md, "A roll-back with the next start set to panfrost").
 
 Options > Update makes it one question: "The Panfrost GPU driver is on.
 Updates and roll-backs are done with the Mali driver only. Switch to the
@@ -393,6 +397,23 @@ may change, so the client checks free space and assumes no sizes.
    `comptest`, the new image's RetroArch). A preset that works with the old
    set and fails, crashes or hangs with the new one holds the release: pin
    `SLANG_COMMIT` in `build_retroarch.sh` at the old commit, or find out why.
+   Loading is not drawing: for the presets that changed take RetroArch's own
+   screenshot with each set (`slangcheck.py --shots DIR`) and look at the
+   pairs. 1.16's test build had a shader update every preset of which loaded
+   and three of which drew a blue haze (KNOWN-ISSUES.md, "Pixel Transparency
+   3.1 on the gl driver").
+   The GLSL shaders (`shaders_glsl`, RetroArch's default `gl` driver) are
+   pinned (`GLSL_COMMIT` in `build_retroarch.sh`), so they are not in the
+   list; when the pin is moved, the same two steps with `--driver gl`, in the
+   64-bit RetroArch and in the 32-bit one (`--ra`, `--cfg`, a 32-bit core).
+   `roms.tar`, which fills the games partition at first boot, is in no
+   package and in no manifest: compare its member list and sizes with the
+   previous image's (`tar -tvf`), since a theme and the PICO-8 carts in it
+   are fetched at build time.
+   In each GPU mode put the console to sleep several times, from ES's menu
+   and from a game, and read the kernel's lines of each: a sleep the kernel
+   gives up looks like a console that woke by itself (KNOWN-ISSUES.md, "The
+   panfrost mode: the console did not go to sleep").
 3. Upload the package as an asset of the release, next to the image volumes.
 4. Only then commit and push `ota/rg52mini.json`; devices see the update from
    that moment.
