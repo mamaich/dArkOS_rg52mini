@@ -6325,11 +6325,33 @@ On the owner's card at one boot (journal, seconds from the start): the bind
 done at 7.69; `portmaster-e2big.service` finished at 7.39, before it, having
 found no PortMaster; `darkos-gpu-settings` ran at 7.95, after it, by a
 quarter of a second's luck; the PortMaster job ran once more at 19.5,
-which is why the card's files were right in the end. From 1.16 the three
-units have `After=darkos-androidroms.service`. On any other card that
-service does not start (its condition is `/boot/dualboot`), and the line
-orders nothing. A card whose `/roms` is in fstab was never affected:
-`local-fs.target` covered it.
+which is why the card's files were right in the end.
+
+From 1.16 the two services have `After=darkos-androidroms.service`. On any
+other card that service does not start (its condition is `/boot/dualboot`),
+and the line orders nothing. A card whose `/roms` is in fstab was never
+affected: `local-fs.target` covered it. With it, on the owner's card: the
+bind done at 7.82, the GPU mode's service started at 7.84 and the PortMaster
+job at 7.85.
+
+**The path unit is left as it was, and must be.** The first try gave it the
+same line, and the console's journal had, at the next boot:
+
+    basic.target: Found ordering cycle on paths.target/start
+    basic.target: Found dependency on portmaster-e2big.path/start
+    basic.target: Found dependency on darkos-androidroms.service/start
+    basic.target: Found dependency on basic.target/start
+    basic.target: Job paths.target/start deleted to break ordering cycle
+
+A path unit is ordered before `paths.target`, which is before
+`basic.target`; a service is ordered after `basic.target`. So a path unit
+cannot wait for a plain service, on any card, dual-boot or not: systemd
+drops a job to get out of the cycle, and which one is its choice. It was
+caught by counting "ordering cycle" in the journal after the update's
+restart, and the release image was made again without the line. The watches
+still end up on the right files: systemd sets a path unit's watches anew
+each time the unit it triggers has finished, and that job now runs after
+the bind at every boot.
 
 ## A roll-back with the next start set to panfrost (2026-12-31) — refused from 1.16
 

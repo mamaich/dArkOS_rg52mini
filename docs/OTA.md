@@ -410,6 +410,11 @@ may change, so the client checks free space and assumes no sizes.
    package and in no manifest: compare its member list and sizes with the
    previous image's (`tar -tvf`), since a theme and the PICO-8 carts in it
    are fetched at build time.
+   After the update's restart count "ordering cycle" in the journal
+   (`journalctl -b | grep -c -i 'ordering cycle'`, 0 wanted) whenever a unit
+   file changed: a cycle starts everything this time and drops another job
+   the next (KNOWN-ISSUES.md, "The dual-boot card: boot jobs that did not
+   wait for /roms").
    In each GPU mode put the console to sleep several times, from ES's menu
    and from a game, and read the kernel's lines of each: a sleep the kernel
    gives up looks like a console that woke by itself (KNOWN-ISSUES.md, "The
