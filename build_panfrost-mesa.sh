@@ -32,10 +32,10 @@
 # needed and the chroot did not have are purged again right after it: the image gets the
 # libraries and nothing else.
 #
-# The on-disk shader cache of Mesa (~/.cache/mesa_shader_cache*) is limited to 512 MB:
-# upstream's default is 1 GB, on the root filesystem here (the owner, 2026-12-30: 512 MB for a
-# start, to be looked at again once it is known how it grows). MESA_SHADER_CACHE_MAX_SIZE in a
-# program's environment still overrides it.
+# The on-disk shader cache of Mesa (~/.cache/mesa_shader_cache*) is limited to 256 MB:
+# upstream's default is 1 GB, on the root filesystem here (the owner: 512 MB on 2026-12-30 for a
+# start, in 1.16; 256 MB on 2026-12-31, when two days of tests of every emulator had filled
+# 55 MB). MESA_SHADER_CACHE_MAX_SIZE in a program's environment still overrides it.
 
 if [ "$CHIPSET" != "rk3562" ]; then
     return 0
@@ -45,7 +45,7 @@ PF_MESA_VERSION="26.3.3"
 PF_MESA_TXZ="mesa-${PF_MESA_VERSION}.tar.xz"
 PF_MESA_URL="https://archive.mesa3d.org/${PF_MESA_TXZ}"
 PF_MESA_SHA256="36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025"
-PF_SHADER_CACHE="512M"
+PF_SHADER_CACHE="256M"
 # meson and ninja, Mesa's generators (mako, yaml, packaging, bison, flex), glslang for PanVK's
 # shaders, the libraries it links, glvnd's driver interface (the core package: headers and the
 # .pc file, no libraries), and LLVM with clang, libclc and the SPIR-V translator for mesa_clc,

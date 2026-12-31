@@ -356,9 +356,10 @@ patches of ours (`panfrost/mesa-patches`). `0001`: PanVK found no display,
 because the GPU's DRM node has no connectors on this board, and is given the
 display controller's. `0002` is "PanVK's job submission" below, `0003`
 "panfrost's BO cache". Mesa's own
-shader cache (`~/.cache/mesa_shader_cache*`) is limited to 512 MB at build
-time, the owner's call of 2026-12-30, to be looked at again once the mode
-has been in use. `finishing_touches` stops the build if a library of the
+shader cache (`~/.cache/mesa_shader_cache*`) is limited to 256 MB at build
+time (512 MB in 1.16; the owner's call of 2026-12-31, when two days of
+tests of every emulator had filled 55 MB). A cache above the limit is
+thinned out by Mesa itself, oldest entries first. `finishing_touches` stops the build if a library of the
 mode needs something the image lacks.
 
 **Vulkan in the mode** is PanVK 1.3, which Mesa itself calls experimental
