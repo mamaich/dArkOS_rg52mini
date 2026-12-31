@@ -19,6 +19,8 @@ Each preset comes out as
   hang   no answer within --timeout (RetroArch is killed and started again)
 
 with the seconds it took, in RESULTS.tsv (status, seconds, preset, detail).
+GLSL presets (shaders_glsl) the same way with --driver gl; the 32-bit RetroArch
+with --ra, --cfg and a 32-bit --core.
 Run it on the old set and the new one with the same RetroArch (slangdeps.py
 lists the presets a new set changes) and compare: a preset that worked with
 the old set and does not with the new one is a reason to pin the shaders
@@ -30,6 +32,7 @@ the Mali-G52").
 import argparse
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -45,11 +48,11 @@ PORT = 55355
 EMUS = re.compile(r"^(retroarch|retroarch32|PPSSPPSDL|dolphin-emu|armsx2|drastic|dsperate|pugwash|"
                   r"dialog|kodi|re3|gptokeyb|azahar|mupen64plus|flycast)")
 FAILED = re.compile(r"Failed applying shader|Failed to create preset|Failed to (load|parse|compile|create)", re.I)
-DETAIL = re.compile(r"(\[(slang|Vulkan|Shaders?|SPIR-?V|glslang)[^\]]*\].*(fail|error|invalid|refus|unknown|not |missing))"
+DETAIL = re.compile(r"(\[(slang|Vulkan|Shaders?|SPIR-?V|glslang|GLSL|GL)[^\]]*\].*(fail|error|invalid|refus|unknown|not |missing))"
                     r"|^\s*ERROR:|Failed applying shader", re.I)
 # The owner's cfg keeps saves, states and screenshots beside the game (*_in_content_dir), which
 # beats the folders below unless turned off here too.
-OVERRIDES = """video_driver = "vulkan"
+OVERRIDES = """video_driver = "%s"
 video_shader_enable = "true"
 video_shader_delay = "0"
 auto_shaders_enable = "false"
@@ -70,7 +73,7 @@ rewind_enable = "false"
 fps_show = "false"
 log_verbosity = "true"
 frontend_log_level = "1"
-""" % (PORT, WORK, WORK, WORK)
+"""
 
 
 def run(*cmd):
@@ -143,7 +146,7 @@ class RetroArch:
         out.write(b"\n=== slangcheck: RetroArch started\n")
         out.flush()
         self.p = subprocess.Popen(["runuser", "-u", "ark", "--", "env"] + env +
-                                  [RA, "-c", os.path.join(WORK, "retroarch.cfg"),
+                                  [self.a.ra, "-c", os.path.join(WORK, "retroarch.cfg"),
                                    "--appendconfig=" + os.path.join(WORK, "overrides.cfg"),
                                    "--verbose", "-L", self.a.core, self.a.rom],
                                   stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
@@ -171,6 +174,26 @@ class RetroArch:
         self.p = None
 
 
+def shot(ra, folder, name):
+    """RetroArch's own screenshot (what the preset drew) moved to folder/name."""
+    os.makedirs(folder, exist_ok=True)
+    before = set(f for f in os.listdir(WORK) if f.endswith(".png"))
+    ra.send("SCREENSHOT")
+    end = time.time() + 6
+    while time.time() < end:
+        time.sleep(0.5)
+        new = [f for f in os.listdir(WORK) if f.endswith(".png") and f not in before]
+        if new:
+            src, size = os.path.join(WORK, new[0]), -1
+            while time.time() < end + 4:        # written out: the size stands still
+                time.sleep(0.5)
+                if os.path.getsize(src) == size and size > 0:
+                    break
+                size = os.path.getsize(src)
+            shutil.move(src, os.path.join(folder, name))
+            return
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", required=True, help="the presets' folder (a shaders_slang)")
@@ -179,6 +202,10 @@ def main():
     ap.add_argument("--core", default=CORE)
     ap.add_argument("--rom", default=ROM)
     ap.add_argument("--vulkan", choices=["libmali", "malisx2"], help="the Vulkan driver (default: vulkan.conf's)")
+    ap.add_argument("--driver", default="vulkan", help="RetroArch's video driver: vulkan for slang presets, gl for glsl ones")
+    ap.add_argument("--ra", default=RA, help="the RetroArch to run (the 32-bit one with its --cfg and a 32-bit --core)")
+    ap.add_argument("--cfg", default=CFG, help="the retroarch.cfg copied for the run")
+    ap.add_argument("--shots", help="a folder for a screenshot of each preset that loaded (NNN-name.png)")
     ap.add_argument("--timeout", type=float, default=300, help="seconds a preset may take to load")
     ap.add_argument("--settle", type=float, default=2.0, help="seconds RetroArch draws with each")
     ap.add_argument("--restart-every", type=int, default=60, help="a fresh RetroArch after this many")
@@ -193,10 +220,10 @@ def main():
     presets = [l.strip() for l in open(a.list) if l.strip() and not l.startswith("#")]
     os.makedirs(os.path.join(WORK, "saves"), exist_ok=True)
     os.makedirs(os.path.join(WORK, "states"), exist_ok=True)
-    with open(CFG) as f, open(os.path.join(WORK, "retroarch.cfg"), "w") as g:
+    with open(a.cfg) as f, open(os.path.join(WORK, "retroarch.cfg"), "w") as g:
         g.write(f.read())
     with open(os.path.join(WORK, "overrides.cfg"), "w") as g:
-        g.write(OVERRIDES)
+        g.write(OVERRIDES % (a.driver, PORT, WORK, WORK, WORK))
     subprocess.run(["chown", "-R", "ark:ark", WORK])
     vol = volume()
     ra = RetroArch(a)
@@ -236,6 +263,8 @@ def main():
             dt = time.time() - t0
             if r is not None:
                 time.sleep(a.settle)
+            if a.shots and r is not None and ra.alive():
+                shot(ra, a.shots, "%03d-%s.png" % (i, os.path.basename(rel).rsplit(".", 1)[0]))
             log = ra.since(off)
             if not ra.alive():
                 st = "crash"

@@ -44,3 +44,35 @@ xbr-lv3, scalefx, xbrz-freescale, crt-royale and a Mega Bezel preset `ok`; a
 preset naming a missing file and one with a syntax error `fail` with
 RetroArch's message; a RetroArch killed while loading (`crash`) and one past
 the timeout (`hang`) started again for the next preset.
+
+## GLSL presets, and pictures
+
+`ok` means RetroArch took the preset, not that it draws what it should. The
+test build of 1.16 had a GLSL update (Pixel Transparency 3.1) every preset of
+which loaded, and three of which drew a blue haze on the `gl` driver
+(docs/KNOWN-ISSUES.md, "Pixel Transparency 3.1 on the gl driver"). So:
+
+    sudo python3 slangcheck.py --root SET/shaders_slang --list changed.txt \
+        --out new.tsv --shots /home/ark/comptest/shots-new
+
+`--shots DIR` takes RetroArch's own screenshot of each preset that loaded
+(`NNN-name.png`, the game's picture through the shader, before the panel's
+rotation). Do it with the old set and with the new, and look at the pairs; a
+contact sheet of them (Pillow in WSL) is quick to read.
+
+The GLSL sets (`shaders_glsl`, `.glslp`) are checked the same way on the
+driver they are for:
+
+    sudo python3 slangcheck.py --driver gl --root SET/shaders_glsl --list glsl.txt \
+        --out glsl-new.tsv --shots /home/ark/comptest/glsl-new
+
+and in the 32-bit RetroArch, which has its own copy of the shaders:
+
+    sudo python3 slangcheck.py --driver gl --ra /opt/retroarch/bin/retroarch32 \
+        --cfg /home/ark/.config/retroarch32/retroarch.cfg --core <a 32-bit core> ...
+
+`slangdeps.py` reads `.slangp` only; for a GLSL update list the changed
+`.glslp` and the presets naming a changed `.glsl` from `git diff --stat` of
+libretro/glsl-shaders between the two commits. The GLSL set is pinned
+(`GLSL_COMMIT` in `build_retroarch.sh`), so this is needed when the pin is
+moved, not at every release.

@@ -233,6 +233,31 @@ if [[ "${BUILD_ARMHF}" == "y" ]]; then
   sudo cp core_info_files/* Arkbuild/home/ark/.config/retroarch32/cores/
 fi
 
+# RetroArch's GLSL shaders (libretro/glsl-shaders), which its gl driver reads: the image's default
+# driver. Pinned, where the slang ones follow upstream's head: the commit after this one (5d06afc of
+# 2026-12-30, "Update Pixel Transparency to 3.1") asks for float framebuffers, which the gl driver
+# does not have on this GPU, and handheld/pixel_transparency.glslp with others drew a blue haze in
+# place of the game, one preset a black screen, though every preset loaded without an error (found
+# before 1.16 went out: docs/KNOWN-ISSUES.md, "Pixel Transparency 3.1 on the gl driver"). Move the
+# pin only with tools/slangcheck's screenshots of the presets the new commit changes (--driver gl
+# --shots). Empty: upstream's head.
+GLSL_COMMIT="4e970d4c16a9ea46ae3426d9c339a47326d85082"
+fetch_glsl_shaders() {
+  # $1: the folder (made already, empty)
+  if [ -n "$GLSL_COMMIT" ]; then
+    sudo git init -q "$1" &&
+      sudo git -C "$1" fetch --depth=1 https://github.com/libretro/glsl-shaders.git "$GLSL_COMMIT" &&
+      sudo git -C "$1" checkout -q --force FETCH_HEAD
+  else
+    sudo git clone --depth=1 https://github.com/libretro/glsl-shaders.git "$1/"
+  fi
+  if [ ! -f "$1/handheld/pixel_transparency.glslp" ]; then
+    echo "ERROR: RetroArch's GLSL shaders were not fetched (https://github.com/libretro/glsl-shaders)"
+    exit 1
+  fi
+  echo "RetroArch's GLSL shaders: libretro/glsl-shaders $(sudo git -C "$1" log -1 --format='%H %cs')"
+}
+
 # Download and add retroarch assets
 sudo git clone --depth=1 https://github.com/libretro/retroarch-assets.git Arkbuild/home/ark/.config/retroarch/assets/
 sudo find Arkbuild/home/ark/.config/retroarch/assets/ -maxdepth 1 ! -name assets \
@@ -247,7 +272,7 @@ sudo find Arkbuild/home/ark/.config/retroarch/assets/ -maxdepth 1 ! -name assets
                                                                   ! -name COPYING -type d,f -not -path '.' -exec rm -rf {} +
 # Download and add retroarch shaders
 sudo mkdir -p Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl
-sudo git clone --depth=1 https://github.com/libretro/glsl-shaders.git Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl/
+fetch_glsl_shaders Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl
 sudo rm -f Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl/{configure,Makefile}
 sudo mkdir -p Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl/Sharp-Shimmerless
 sudo git clone --depth=1 https://github.com/Woohyun-Kang/Sharp-Shimmerless-Shader.git Arkbuild/home/ark/.config/retroarch/shaders/shaders_glsl/Sharp-Shimmerless/
@@ -613,7 +638,7 @@ if [[ "${BUILD_ARMHF}" == "y" ]]; then
 
 	# Download and add retroarch shaders
 	sudo mkdir -p Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl
-	sudo git clone --depth=1 https://github.com/libretro/glsl-shaders.git Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl/
+	fetch_glsl_shaders Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl
 	sudo rm -f Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl/{configure,Makefile}
 	sudo mkdir -p Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl/Sharp-Shimmerless
 	sudo git clone --depth=1 https://github.com/Woohyun-Kang/Sharp-Shimmerless-Shader.git Arkbuild/home/ark/.config/retroarch32/shaders/shaders_glsl/Sharp-Shimmerless/
