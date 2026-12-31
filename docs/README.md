@@ -56,7 +56,7 @@ followed.
 
 ## State of the port
 
-The current release is 1.15 (build 12282026, 2026-12-29); from 1.1 on, a card
+The current release is 1.16 (build 12302026, 2026-12-31); from 1.1 on, a card
 updates over the air (OTA.md). The first release of this fork was build
 09162026, published 2026-09-19.
 What was checked on hardware in those first weeks:
@@ -1159,7 +1159,7 @@ in RetroArch. The owner checked NPU UPSCALE on a TV on 1.15 (2026-12-29): it
 works. Not checked: the package from 1.13 on the console (made the same way
 from the published 1.13 image), MTP.
 
-In master for 1.16, not released yet (VERSION says 1.16):
+New in 1.16 (build 12302026, 2026-12-31):
 
 - RetroArch (64-bit, 32-bit and retroarch-next): a game ended by the stop of
   its unit, as a power-off does, quits in order and writes its save memory.
@@ -1173,7 +1173,79 @@ In master for 1.16, not released yet (VERSION says 1.16):
   "mupen64plus_next could end in a segmentation fault"). Checked the same
   way.
 
-See TODO.md, "For 1.16", for what is planned.
+- The panfrost GPU mode: Options > Advanced > "Switch to Panfrost GPU
+  Driver" restarts the console with the open panfrost driver and Mesa 26.3.3
+  in place of Arm's kbase and libmali, and "Switch to Mali GPU Driver"
+  brings it back. Real desktop OpenGL for ports that need it; Vulkan there
+  is slow, so PPSSPP, the standalone flycast and Dolphin take OpenGL in that
+  mode by themselves. The Mali mode stays the default and the faster one for
+  the emulators. Updates and roll-backs are done in the Mali mode only
+  (HARDWARE.md, "The panfrost mode: desktop OpenGL by a reboot";
+  KNOWN-ISSUES.md, "The panfrost GPU mode: what it does not do").
+- Dolphin draws through OpenGL on the console's screen too (patches 015 and
+  016); the Mali mode goes on using Vulkan.
+- PortMaster: `libgl_dArkOS.txt` is no longer made without PortMaster's own
+  part, which kept every port with its own gl4es from starting; the update
+  repairs such a file (KNOWN-ISSUES.md, "PortMaster: libgl_dArkOS.txt without
+  PortMaster's part").
+- Install OldBits Hub asks for the catalog compressed and up to three times
+  (KNOWN-ISSUES.md, "Install OldBits Hub: "could not be reached" on a working
+  network").
+- The dual-boot card: `portmaster-e2big.service` and
+  `darkos-gpu-mode.service` wait for the bind of `/roms` (KNOWN-ISSUES.md,
+  "The dual-boot card: boot jobs that did not wait for /roms").
+- RetroArch's slang shaders are libretro's set of the build's day (Pixel
+  Transparency 3.1 among them); the GLSL shaders are pinned at 1.15's commit,
+  because 3.1 is wrong and slower on the gl driver (KNOWN-ISSUES.md, "Pixel
+  Transparency 3.1 on the gl driver").
+- EmulationStation: TEXT SCROLL DELAY in UI SETTINGS (from ES-fcamod's own
+  tree).
+- Debian's security updates of the build's day.
+
+Checked for 1.16. The release image (20261231123402, tag v1.16 at d108785) is
+the test image 1.16-20261230203234 (from b9e44fd, rk3562_core_builds 3cb5784,
+kernel_rk3562 74b76272a as in 1.14 and 1.15) with the files the review of
+2026-12-31 changed put in from d108785: both `shaders_glsl` trees from the
+1.15 image, `oldbits-hub-install.sh`, `portmaster-e2big.service`,
+`darkos-gpu-mode.service`, `darkos-ota`, `panfrost.ko`, and the build id in
+`/etc/darkos-release` (the build date stays 12302026). Every emulator,
+RetroArch and library is the test image's file. On the owner's dual-boot
+card, 2026-12-31:
+
+- the test image by its package from 1.15 over 1.15: 307 files written, six
+  hooks, PortMaster's `libgl_dArkOS.txt` repaired, the cores' options as they
+  were, no failed unit; eight emulators in the Mali mode and eighteen
+  programs in the panfrost mode, with the picture on HDMI; the switch from
+  Options > Advanced; Options > Update in the panfrost mode (the switch to
+  Mali offered and done; nothing rolled back); a stop as at a power-off with
+  a RetroArch game running (gone in under two seconds, the save memory
+  written);
+- the release image's files by a package from the test image (25 files and
+  112 deletes, nothing but the files named above): no failed unit, no
+  "ordering cycle" in the journal, both services started after the bind, the
+  files' sums those of the tree; a roll-back to the test image by the
+  release's `darkos-ota` came back and booted with no failed unit, and the
+  package was installed again;
+- then, as ES starts them, with sound and the right picture at the earlier
+  builds' speed: mGBA, PPSSPP 2.0.2, Dolphin, ARMSX2, Azahar,
+  mupen64plus_next and the standalone flycast;
+- `handheld/pixel_transparency.glslp` on the gl driver: 60 frames a second
+  with the release's set, 37 with the test image's;
+- the panfrost mode with the module the update brought: nine sleeps of nine
+  (six from ES's menu, three from a game), after 24 of 24 with the same
+  module put in by hand; the test image's module gave up one sleep in two
+  from the menu;
+- the OldBits catalog fetched three times of three; `darkos-ota` refusing
+  while the next start is set to panfrost; `portmaster-e2big.path` still
+  starting its job when PortMaster's file under the bind changes.
+
+Not checked: the release's own packages from 1.15 and 1.14 on a console
+(their manifests differ from the test image's packages, of which the one from
+1.15 was installed, by the files named above alone), a card written from the
+image, MTP.
+
+Nothing is in master for 1.17 yet (VERSION says 1.17). See TODO.md, "For
+1.17", for what is planned.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini

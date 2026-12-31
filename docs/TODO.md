@@ -2,9 +2,44 @@
 
 A working list, not a roadmap. Ordered by what a build would answer soonest.
 
-## For 1.16
+## For 1.17
 
-**Where 1.16 stands** (2026-12-31; VERSION says 1.16). In master since
+**Where 1.17 stands** (2026-12-31; VERSION says 1.17). Nothing in master
+beyond 1.16 yet. Waiting for a build:
+
+- The RK628 HDMI bridge's two kernel faults (a picture that stays off the TV
+  after a wake with the cable in; KNOWN-ISSUES.md): the third fix passes
+  every test on the console and costs 0.14 s at each wake; a fourth, which
+  sets the chip up in the background, is built and not tried.
+- What the review before 1.16 left as it is (KNOWN-ISSUES.md, "Found in the
+  review before 1.16 and left as they are"): PPSSPP 2.0.2's backend when its
+  ini was first written in the panfrost mode, `killer_daemon`'s two SIGTERMs,
+  a roll-back without a battery check, a hook's output pipe.
+- retrorun on HDMI draws turned by 90 degrees (seen 2026-12-31 with the old
+  build and the new one alike; our rotation is for the panel only).
+- The upstream round of 2026-12-30 (the owner: by the usual rule; nothing of
+  it is in 1.16). Checked on the console 2026-12-31, one pair old against
+  new each, equal within noise, no crash, to take: arqGBA 598a908 (2.7),
+  SwanStation b3ba834, retroarch-next bb2f258, retrorun 9d9c220, and Dolphin
+  eb28281 (ND Demo 46.7 and 46.7 fps against 47.6 and 46.1). AppleWin
+  4271373 not tried (no test disk on the card). arqN64 1.12 against armN64:
+  slower in two games of three (43.5 against 51.7, 44.1 against 50.3, 49.5
+  against 50.2), left. The standalone flycast v2.7 with christianhaitian's
+  eleven patches and ours: the same speed; an Atomiswave game is still to be
+  started with it. The libretro flycast v2.7 with their performance patch:
+  the trial build does not read a GD-ROM CHD the image's core reads (cause
+  not found), left. ARMSX2 3.1 is the armsx2 session's.
+- Mesa's shader cache in the panfrost mode: its size is to be read in the
+  first days of January 2027 (the limit is 512 MB).
+- Not checked for 1.16: the release's own packages from 1.15 and 1.14 on a
+  console, a card written from the image, MTP.
+
+## For 1.16 (released 2026-12-31)
+
+**Where 1.16 stands**: released 2026-12-31 as build 20261231123402 (tag
+v1.16 at d108785), which is the test image below with the review's files
+put in (docs/README.md, "Checked for 1.16"; KNOWN-ISSUES.md, the sections of
+2026-12-31). In master since
 v1.15: RetroArch's repeated SIGTERM (`retroarch-patch-0028`,
 `retroarch-next-13`) and mupen64plus_next's read past its vertex array
 (`mupen64plus-nx-patch-drawarrays-overread`), both in docs/KNOWN-ISSUES.md;
@@ -32,7 +67,7 @@ Checked there:
   mupen64plus_next, DuckStation in the newer RetroArch): gone in under
   two seconds, the save memory written, no fault.
 
-Not checked: the package from 1.14, a card written from the image.
+Not checked on the test image: the package from 1.14, a card written from the image.
 
 Open, from 1.15 and before:
 

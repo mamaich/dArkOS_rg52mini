@@ -5567,7 +5567,7 @@ today's master; they were not looked at.
   since 1.9, armN64 are choices in ES.
 * **RetroArch with mupen64plus_next could outlive a SIGTERM, and a game
   stopped with its unit lost its save memory — cause found 2026-12-30, fixed
-  for 1.16** (`retroarch-patch-0028`, `retroarch-next-13`). On 2026-10-25
+  in 1.16** (`retroarch-patch-0028`, `retroarch-next-13`). On 2026-10-25
   `systemctl stop` of a transient unit running it (SIGTERM to the whole
   cgroup: the bash launcher, n64.sh and RetroArch) left RetroArch running,
   the picture frozen, until the 90 s stop timeout's SIGKILL, on libmali
@@ -5614,7 +5614,7 @@ today's master; they were not looked at.
   a minute and a half) stays for whatever else will not end. To try on the
   first 1.16 build: a power-off from ES with a game running.
 * **mupen64plus_next could end in a segmentation fault at a random moment of
-  a game — found 2026-12-30, fixed for 1.16**
+  a game — found 2026-12-30, fixed in 1.16**
   (`mupen64plus-nx-patch-drawarrays-overread`). With the threaded renderer
   (the image's setting since 1.3) GLideN64's wrapper copies a draw's vertex
   array into a ring buffer for the GL thread, and `wrDrawArrays` took one
@@ -6351,7 +6351,9 @@ caught by counting "ordering cycle" in the journal after the update's
 restart, and the release image was made again without the line. The watches
 still end up on the right files: systemd sets a path unit's watches anew
 each time the unit it triggers has finished, and that job now runs after
-the bind at every boot.
+the bind at every boot. Checked on the release build: with the path unit
+started 0.75 s before the bind was done, a touch of PortMaster's
+`mod_dArkOS.txt` under the bind started the job.
 
 ## A roll-back with the next start set to panfrost (2026-12-31) — refused from 1.16
 
