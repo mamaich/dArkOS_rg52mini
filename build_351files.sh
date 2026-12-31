@@ -37,3 +37,5 @@ sudo cp Arkbuild/home/ark/351Files/351Files* Arkbuild/opt/351Files/
 sudo chmod 777 Arkbuild/opt/351Files/351Files*
 sudo cp -R Arkbuild/home/ark/351Files/res/ Arkbuild/opt/351Files/
 sudo rm -rf Arkbuild/home/ark/351Files
+# the patch script copied in above: up to 1.16 it stayed in the image's /home/ark
+sudo rm -f Arkbuild/home/ark/patch_351files_rg52mini.py

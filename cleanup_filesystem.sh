@@ -319,6 +319,9 @@ if grep -qs "Arkbuild/home/ark/Arkbuild_ccache" /proc/mounts; then
   sudo umount -l Arkbuild/home/ark/Arkbuild_ccache
 fi
 sudo rm -rf Arkbuild/home/ark/Arkbuild_ccache
+# The SDL3-on-SDL2 shim's source tree (build_sdl3shim.sh clones and builds it there; what the image
+# uses is /opt/sdl3-shim). Up to 1.16 it stayed on every card, with its .git folder.
+sudo rm -rf Arkbuild/home/ark/sdl3
 sudo rm -rf Arkbuild/var/log/journal
 sudo rm Arkbuild/usr/sbin/policy-rc.d
 sudo rm -f Arkbuild/etc/resolv.conf

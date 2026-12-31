@@ -42,6 +42,9 @@ else
 	echo "${PPSSPP2_TAG}-${PPSSPP2_RECIPE_SHA}" | sudo tee Arkbuild_package_cache/${CHIPSET}/ppsspp2_${UNIT}.commit > /dev/null
 	sudo rm -rf Arkbuild/home/ark/${CHIPSET}_core_builds/ppsspp2
 fi
+# The web debugger's assets are a git submodule: its .git came along with the copy (and is in a
+# package cache made up to 1.16). Not needed on a card.
+sudo rm -rf Arkbuild/opt/ppsspp2/assets/debugger/.git
 sudo cp ppsspp/gamecontrollerdb.txt.${UNIT} Arkbuild/opt/ppsspp2/assets/gamecontrollerdb.txt
 call_chroot "chown -R ark:ark /opt/ppsspp2"
 sudo chmod 777 Arkbuild/opt/ppsspp2/PPSSPPSDL
