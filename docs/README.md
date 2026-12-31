@@ -1265,6 +1265,12 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   fps against 44 while it loads.
 - arqGBA bc4a0da, SwanStation b3ba834, retroarch-next bb2f258, retrorun
   9d9c220, AppleWin 4271373.
+- retrorun on a TV draws the picture the right way up (it was turned by a
+  quarter).
+- Dolphin eb28281 (master of 2026-12-29). **Its save states are a new
+  version: those made by 1.15 and 1.16 do not load** (KNOWN-ISSUES.md).
+- Mesa's shader cache in the panfrost mode is limited to 256 MB (512 in
+  1.16).
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini

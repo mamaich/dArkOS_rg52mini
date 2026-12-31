@@ -46,6 +46,25 @@ v1.16, none of it in a build yet:
   speed it stretches the sound instead of running dry, and it writes "ALSA:
   average tempo ..., underruns ..." to the journal every five seconds, which
   is where to look first.
+- Dolphin eb28281 (master of 2026-12-29, 15 commits after 53f2f92), pinned
+  in rk3562_core_builds on the owner's word of 2026-12-31 (take it, and
+  say in the README that the saves do not fit): as fast as the pin before
+  (ND Demo 46.7 and 46.7 fps against 47.6 and 46.1), our six patches apply.
+  Its save-state version is 195 against 194, so **Dolphin's save states of
+  1.15 and 1.16 do not load in 1.17** (the games' own saves on the memory
+  card and the Wii's NAND are not touched). **The README's row for 1.17
+  and the release's description have to say so** (KNOWN-ISSUES.md,
+  "Dolphin's save states of 1.15 and 1.16 do not load in 1.17"). The
+  commits between bring nothing for this console (DSP LLE clean-ups, the
+  broadband adapter's netmask, a libusb include, a CPU feature of Apple's).
+- retrorun on a TV draws the picture upright (`retrorun-patch-0003`; turned
+  by a quarter before). Tried with the cable in on 2026-12-31: Dead or
+  Alive 2 upright at 58.8 fps against 58.5 turned, and nothing changes on
+  the panel (KNOWN-ISSUES.md, "retrorun on a TV").
+- Mesa's shader cache in the panfrost mode is limited to 256 MB, not 512
+  (the owner, 2026-12-31: that will do; two days of tests of every emulator
+  had filled 55 MB in 12080 files). It is a build option of Mesa, so the
+  next image build makes Mesa again (about 50 minutes an architecture).
 
 Waiting:
 
@@ -53,22 +72,12 @@ Waiting:
   (a picture that stays off the TV after a wake with the cable in;
   KNOWN-ISSUES.md): the third fix passes every test on the console and
   costs 0.14 s at each wake; a fourth, which sets the chip up in the
-  background, is built and not tried. And retrorun on a TV, turned by a
-  quarter: a candidate patch is built and changes nothing on the panel
-  (KNOWN-ISSUES.md, "retrorun on a TV").
-- For the owner's word: Dolphin eb28281. As fast as the pin (ND Demo 46.7
-  and 46.7 fps against 47.6 and 46.1), our six patches apply, but its
-  save-state version is 195 against 194 at the pin (53f2f92), so the states
-  of 1.15 and 1.16 would not load, and the commits between bring nothing
-  for this console (DSP LLE clean-ups, the broadband adapter's netmask, a
-  libusb include, a CPU feature of Apple's). Not pinned.
+  background, is built and not tried.
 - Left: arqN64 1.12 against armN64, slower in two games of three (43.5
   against 51.7, 44.1 against 50.3, 49.5 against 50.2). The libretro flycast
   v2.7 with christianhaitian's performance patch: the trial build does not
   read a GD-ROM CHD the image's core reads (cause not found). ARMSX2 3.1 is
   the armsx2 session's.
-- Mesa's shader cache in the panfrost mode: its size is to be read in the
-  first days of January 2027 (the limit is 512 MB).
 - Not checked for 1.16: the release's own packages from 1.15 and 1.14 on a
   console, a card written from the image, MTP.
 
@@ -133,7 +142,8 @@ The owner's decisions of 2026-12-30: the mode goes into the image; the
 switch is a pair of entries in Options > Advanced and holds until switched
 back; the module is built outside the kernel tree; an update is done in the
 Mali mode only, and Options > Update offers the switch; VULKAN DRIVER is
-hidden in the mode; Mesa's shader cache is limited to 512 MB for now; the
+hidden in the mode; Mesa's shader cache is limited to 512 MB for now (256
+MB since 2026-12-31); the
 emulators' driver-bound settings are kept for each mode, with presets.
 
 Checked on the console with the branch's files: the module loads and the

@@ -6456,7 +6456,25 @@ these were found and left, none of them new in 1.16 unless it says so.
   PortMaster is the stable channel's version of the build's day. The GLSL
   shaders were one of these until 1.16 (next section).
 
-## retrorun on a TV: the picture is turned by a quarter (2026-12-31) — not fixed; a candidate waits for the cable
+## Dolphin's save states of 1.15 and 1.16 do not load in 1.17 (2026-12-31) — by design, to be said in the release
+
+* **What.** 1.17 builds Dolphin at eb28281 (master of 2026-12-29), whose
+  save-state version is 195; 1.15 and 1.16 build 53f2f92, version 194.
+  Dolphin loads only states of its own version, so a state made under 1.15
+  or 1.16 is refused after the update. The same happened between 1.14 and
+  1.15 (192 to 194). Not tried on the console: the version numbers are
+  read from the source (`STATE_VERSION` in `Source/Core/Core/State.cpp`).
+* **Not touched:** the games' own saves (GameCube memory cards, the Wii's
+  NAND) and the settings.
+* **What a player can do:** before the update, save inside the game, at a
+  save point, and go on from that save afterwards. A roll-back to 1.16
+  brings the old Dolphin back, and with it the old states.
+* **Why taken anyway.** The owner's word of 2026-12-31: take it, and say
+  in the README that the saves do not fit. Staying on 53f2f92 would only
+  put the same break off to the next Dolphin worth taking. So the README's
+  row for 1.17 and the release's description carry the warning.
+
+## retrorun on a TV: the picture was turned by a quarter (2026-12-31) — fixed for 1.17
 
 * **Seen** on the owner's console with the HDMI cable in, with the build of
   1.16 (4eeeedd) and with 9d9c220 alike: a game started with retrorun (Dead
@@ -6466,15 +6484,17 @@ these were found and left, none of them new in 1.16 unless it says so.
   turned by half a turn, which is right for its portrait panel. On a TV the
   scanout is landscape (the kernel turns the panel off), and nothing of the
   panel's quarter turn applies.
-* **A candidate**, `patches/candidates/retrorun-patch-0003-rg52mini-hdmi.patch`
-  in rk3562_core_builds (not applied by the recipe, which takes
-  `patches/retrorun-patch*`): with a connected HDMI connector in
-  `/sys/class/drm` the RG52 Mini counts as a device with a landscape scanout
-  (`hasDeviceRotatedScreen`), and the half turn is left out. Built on
-  9d9c220 and tried on the panel against the image's build: Dead or Alive 2
-  at 58.6 fps against 58.7, the same picture. The TV side is not tried: it
-  needs the cable. When it is right there, the patch moves up into
-  `patches/`.
+* **Fix**, `retrorun-patch-0003-rg52mini-hdmi.patch` in rk3562_core_builds:
+  with a connected HDMI connector in `/sys/class/drm` the RG52 Mini counts
+  as a device with a landscape scanout (`hasDeviceRotatedScreen`), and the
+  half turn is left out. The connector is read once, when retrorun starts.
+  Built on 9d9c220 and tried against the image's build, one pair each as ES
+  starts the game. On the panel: Dead or Alive 2 at 58.6 fps against 58.7,
+  the same picture. On a TV (2026-12-31, the Mali mode, the cable in a
+  capture card): turned with the image's build, upright with the patch,
+  58.8 fps against 58.5, sound running, no crash. Only the flycast core was
+  looked at, and only the 64-bit build was run; the 32-bit one is the same
+  source and is only known to build.
 
 ## Pixel Transparency 3.1 on the gl driver: a blue haze, and slower (2026-12-31) — never released; the GLSL shaders are pinned from 1.16
 
