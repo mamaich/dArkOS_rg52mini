@@ -17,9 +17,14 @@ resolution, language - is one for both modes.
 
   darkos-gpu-settings apply mali|panfrost    darkos-gpu-mode runs it at boot, before EmulationStation
   darkos-gpu-settings status                 which mode each file is in, and what is saved
+  darkos-gpu-settings copied SRC DST         DST was just made as a copy of SRC: it is in SRC's mode,
+                                             and what is saved for SRC is saved for it
 
 A file is taken as it is found: one that is not there at boot (a second card not in) is brought to
-the mode at the next boot that finds it. The state is /var/lib/darkos/gpu-settings/state.json:
+the mode at the next boot that finds it. A file a launcher makes later from one of these files
+(PPSSPP 2's ini, from 1.20's at its first start) holds the mode's values without being known here:
+the launcher says so with "copied", or the copy would be taken for a mali-mode file with OpenGL in
+it, and keep OpenGL in the mali mode. The state is /var/lib/darkos/gpu-settings/state.json:
 {"files": {path: mode}, "pending": {path: mode}, "saved": {mode: {path: [[section, key, line or
 null], ...]}}}; a file not named there is in the mali mode, as the image installs it.
 docs/HARDWARE.md, "The panfrost mode".
@@ -33,6 +38,7 @@ STATE_DIR = "/var/lib/darkos/gpu-settings"
 STATE = os.path.join(STATE_DIR, "state.json")
 MODES = ("mali", "panfrost")
 ACL = "system.posix_acl_access"
+TMP_SUFFIX = ".gpu-settings.tmp"
 
 # (files, style, section, key, {mode: value})
 #   files    a path or a glob; every file it names is handled on its own
@@ -79,7 +85,7 @@ def read_lines(path):
 
 def write_lines(path, lines, eol):
     st = os.stat(path)
-    tmp = path + ".gpu-settings.tmp"
+    tmp = path + TMP_SUFFIX
     with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
         f.write(eol.join(lines) + eol)
         f.flush()
@@ -195,6 +201,8 @@ def keys_of(path_keys):
     out = {}
     for pattern, style, section, key, presets in path_keys:
         for path in sorted(glob.glob(pattern)):
+            if path.endswith(TMP_SUFFIX):
+                continue      # write_lines' own file, left by a power-off
             if os.path.isfile(path):
                 out.setdefault(path, []).append((style, section, key, presets))
     return out
@@ -242,6 +250,29 @@ def apply(mode):
     return 0
 
 
+def copied(src, dst):
+    """dst, just made as a copy of src, takes src's place in the state: its mode, a switch of it
+    that was begun, and its saved sets."""
+    known = keys_of(TABLE)
+    src, dst = os.path.normpath(src), os.path.normpath(dst)
+    if src not in known or dst not in known or src == dst:
+        log("copied: not two of the files kept here: %s, %s" % (src, dst))
+        return 1
+    st = load_state()
+    for part in ("files", "pending"):
+        if src in st[part]:
+            st[part][dst] = st[part][src]
+        else:
+            st[part].pop(dst, None)
+    for m in MODES:
+        if src in st["saved"][m]:
+            st["saved"][m][dst] = [list(e) for e in st["saved"][m][src]]
+        else:
+            st["saved"][m].pop(dst, None)
+    save_state(st)
+    return 0
+
+
 def status():
     st = load_state()
     for path, keys in keys_of(TABLE).items():
@@ -261,7 +292,9 @@ def main():
         return apply(sys.argv[2])
     if len(sys.argv) == 2 and sys.argv[1] == "status":
         return status()
-    print("usage: darkos-gpu-settings apply mali|panfrost | status", file=sys.stderr)
+    if len(sys.argv) == 4 and sys.argv[1] == "copied":
+        return copied(sys.argv[2], sys.argv[3])
+    print("usage: darkos-gpu-settings apply mali|panfrost | status | copied SRC DST", file=sys.stderr)
     return 2
 
 

@@ -57,6 +57,12 @@ if  [[ $1 == "standalone" ]] || [[ $1 == "standalone-2.0" ]]; then
   fi
   if  [[ ! -f "$roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini" ]]; then
     cp -f $roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl $roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini
+    # The copy holds the backend of the GPU mode 1.20's ini is in. darkos-gpu-settings is told, or
+    # it would take the new file for a Mali-mode one: made in the panfrost mode, 2.0's ini then
+    # kept OpenGL in the Mali mode too (1.16).
+    if [[ -x /usr/local/bin/darkos-gpu-settings ]]; then
+      sudo /usr/local/bin/darkos-gpu-settings copied "$roms_config_directory_std/PSP/SYSTEM/ppsspp.ini.sdl" "$roms_config_directory_std/PSP/SYSTEM/$ppsspp_ini"
+    fi
   fi
   echo "VAR=PPSSPPSDL" > /home/ark/.config/KILLIT
   sudo systemctl restart killer_daemon.service
