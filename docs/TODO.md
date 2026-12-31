@@ -4,13 +4,37 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.16
 
-**Where 1.16 stands** (2026-12-30; VERSION says 1.16). In master since
+**Where 1.16 stands** (2026-12-31; VERSION says 1.16). In master since
 v1.15: RetroArch's repeated SIGTERM (`retroarch-patch-0028`,
 `retroarch-next-13`) and mupen64plus_next's read past its vertex array
-(`mupen64plus-nx-patch-drawarrays-overread`), both in docs/KNOWN-ISSUES.md,
-both checked with trial builds on the console and in no image yet. To try on
-the first 1.16 build: a power-off from ES with a RetroArch game running (the
-save memory written, no wait). Open, from 1.15 and before:
+(`mupen64plus-nx-patch-drawarrays-overread`), both in docs/KNOWN-ISSUES.md;
+the panfrost GPU mode (the next section), and with it `portmaster-e2big.sh`
+no longer making an empty `libgl_dArkOS.txt` (docs/KNOWN-ISSUES.md,
+"PortMaster: libgl_dArkOS.txt without PortMaster's part").
+
+A test image, 1.16-20261230203234 (master b9e44fd), was built on 2026-12-30
+and put on the owner's console the next day by its update package from 1.15.
+Checked there:
+
+- the update: 307 files written, the six hooks run, PortMaster's
+  `libgl_dArkOS.txt` repaired (509 bytes before, 1814 after), RetroArch's
+  core options as they were, no failed unit after the restart;
+- eight emulators in the Mali mode and the short set of eighteen in the
+  panfrost mode, with the picture on HDMI: each starts and draws, the
+  frame rates those of 1.15 and of the trial (the port of Doom 3 does not
+  start on this console in either mode, as before the update);
+- the switch to the panfrost driver from Options > Advanced (the entry
+  reads "Switch to Mali GPU Driver" afterwards);
+- Options > Update in the panfrost mode, the roll-back entry chosen: the
+  switch to the Mali driver offered and done, which was the way back;
+  nothing rolled back;
+- a stop as at a power-off with a RetroArch game running (mGBA,
+  mupen64plus_next, DuckStation in the newer RetroArch): gone in under
+  two seconds, the save memory written, no fault.
+
+Not checked: the package from 1.14, a card written from the image.
+
+Open, from 1.15 and before:
 
 - Dolphin's ND Demo at 46-48 fps since 1.14, against 50-51 up to 1.13: the
   console's state rather than a release ("For 1.15" below), not looked at
@@ -22,11 +46,6 @@ save memory written, no wait). Open, from 1.15 and before:
 - The image's `libav*` are Debian's 7.1.6, not `build_ffmpeg.sh`'s rkmpp
   build ("For 1.15" below); nothing in the image uses them.
 - Not checked on 1.15: the package from 1.13 on a console, MTP.
-
-In the branch `panfrost-mode`, not in master: the panfrost GPU mode (the
-next section), and with it `portmaster-e2big.sh` no longer making an empty
-`libgl_dArkOS.txt` (docs/KNOWN-ISSUES.md, "PortMaster: libgl_dArkOS.txt
-without PortMaster's part").
 
 ## The panfrost mode: desktop OpenGL by a reboot (the owner's idea, 2026-12-29; in master since 2026-12-30, first built into the 1.16 test image of that day)
 
@@ -79,9 +98,10 @@ Open:
   back while ES was in front. Not tried: either with a game running.
 - Merged on the owner's word of 2026-12-30: master b9e44fd, and
   rk3562_core_builds' master 3cb5784 for Dolphin's patches 015 and 016.
-  The 1.16 test build started that evening is the first image build with
-  the module and Mesa stages, and the first run of the Mesa stage as a
-  whole with patch 0003.
+  The 1.16 test build of that evening was the first image build with the
+  module and Mesa stages, and the first run of the Mesa stage as a whole
+  with patch 0003: both came out as the trial's (the file lists, and the
+  short set of games on the console, "Where 1.16 stands" above).
 - Seen once in that HDMI check, with ARM's driver, so the image as released:
   RetroArch (mupen64plus_next) died of a segmentation fault at its start,
   the first game after a boot with the cable in, 30 ms after the kernel's
