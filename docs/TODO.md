@@ -4,31 +4,69 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.17
 
-**Where 1.17 stands** (2026-12-31; VERSION says 1.17). Nothing in master
-beyond 1.16 yet. Waiting for a build:
+**Where 1.17 stands** (2026-12-31; VERSION says 1.17). In master since
+v1.16, none of it in a build yet:
 
-- The RK628 HDMI bridge's two kernel faults (a picture that stays off the TV
-  after a wake with the cable in; KNOWN-ISSUES.md): the third fix passes
-  every test on the console and costs 0.14 s at each wake; a fourth, which
-  sets the chip up in the background, is built and not tried.
-- What the review before 1.16 left as it is (KNOWN-ISSUES.md, "Found in the
-  review before 1.16 and left as they are"): PPSSPP 2.0.2's backend when its
-  ini was first written in the panfrost mode, `killer_daemon`'s two SIGTERMs,
-  a roll-back without a battery check, a hook's output pipe.
-- retrorun on HDMI draws turned by 90 degrees (seen 2026-12-31 with the old
-  build and the new one alike; our rotation is for the panel only).
-- The upstream round of 2026-12-30 (the owner: by the usual rule; nothing of
-  it is in 1.16). Checked on the console 2026-12-31, one pair old against
-  new each, equal within noise, no crash, to take: arqGBA 598a908 (2.7),
-  SwanStation b3ba834, retroarch-next bb2f258, retrorun 9d9c220, and Dolphin
-  eb28281 (ND Demo 46.7 and 46.7 fps against 47.6 and 46.1). AppleWin
-  4271373 not tried (no test disk on the card). arqN64 1.12 against armN64:
-  slower in two games of three (43.5 against 51.7, 44.1 against 50.3, 49.5
-  against 50.2), left. The standalone flycast v2.7 with christianhaitian's
-  eleven patches and ours: the same speed; an Atomiswave game is still to be
-  started with it. The libretro flycast v2.7 with their performance patch:
-  the trial build does not read a GD-ROM CHD the image's core reads (cause
-  not found), left. ARMSX2 3.1 is the armsx2 session's.
+- What the review before 1.16 left (KNOWN-ISSUES.md, "Found in the review
+  before 1.16 and left as they are"), fixed: PPSSPP 2.0.2's backend when its
+  ini was first written in the panfrost mode (`darkos-gpu-settings copied`),
+  `killer_daemon`'s two SIGTERMs (one now, counted on the console), a
+  roll-back without a battery check and with the shutdown lock let go early,
+  a hook killed by SIGPIPE when the screen is gone (the client passes a
+  hook's lines on itself), and the build's leftovers in the image (the hook
+  `1.17-drop-build-leftovers.sh` takes the SDL3 source tree, 196 MB, off an
+  updated card). The update client's and the settings tool's changes were
+  tried off the console only, on made-up hooks, states and files: the first
+  update or roll-back with 1.17's client is their first real run.
+- The upstream round of 2026-12-30 (the owner: by the usual rule), each
+  tried on the console on 2026-12-30/31, one pair old against new as ES
+  starts the game, the same frame rate and picture, no crash, and pinned in
+  rk3562_core_builds (6e5af6d): arqGBA bc4a0da (v2.7 and four after;
+  "598a908", written here before, was a slip), SwanStation b3ba834,
+  retroarch-next bb2f258, retrorun 9d9c220 (built 32-bit too) and AppleWin
+  4271373 (its DOS 3.3 master disk boots to the prompt with the old build
+  and the new, 60 fps, `sa2` at 33 % of a core against 48 %).
+- The standalone flycast: v2.7 with christianhaitian's patch set of
+  2026-12-27 (`flycastsa-patch-001` to `010`: an ALSA writer thread with a
+  time stretch, AICA on a thread of its own, guest memory read and written
+  directly, SH4 registers in fixed host registers, the wait loops of Windows
+  CE games, Vulkan's depth and sorting) and ours renumbered 020 to 027;
+  EasyCast's idle skip and recompiler side (1.14) and our address table
+  flush (1.15) went, being in that set in a newer form. Built with clang,
+  ThinLTO and their profile (`build_flycastsa.sh` takes the xtool's clang,
+  as Dolphin's stage does). Against 1.16's build on the console: Crazy Taxi
+  and Dead or Alive 2 the same; Resident Evil 2 (Windows CE) 59.9 fps
+  against 60.0 with the emulation thread at 28 % of a core against 87 %;
+  Knights of Valour (Atomiswave) 54.3 fps against 43.8 while it loads;
+  picture and sound in each. The recipe as it is in rk3562_core_builds was
+  built once more: the binary that was tried but for the build time flycast
+  writes into itself (the same size, sections and strings). Not tried: a
+  save state of 1.16 loaded in it (no patch touches the save-state code),
+  and nobody has listened to the new sound path. With a game below full
+  speed it stretches the sound instead of running dry, and it writes "ALSA:
+  average tempo ..., underruns ..." to the journal every five seconds, which
+  is where to look first.
+
+Waiting:
+
+- For the owner with the HDMI cable: the RK628 bridge's two kernel faults
+  (a picture that stays off the TV after a wake with the cable in;
+  KNOWN-ISSUES.md): the third fix passes every test on the console and
+  costs 0.14 s at each wake; a fourth, which sets the chip up in the
+  background, is built and not tried. And retrorun on a TV, turned by a
+  quarter: a candidate patch is built and changes nothing on the panel
+  (KNOWN-ISSUES.md, "retrorun on a TV").
+- For the owner's word: Dolphin eb28281. As fast as the pin (ND Demo 46.7
+  and 46.7 fps against 47.6 and 46.1), our six patches apply, but its
+  save-state version is 195 against 194 at the pin (53f2f92), so the states
+  of 1.15 and 1.16 would not load, and the commits between bring nothing
+  for this console (DSP LLE clean-ups, the broadband adapter's netmask, a
+  libusb include, a CPU feature of Apple's). Not pinned.
+- Left: arqN64 1.12 against armN64, slower in two games of three (43.5
+  against 51.7, 44.1 against 50.3, 49.5 against 50.2). The libretro flycast
+  v2.7 with christianhaitian's performance patch: the trial build does not
+  read a GD-ROM CHD the image's core reads (cause not found). ARMSX2 3.1 is
+  the armsx2 session's.
 - Mesa's shader cache in the panfrost mode: its size is to be read in the
   first days of January 2027 (the limit is 512 MB).
 - Not checked for 1.16: the release's own packages from 1.15 and 1.14 on a

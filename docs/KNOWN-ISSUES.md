@@ -6375,28 +6375,50 @@ the argument in a comment only, another blacklist, an empty file, no file).
 
 The owner asked for a look at what could break in 1.16 and in the two
 releases before it. What was fixed has its own sections above and below;
-these were found and left, none of them new in 1.16 unless it says so:
+these were found and left, none of them new in 1.16 unless it says so.
+1.16 has them all; the ones marked so are fixed in master for 1.17:
 
-- **PPSSPP 2's settings first made in the panfrost mode stay on OpenGL.**
-  The launcher makes `ppsspp.ini.sdl2` as a copy of `ppsspp.ini.sdl` at the
-  first start of standalone-2.0; in the panfrost mode that copy holds
-  OpenGL, and `darkos-gpu-settings` takes a file it sees for the first time
-  as a Mali-mode file, so back in the Mali mode it is not given Vulkan
-  again. Only for a console whose first PPSSPP 2 start is in the panfrost
-  mode; the backend can be set in PPSSPP's own menu. New in 1.16. A fix
-  would tell `darkos-gpu-settings` about the copy when the launcher makes
-  it.
+- **PPSSPP 2's settings first made in the panfrost mode stay on OpenGL**
+  (fixed for 1.17). The launcher makes `ppsspp.ini.sdl2` as a copy of
+  `ppsspp.ini.sdl` at the first start of standalone-2.0; in the panfrost
+  mode that copy holds OpenGL, and `darkos-gpu-settings` takes a file it
+  sees for the first time as a Mali-mode file, so back in the Mali mode it
+  is not given Vulkan again. Only for a console whose first PPSSPP 2 start
+  is in the panfrost mode; the backend can be set in PPSSPP's own menu. New
+  in 1.16. From 1.17 the launcher tells the tool about the copy when it
+  makes it (`darkos-gpu-settings copied <from> <to>`), and the copy takes
+  what the tool holds for the file it was made from. Tried off the console,
+  on made-up files: the copy made in either mode, a switch there and back;
+  the same test with 1.16's tool leaves OpenGL in the Mali mode. A card
+  where the copy was already made in the panfrost mode under 1.16 is not
+  repaired by the update (it cannot be told from a choice of the user's):
+  there the backend is set once in PPSSPP's menu.
 - **The hotkey daemon ends a program with two SIGTERMs** a few milliseconds
   apart (`killer_daemon.py`: `pkill` by name and then `kill` of the same
-  pids; since 1.15). RetroArch needed a fix for a second SIGTERM (Smaller
-  things, `retroarch-patch-0028`); DraStic, ScummVM, ARMSX2 and PPSSPP were
-  looked at and take it; the other standalone emulators and ports were not
-  looked at.
+  pids; in 1.15 and 1.16; fixed for 1.17). RetroArch needed a fix for a
+  second SIGTERM (Smaller things, `retroarch-patch-0028`); DraStic, ScummVM,
+  ARMSX2 and PPSSPP were looked at and take it; the other standalone
+  emulators and ports were not looked at. From 1.17 it is one `kill` for
+  the processes either way of looking finds (by name, by program file). On
+  the console a program that counts its SIGTERMs got two, 12 ms apart, from
+  1.16's line and one from the new; a program whose main thread has another
+  name (flycast's case) got one from each.
 - **A roll-back does not look at the battery**, as an update does, and lets
-  go of the shutdown lock before it puts the Debian packages back.
-- **A hook's output goes to a pipe**; a hook is killed by SIGPIPE, and the
-  update undone, if the screen's reader goes away between the client's
-  "hook ..." line and the hook's first line. A narrow window, never seen.
+  go of the shutdown lock before it puts the Debian packages back (fixed for
+  1.17: 20 % or the charger, asked before anything is touched and not for
+  `--dry-run`; the lock is held until the state says `rolled-back`).
+- **A hook's output goes to the screen's pipe** (fixed for 1.17). A hook is
+  killed by SIGPIPE, and the update undone, when the screen's reader has
+  gone away after the client's "hook ..." line and the hook then writes a
+  line, to either stream. Not the narrow window this entry first called it:
+  a hook's whole run counts (the test for the fix: the reader gone after the
+  client's line, 1.16's hook killed at its next line). Never seen on a
+  console, where the menu's box stays until the client ends. From 1.17 the
+  client reads both streams of a hook and passes the lines on itself, so a
+  screen that is gone costs nothing, and it waits for the hook's end, not
+  the pipe's: a program a hook leaves running cannot hold the update. The
+  update to 1.17 itself is still applied by the client of 1.15 or 1.16, the
+  old way; the hook 1.17 adds ignores SIGPIPE for that.
 - **A port that brings an old libstdc++** on its library path may not start
   in the panfrost mode: Mesa 26.3.3's `libgallium` needs `GLIBCXX_3.4.29`.
   No port on the owner's card does; PortMaster's catalog was not gone
@@ -6413,8 +6435,15 @@ these were found and left, none of them new in 1.16 unless it says so:
   A program that stops `emulationstation.service` to run by itself gets ES
   drawing over it after a sleep. Nothing in the image runs that way; our
   test stand did, and the owner saw ES flash over a game during a test.
-- **Build leftovers in the image**: SDL3's source tree in `/home/ark/sdl3`
-  and a `.git` folder in `/opt/ppsspp2/assets/debugger` (space only).
+- **Build leftovers in the image** (gone from 1.17's): SDL3's source tree
+  in `/home/ark/sdl3` (196 MB on the owner's card), a `.git` folder in
+  `/opt/ppsspp2/assets/debugger` and, from the first images on,
+  `patch_351files_rg52mini.py` in `/home/ark` (space only). No package
+  carries or deletes the first two (`make-ota.py` leaves such paths out),
+  so an updated card kept the SDL3 tree and a card written from the 1.15 or
+  1.16 image the `.git` folder: the hook `1.17-drop-build-leftovers.sh`
+  removes them, the tree only when it is SDL's. The script goes with the
+  update as any file the new build does not have.
 - **`roms.tar` is in no package**: an update never changes what the image
   puts on the games partition at first boot. 1.16's is 1.15's (666 members
   compared), so nothing was missed this time.
@@ -6426,6 +6455,26 @@ these were found and left, none of them new in 1.16 unless it says so:
   viewer, meson, and Debian's security updates (75 to 81 packages a build).
   PortMaster is the stable channel's version of the build's day. The GLSL
   shaders were one of these until 1.16 (next section).
+
+## retrorun on a TV: the picture is turned by a quarter (2026-12-31) — not fixed; a candidate waits for the cable
+
+* **Seen** on the owner's console with the HDMI cable in, with the build of
+  1.16 (4eeeedd) and with 9d9c220 alike: a game started with retrorun (Dead
+  or Alive 2 in its flycast core was the one looked at) is drawn turned by
+  90 degrees on the TV. On the panel it is the right way up.
+* **Why.** `retrorun-patch-0002` gives the RG52 Mini the RG351P's choices
+  turned by half a turn, which is right for its portrait panel. On a TV the
+  scanout is landscape (the kernel turns the panel off), and nothing of the
+  panel's quarter turn applies.
+* **A candidate**, `patches/candidates/retrorun-patch-0003-rg52mini-hdmi.patch`
+  in rk3562_core_builds (not applied by the recipe, which takes
+  `patches/retrorun-patch*`): with a connected HDMI connector in
+  `/sys/class/drm` the RG52 Mini counts as a device with a landscape scanout
+  (`hasDeviceRotatedScreen`), and the half turn is left out. Built on
+  9d9c220 and tried on the panel against the image's build: Dead or Alive 2
+  at 58.6 fps against 58.7, the same picture. The TV side is not tried: it
+  needs the cable. When it is right there, the patch moves up into
+  `patches/`.
 
 ## Pixel Transparency 3.1 on the gl driver: a blue haze, and slower (2026-12-31) — never released; the GLSL shaders are pinned from 1.16
 

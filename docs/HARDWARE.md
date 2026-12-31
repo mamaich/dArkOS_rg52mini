@@ -502,7 +502,11 @@ user changes in a mode is there again after a switch away and back, and
 the rest of every file (controls, resolution, language) is one for both.
 The table in 1.16: PPSSPP's `GraphicsBackend` (both builds' inis, on every
 card), standalone flycast's `pvr.rend` and Dolphin's `GFXBackend`, OpenGL in
-the panfrost mode. The
+the panfrost mode. A file the tool sees for the first time is taken as holding
+the Mali mode's values; one made as a copy of a file it knows is told to it,
+`darkos-gpu-settings copied <from> <to>` (1.17: PPSSPP's launcher, which
+makes `ppsspp.ini.sdl2` from `ppsspp.ini.sdl` at the first start of 2.0.2),
+and takes what is held for the other. The
 state is `/var/lib/darkos/gpu-settings/state.json`; `darkos-gpu-settings
 status` shows it. A file is written in place of the old one with its owner,
 mode and ACL kept (a dual-boot card's `/roms` gives a new file an inherited

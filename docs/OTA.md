@@ -132,6 +132,11 @@ Not in a package (see `ROOT_EXCLUDE` in `make-ota.py`):
    `install-ddr928.sh` is on the eMMC, which an update never touches.) The
    written loader is read back and compared.
 8. **Runs the hooks** with `OTA_FROM`, `OTA_TO` and `OTA_DUALBOOT` in the environment.
+   From 1.17's client a hook's lines, errors too, are read by the client and
+   passed to the screen; up to 1.16 a hook wrote to the screen's pipe itself
+   and was killed by SIGPIPE, the update undone with it, if the screen's
+   reader had gone. The client waits for the hook's end, not for the pipe to
+   close: a program a hook leaves running does not hold the update.
 9. **On any failure in steps 6–8,** puts everything back:
    - root files from the snapshot, with the ones a hook changed
      (`/var/lib/darkos-ota/merged`);
@@ -148,7 +153,11 @@ Not in a package (see `ROOT_EXCLUDE` in `make-ota.py`):
 `darkos-ota rollback` does the same later, from the booted new system, except
 for the package databases, which it merges (below). Options → Update offers it
 while the snapshot exists, and says that every file the update changed goes
-back, settings changed since the update among them.
+back, settings changed since the update among them. From 1.17's client it
+needs what an update needs of the battery (20 % or the charger; asked before
+anything is touched, and not by `--dry-run`), and holds the shutdown lock
+until the package databases are back and the state says `rolled-back` (up to
+1.16 it asked nothing and let the lock go after the files).
 
 **An update cut short** (the power went, the process was killed) stays
 `applying`: `darkos-ota install` refuses to run until it is undone, and Options

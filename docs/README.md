@@ -1244,8 +1244,27 @@ Not checked: the release's own packages from 1.15 and 1.14 on a console
 1.15 was installed, by the files named above alone), a card written from the
 image, MTP.
 
-Nothing is in master for 1.17 yet (VERSION says 1.17). See TODO.md, "For
-1.17", for what is planned.
+In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
+1.17", has what was tried and what waits):
+
+- Updates: a hook's lines reach the screen through the update client, so a
+  hook is no longer killed, and the update undone, when the screen is gone;
+  a roll-back asks for 20 % of battery or the charger, as an update does,
+  and holds the shutdown lock to its end (OTA.md).
+- The hotkey daemon ends an emulator with one SIGTERM, not two a few
+  milliseconds apart.
+- PPSSPP 2.0.2 first started in the panfrost mode gets Vulkan back in the
+  Mali mode (`darkos-gpu-settings copied`, HARDWARE.md).
+- The image no longer carries the SDL3 source tree, a `.git` folder in
+  PPSSPP 2's assets and a build script in `/home/ark`; an update takes the
+  first two off a card that has them (about 200 MB).
+- The standalone flycast with christianhaitian's v2.7 patch set of
+  2026-12-27 and ours on top, built with clang, ThinLTO and a profile: the
+  same frame rates with less CPU (Resident Evil 2 for Windows CE: the
+  emulation thread at 28 % of a core against 87 %), an Atomiswave game 54
+  fps against 44 while it loads.
+- arqGBA bc4a0da, SwanStation b3ba834, retroarch-next bb2f258, retrorun
+  9d9c220, AppleWin 4271373.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini

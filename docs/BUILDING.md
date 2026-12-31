@@ -61,7 +61,8 @@ mounts it into the chroot for the recipes that build with clang:
 `build_pcsx2sa.sh` (ARMSX2), `build_malisx2.sh` (its C and C++; its Rust stays
 under qemu), `build_a53_core azahar` in `build_retroarch.sh` and, since 1.13,
 `build_dolphinsa.sh` (Dolphin, with its PGO profile and ThinLTO through
-the xtool's lld).
+the xtool's lld) and, since 1.17, `build_flycastsa.sh` (the standalone
+flycast, the same way).
 The host's CPU runs it as it is; cmake, ninja, the shell, GNU ld and strip
 still go through qemu. It compiles inside the chroot, against the chroot's
 headers, libraries and GCC installation, at the chroot's paths, so a PGO
