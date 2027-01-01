@@ -305,11 +305,12 @@ Open:
 What the round of 2027-01-01 left (the panfrost session; HARDWARE.md has the
 numbers):
 
-- Zelda in mupen64plus_next at 46 frames a second against 60 in the Mali
+- Zelda in mupen64plus_next at 48 frames a second against 55 in the Mali
   mode: it is GLideN64's shader, one job of 42.5 ms. Three changes bring it
-  to 58 (KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next").
-  Left: the core and RetroArch in the Mali mode, a sleep in RetroArch with
-  the copy thread, and then which of the three go into the image.
+  to 58, and were run in both modes (KNOWN-ISSUES.md, "The panfrost mode:
+  Zelda in mupen64plus_next"). Left: the core as the recipe builds it on the
+  console, the 32-bit RetroArch and Mesa, and the time from a button to the
+  picture after a sleep.
 - Dolphin on PanVK is the mode's preset from 1.17 on
   (`panfrost/mesa-patches/0012` ended the page fault; HARDWARE.md, "In
   1.17", has the games). Left: a run over HDMI in the mode, and a Wii game.
@@ -325,12 +326,6 @@ numbers):
 - glthread for single programs by a drirc profile: flycast on OpenGL 38.8
   and 39.6, Dolphin 25.7 and 26.5. Small, and the min/max index cache is not
   guarded against the application's thread; not set anywhere.
-- RetroArch's libgo2: the background fill only when the frame moves (RGA
-  5.2 -> 3.5 ms a frame, Zelda 45.0 -> 46.5 in the mode). In
-  rk3562_core_builds, `patches/not-applied/`, on top of the copy thread's
-  patch; it would save the same pass in the Mali mode and was not run
-  there. Worth making on its own, without the thread, and trying in both
-  modes.
 - SDL3's copy thread (`sdl3/not-applied/`): the port of SDL2's, run with
   PPSSPP 2 only, which holds its 30 frames without it. To be tried where
   an SDL3 program on OpenGL is short of frames in the mode.

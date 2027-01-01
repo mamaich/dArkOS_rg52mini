@@ -6675,11 +6675,12 @@ Mali mode is not concerned.
   tried: a TV on HDMI (nothing is turned there, and the display driver's
   wait is what would hold), the 32-bit SDL2.
 
-## The panfrost mode: Zelda in mupen64plus_next at 46 frames a second, 60 in the Mali mode (2027-01-01) — the cause found, 58 to 60 with three changes, none in the image yet
+## The panfrost mode: Zelda in mupen64plus_next at 46 to 48 frames a second, 55 to 60 in the Mali mode (2027-01-01) — the cause found, 58 with three changes, none in the image yet
 
 * **What.** Zelda: Ocarina of Time in mupen64plus_next, the title's field:
-  59.7 frames a second on ARM's driver, 45.9 in the panfrost mode, with
-  1.16's Mesa and with 1.17's. The game runs at three quarters of its speed.
+  55.4 to 59.7 frames a second on ARM's driver, 45.9 to 48.0 in the panfrost
+  mode, with 1.16's Mesa and with 1.17's. The game runs at three quarters of
+  its speed.
 * **Why.** The game has a new picture every third frame, and that picture is
   one fragment job of 42.5 ms (960x720). The program waits for it, and the
   frame that brings it takes two refreshes: three frames in four refreshes,
@@ -6696,41 +6697,52 @@ Mali mode is not concerned.
   2. `panfrost/mesa-patches/0013`: an `if` on uniforms stays a branch in a
      fragment shader. OpenGL in the panfrost mode only. PPSSPP's shaders and
      those of the flycast core come out the same as before.
-  3. RetroArch's copy thread and the fill only when the frame moves
-     (`patches/not-applied/` in rk3562_core_builds).
-* **The runs** (1.17-20270101082521, frames a second over 12 s from the 45th
-  second on; no line from the GPU driver in any; the lower numbers of the
-  last two rows are from earlier builds of 1 and 2):
+  3. RetroArch's copy thread, one frame ahead, and the fill only when the
+     frame moves (`retroarch-patch-0017` and `0018` in rk3562_core_builds).
+     The thread is for Mesa only; `GO2_PRESENT_ASYNC=0` in a program's
+     environment switches it off. The fill is for both GPU modes.
+* **The runs** (1.17-20270101082521, the governors on performance: CPU 2016,
+  GPU 900 and memory 928 MHz for the whole window; frames a second over 12 s
+  from the 45th second on, one run in each cell; no line from the GPU driver
+  in any):
 
-  | | Zelda |
-  |---|---|
-  | as the image has it | 45.9, 46.0, 46.1, 46.8 |
-  | 1 | 45.9 |
-  | 1 and 2 | 51.4, 51.8 |
-  | 1, 2 and 3, the thread one frame ahead (`GO2_PRESENT_DEPTH=1`) | 57.9 |
-  | 1, 2 and 3, two frames ahead (its default) | 56.6, 58.3, 58.4 |
-  | the same, and Mesa's queue a frame longer | 58.8, 59.1, 59.6, 59.7 |
+  | | Zelda, panfrost | Zelda, Mali | AeroGauge's demo, panfrost | AeroGauge, Mali |
+  |---|---|---|---|---|
+  | as the image has it | 48.0 | 55.4 | 56.8 | 60.0 |
+  | 1 | 46.2 | 58.0 | 58.9 | 60.0 |
+  | 1 and 2 | 53.4 | | 60.0 | |
+  | 1, 2 and 3 | 57.6 | 58.2 (1 and 3, the thread off) | | |
 
-  AeroGauge's demo: 57.1, 59.0 with 1, 60.0 with 1 and 2. Air Boarder 64
-  keeps its 50 in each.
-* **The price of being ahead**, from a button to the picture on the panel
-  (snes9x, the 240p Test Suite's menu, a press written to the pad's event
-  node, 27 to 41 presses a run, means; rough, 10 ms either way): the image
-  117 to 141 ms, one frame ahead 112 and 135, two frames ahead 151 and 156.
+  Earlier the same day with ondemand, which the console was set to (the image
+  starts games with performance): 45.9 to 46.8, 45.9, 51.4 and 51.8, 57.9.
+  With the thread two frames ahead 56.6, 58.3 and 58.4, and with Mesa's queue
+  a frame longer besides 58.8 to 59.7. Air Boarder 64 keeps its 50 in each.
+* **Change 3 elsewhere.** Crazy Taxi in the flycast core, panfrost, old and
+  new in turn: 59.1, 58.5, 59.4, 58.9, so it costs about half a frame a
+  second there. In the Mali mode RetroArch says `go2: deferred copies off`;
+  SNES 60.1 and 60.0, Crazy Taxi 43.1 and 43.4, the menu and the pause as
+  before. A game went on at 60 after a deep sleep in the panfrost mode, with
+  the right picture. ES's menu with 2: 60 while it scrolls, the same picture
+  to the pixel.
+* **From a button to the picture** on the panel (snes9x, the 240p Test
+  Suite's menu, always the same step of the cursor, a press written to the
+  pad's event node, means of 9 to 13 presses): the image 74 and 80 ms, one
+  frame ahead 66 and 67, two frames ahead 88. Rough: about half of the
+  presses of every run got no answer within 300 ms and are not in the mean,
+  why is not known. An earlier table here (112 to 156 ms) depended on where
+  the cursor stood and is withdrawn.
 * **What it is not** (frames a second in the same place): `glReadPixels`
   into a buffer done by the GPU, 46.4 (the scene reads nothing back); change
   3 alone, 44.8; a longer queue in Mesa alone, 46.0; no depth written by the
   shader, 46.1. The N64's own resolution gives 60.0 and a coarse picture
   (the job takes 10.9 ms), and the core option "inaccurate texture
   coordinates" 57.2 with texture coordinates less exact than the N64's.
-* **The governors.** Every number here is with ondemand, which the console's
-  `GlobalPerformanceGovernor` was set to; the image's default is
-  performance. The GPU read 900 MHz at the end of all but one of the windows
-  (800 there), the CPU's and the memory's clocks were not recorded. To be
-  repeated with performance before any of the three is taken.
-* **Not done.** The Mali mode with 1 and 3; a sleep with 3. The standalone
-  mupen64plus has the same shader and is left as it is: `n64.sh` has it draw
-  at the N64's own resolution.
+* **Not done.** The 32-bit RetroArch with 3 and the 32-bit Mesa with 2 have
+  not been run. The time from a button to the picture after a sleep: one run
+  with the withdrawn meter gave 75 ms before and 170 after, to be repeated
+  with the image's RetroArch beside it. The standalone mupen64plus has the
+  same shader and is left as it is: `n64.sh` has it draw at the N64's own
+  resolution.
 
 ## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — fixed in 1.17 by Mesa patch 0012 (2027-01-01), and Vulkan is Dolphin's preset in the mode
 
