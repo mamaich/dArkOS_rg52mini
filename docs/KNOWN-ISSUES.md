@@ -6675,7 +6675,7 @@ Mali mode is not concerned.
   tried: a TV on HDMI (nothing is turned there, and the display driver's
   wait is what would hold), the 32-bit SDL2.
 
-## The panfrost mode: Zelda in mupen64plus_next at 46 to 48 frames a second, 55 to 60 in the Mali mode (2027-01-01) — the cause found, 58 with three changes, none in the image yet
+## The panfrost mode: Zelda in mupen64plus_next at 46 to 48 frames a second, 55 to 60 in the Mali mode (2027-01-01) — 57 with three changes, taken for 1.17's fourth build
 
 * **What.** Zelda: Ocarina of Time in mupen64plus_next, the title's field:
   55.4 to 59.7 frames a second on ARM's driver, 45.9 to 48.0 in the panfrost
@@ -6690,7 +6690,8 @@ Mali mode is not concerned.
   does branch on a uniform, Mesa's GLSL linker made selects of the branches,
   so both sides ran. How long ARM's driver takes for the same job was not
   measured.
-* **The changes**, each on its own (branch `panfrost-fixes`):
+* **The changes**, each on its own, all three taken for 1.17's fourth build
+  (2027-01-02; the builds up to 1.17-20270101193910 are without them):
   1. `mupen64plus-nx-patch-texture-engine.patch` in rk3562_core_builds: both
      corners at once, and a mode that is not in use is jumped over. Both GPU
      modes get it.
