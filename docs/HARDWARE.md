@@ -579,14 +579,15 @@ in the kernel log.
 Dolphin's GPU faults on PanVK ("PanVK's job submission" above): with 1.17's
 Mesa the hundred and more faults at other addresses are gone (187 lines in a
 run of 1.16's library, 4 to 7 in the runs of 1.17's). What stays is one
-burst in every run, some 35 seconds after the start, with the demo running:
-three to six page faults at one address and, half a second later, the
-timeout of a job on the vertex and tiler slot. The address is 0x1141FFFF0
-with one tiler heap and 0x11C1FFFF0 with two: it moves with what is
-allocated before it, and it is 4 GiB less 16 bytes above a buffer that
-starts on a 2 MiB boundary. So something reads 16 bytes before the start of
-a buffer, with the offset taken as an unsigned 32-bit number. Which job does
-was not found, and Dolphin keeps its OpenGL preset for it.
+burst in every run, some 35 seconds after the start: three to six page
+faults at one address and, half a second later, the timeout of a job on the
+vertex and tiler slot. The address is 0x1141FFFF0 with one tiler heap and
+0x11C1FFFF0 with two: 4 GiB less 16 bytes above a buffer that starts on a 2
+MiB boundary. It is Dolphin's vertex shader for lines reading one vertex
+before the start of its vertex stream buffer, for a vertex number that no
+index names and a Mali shades all the same; KNOWN-ISSUES.md, "The panfrost
+mode: Dolphin on Vulkan leaves GPU page faults", has the whole of it and the
+fix that waits for a run. Dolphin keeps its OpenGL preset until then.
 
 **Rasterization-order attachment access** (`0011`; 1.17). ARMSX2 blends in
 its shaders, so a draw reads what the pass has drawn so far. With

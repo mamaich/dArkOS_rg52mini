@@ -267,8 +267,15 @@ numbers):
   40 ms, in 11 jobs. Look at what those jobs are (`PAN_MESA_DEBUG=perf`), at
   the tiles reloaded between them, and at the core's frame buffer options.
   KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next".
-- Dolphin on PanVK: the read 16 bytes before a buffer's start, once in a
-  run (KNOWN-ISSUES.md). With it found, Dolphin's preset in the mode could
+- Dolphin on PanVK: the page fault once in a run is the read before the
+  vertex stream buffer's start that malisx2 had (KNOWN-ISSUES.md). The fix
+  is `panfrost/mesa-patches/not-applied/0012`, built and not run. One run of
+  the ND Demo on Vulkan with it: no panfrost line in the kernel log, the
+  picture right (Dolphin's ubershaders too: malisx2 saw the same address
+  with them and did not go back to it); then Jak in ARMSX2 for its frame
+  rate (its vertex shaders read a storage buffer too, and the check is a
+  branch for each load; malisx2's f710e7d clamps instead), and the patch
+  goes one folder up. With the log clean, Dolphin's preset in the mode could
   be Vulkan: 39.8 and 31.6 frames a second in the ND Demo against 25.7 on
   OpenGL, or 29.6 with SDL2's thread.
 - ARMSX2 on PanVK: about a hundred batches a frame in Jak's title screen
@@ -295,6 +302,53 @@ numbers):
 - flycast's Vulkan preset in the mode rests on one game, Crazy Taxi. A
   second Dreamcast game on Vulkan in the mode, with an eye on the picture,
   is worth the minutes.
+
+The emulators' tests for "is this a Mali?", read through in their sources
+on 2027-01-01 (a helper's reading of upstream code without our patches; not
+tried on the console unless it says so):
+
+- Azahar: GammaOS's switches (`IsMaliDevice()`, which is "`/dev/mali0` is
+  there") are all off in the mode. Switched on by hand, all at once, they
+  made Super Mario 3D Land slower on 1.16's Mesa (38.5 frames a second
+  against 47, on the console); with 1.17's Mesa it holds 60 without them.
+  One by one was not tried. On Vulkan its dynamic blend state and a flush
+  after a large render pass are tied to ARM's driver id, and PanVK goes
+  without both.
+- Dolphin on OpenGL reads Mesa's version as 0 out of a version string
+  without "(Core Profile)", and so takes `glCopyImageSubData` for broken.
+  Checked in Mesa's code: on panfrost that call and the blit Dolphin uses
+  instead go the same way, so there is nothing to gain and no patch.
+- PPSSPP on Vulkan takes PanVK for an old ARM driver by its version number:
+  MSAA is off, 1.20 also forces accurate depth, and the blob's workarounds
+  are on by the vendor id (one of them writes the depth in shaders that
+  use the stencil alone). It counts only when Vulkan is chosen in the mode
+  by hand; the preset is OpenGL.
+- PPSSPP 2 on OpenGL has a depth-copy workaround for the vendor ARM alone
+  (shadows in Silent Hill: Origins on a G57). Whether a G52 under Mesa
+  needs it is not known.
+- Nothing that misfires under Mesa was found in GLideN64, paraLLEl-RDP,
+  SwanStation, RetroArch's gl drivers, flycast, ARMSX2 (it tells PanVK
+  apart), melonDS and Yaba Sanshiro. Not read: DuckStation, and the cores
+  the image takes as binaries.
+
+Seen in other systems with panfrost and not taken (a helper's survey of
+2026-12-31; Zenith for the RK3326, Peel-3DS and Batocera for the G52,
+BananaLinux and Arch-R for the RK3562). What was taken is in HARDWARE.md:
+the index range on the CPU, the descriptor copy, the two slots side by
+side, glthread's caps, the varying linkage fix.
+
+- Zenith: the CRC of a frame kept for shown buffers only
+  (`PAN_MESA_DEBUG=nocrc` switches it off everywhere, for a quick look);
+  more than one frame in flight (`PAN_THROTTLE_DEPTH`); readback through
+  cached memory for emulators that read the GPU's results; PanVK not
+  storing attachments whose store op is "don't care" and the fragment job
+  bound to the draws' box.
+- Batocera's PanVK patch for the G52: a lost device reported when a job
+  fails, and a DRM file of its own for each Vulkan device (the GPU's
+  address space is 4 GiB for all of them otherwise).
+- Peel-3DS: shader variants reused and a cache of NIR (shorter pauses).
+- BananaLinux turns the picture by the GPU inside SDL2 and has no RGA pass:
+  one more full-screen draw instead, its cost not measured there or here.
 
 The two mupen64plus_next faults the trial ran into were not the driver's:
 docs/KNOWN-ISSUES.md, "RetroArch with mupen64plus_next could outlive a
