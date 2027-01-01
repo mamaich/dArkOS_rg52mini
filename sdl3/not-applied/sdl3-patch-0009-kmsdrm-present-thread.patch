@@ -1,0 +1,430 @@
+KMSDRM: a present thread for Mesa on the rotating panel
+
+The port of the SDL2 change: with Mesa the swap hands the locked buffer to a thread that waits for the GPU (poll on the buffer's dma-buf), rotates it with the RGA and flips; the swap returns when the frame before it is on the screen. SDL_KMSDRM_PRESENT_THREAD=0 is the old path, SDL_KMSDRM_PRESENT_STATS=1 prints the waits.
+
+Not applied: build_sdl3.sh takes sdl3/sdl3-patch-*.patch, and this one is kept beside them.
+Run on the RG52 Mini in the panfrost mode on 2027-01-01 with PPSSPP 2 on OpenGL, on the kernel whose RGA driver waits for the GPU itself (kernel_rk3562 d139b7cfd): 30.0 frames a second with it and without; without it every copy of 120 was asked for while the GPU still drew (the kernel held it), with it none; no torn copy either way. So nothing that can be measured there, and the image goes without it. Not tried: a program short of frames, a sleep, a TV on HDMI.
+
+diff --git a/src/video/kmsdrm/SDL_kmsdrmopengles.c b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+index 634e4c9..0a0feb0 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmopengles.c
++++ b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+@@ -27,6 +27,7 @@
+ #include "SDL_kmsdrmopengles.h"
+ #include "SDL_kmsdrmdyn.h"
+ #include <errno.h>
++#include <poll.h>
+ 
+ #define VOID2U64(x) ((uint64_t)(size_t)(x))
+ 
+@@ -389,6 +390,324 @@ static bool KMSDRM_GLES_SwapWindowDoubleBuffered(SDL_VideoDevice *_this, SDL_Win
+     return true;
+ }
+ 
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++/* dArkOS: the present thread (SDL2's sdl2-patch-0009-kmsdrm-present-thread).
++
++   The panel is portrait, so every frame is turned by the RGA from the GBM
++   buffer into one of our own scanout buffers, and that one is flipped. The
++   RGA reads the GBM buffer right after eglSwapBuffers(). The ARM driver has
++   finished the frame by then. Mesa has only queued it: the GPU is still
++   drawing, and a copy made at once shows the picture in tiles, some of them
++   from an older frame and some black.
++
++   Waiting for the GPU in the swap would be correct and slow: the app would
++   stand still for as long as the GPU draws, in every frame, where it should be
++   preparing the next one. So with Mesa the frame is handed to a thread, which
++   waits for the GPU (the buffer's dma-buf polls readable when the job that
++   writes it is done), copies and flips. The swap returns once the previous
++   frame is on screen, which is where the old path waited too, so the pacing by
++   the vertical blank is the same and no frame is ever queued behind another.
++
++   SDL_KMSDRM_PRESENT_THREAD=0 or 1 overrides the choice by the EGL vendor;
++   SDL_KMSDRM_PRESENT_STATS=1 logs what the thread spent every 300 frames. */
++
++static Uint32 KMSDRM_PT_Since(Uint64 start)
++{
++    return (Uint32)((SDL_GetPerformanceCounter() - start) * 1000000 / SDL_GetPerformanceFrequency());
++}
++
++static void KMSDRM_PT_FlipHandler(int fd, unsigned int frame, unsigned int sec, unsigned int usec, void *data)
++{
++    *((bool *)data) = false;
++}
++
++// Runs in the thread, with pt_busy set and pt_lock not held.
++static void KMSDRM_PT_Present(SDL_VideoDevice *_this, int fd, int wstride, SDL_DisplayData *dispdata)
++{
++    SDL_VideoData *viddata = _this->internal;
++    KMSDRM_FBInfo *fb_info;
++    drmEventContext ev = { 0 };
++    struct pollfd pfd = { 0 };
++    Uint64 t0 = SDL_GetPerformanceCounter();
++    Uint32 us;
++    int index = viddata->rga_buffer_index;
++    int ret;
++
++    // The GPU: readable means no job is writing the buffer any more.
++    pfd.fd = fd;
++    pfd.events = POLLIN;
++    do {
++        ret = poll(&pfd, 1, 1000);
++    } while (ret < 0 && errno == EINTR);
++    if (ret == 0) {
++        SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: the GPU did not finish a frame within a second");
++    }
++    us = KMSDRM_PT_Since(t0);
++    viddata->pt_us_gpu += us;
++    if (us > viddata->pt_max_gpu) {
++        viddata->pt_max_gpu = us;
++    }
++
++    t0 = SDL_GetPerformanceCounter();
++    viddata->rga_src.fd = fd;
++    viddata->rga_src.rect.wstride = wstride;
++    viddata->rga_dst.fd = viddata->rga_buffer_prime_fds[index];
++    if (c_RkRgaBlit(&viddata->rga_src, &viddata->rga_dst, NULL) < 0) {
++        SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: RGA blit failed");
++    }
++    viddata->rga_src.fd = -1;
++    close(fd);
++    viddata->pt_us_rga += KMSDRM_PT_Since(t0);
++
++    fb_info = KMSDRM_FBFromBO(_this, viddata->rga_buffers[index]);
++    if (!fb_info) {
++        SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: could not get a framebuffer");
++        return;
++    }
++    viddata->rga_buffer_index = (index + 1) % RGA_BUFFERS_MAX;
++
++    if (!viddata->pt_crtc_set) {
++        // The first frame after the surfaces were made: set the mode.
++        ret = KMSDRM_drmModeSetCrtc(viddata->drm_fd,
++                                    dispdata->crtc.crtc->crtc_id, fb_info->fb_id, 0, 0,
++                                    &dispdata->connector.connector->connector_id, 1, &dispdata->mode);
++        if (ret) {
++            SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: could not set videomode on CRTC.");
++        } else {
++            viddata->pt_crtc_set = true;
++        }
++        return;
++    }
++
++    t0 = SDL_GetPerformanceCounter();
++    viddata->pt_flip_pending = true;
++    ret = KMSDRM_drmModePageFlip(viddata->drm_fd, dispdata->crtc.crtc->crtc_id,
++                                 fb_info->fb_id, DRM_MODE_PAGE_FLIP_EVENT, &viddata->pt_flip_pending);
++    if (ret) {
++        viddata->pt_flip_pending = false;
++        SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: could not queue pageflip: %d", ret);
++        return;
++    }
++
++    /* Until the flip is done; the next frame is not taken before that. A
++       second without the event (the CRTC went off under us) is given up on,
++       or the app would hang in its swap. */
++    ev.version = DRM_EVENT_CONTEXT_VERSION;
++    ev.page_flip_handler = KMSDRM_PT_FlipHandler;
++    pfd.fd = viddata->drm_fd;
++    while (viddata->pt_flip_pending) {
++        pfd.revents = 0;
++        ret = poll(&pfd, 1, 1000);
++        if (ret < 0 && errno == EINTR) {
++            continue;
++        }
++        if (ret <= 0 || (pfd.revents & (POLLHUP | POLLERR))) {
++            SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: no page flip event (%d)", ret);
++            break;
++        }
++        if (pfd.revents & POLLIN) {
++            KMSDRM_drmHandleEvent(viddata->drm_fd, &ev);
++        }
++    }
++    viddata->pt_us_flip += KMSDRM_PT_Since(t0);
++}
++
++static int SDLCALL KMSDRM_PT_Thread(void *data)
++{
++    SDL_VideoDevice *_this = (SDL_VideoDevice *)data;
++    SDL_VideoData *viddata = _this->internal;
++
++    SDL_LockMutex(viddata->pt_lock);
++    for (;;) {
++        struct gbm_bo *bo;
++        struct gbm_surface *gs;
++        SDL_DisplayData *dispdata;
++        int fd, wstride;
++
++        while (!viddata->pt_bo && !viddata->pt_quit) {
++            SDL_WaitCondition(viddata->pt_cond, viddata->pt_lock);
++        }
++        if (!viddata->pt_bo) {
++            break;
++        }
++        bo = viddata->pt_bo;
++        gs = viddata->pt_gs;
++        fd = viddata->pt_fd;
++        wstride = viddata->pt_wstride;
++        dispdata = viddata->pt_dispdata;
++        SDL_UnlockMutex(viddata->pt_lock);
++
++        KMSDRM_PT_Present(_this, fd, wstride, dispdata);
++
++        SDL_LockMutex(viddata->pt_lock);
++        /* The copy is what is shown, so the GBM buffer is free again; GBM is
++           the app thread's, which gives it back at its next swap. */
++        viddata->pt_done_bo = bo;
++        viddata->pt_done_gs = gs;
++        viddata->pt_bo = NULL;
++        viddata->pt_busy = false;
++        if (viddata->pt_stats && ++viddata->pt_frames >= 300) {
++            Uint32 n = viddata->pt_frames;
++            SDL_Log("KMSDRM present thread, %u frames: GPU wait %u us (max %u), RGA %u, flip wait %u; swap blocked %u us (max %u)",
++                    n, (Uint32)(viddata->pt_us_gpu / n), viddata->pt_max_gpu,
++                    (Uint32)(viddata->pt_us_rga / n), (Uint32)(viddata->pt_us_flip / n),
++                    (Uint32)(viddata->pt_us_swap / n), viddata->pt_max_swap);
++            viddata->pt_frames = 0;
++            viddata->pt_us_gpu = viddata->pt_us_rga = viddata->pt_us_flip = viddata->pt_us_swap = 0;
++            viddata->pt_max_gpu = viddata->pt_max_swap = 0;
++        }
++        SDL_BroadcastCondition(viddata->pt_cond);
++    }
++    SDL_UnlockMutex(viddata->pt_lock);
++    return 0;
++}
++
++// With pt_lock held: give the buffer the thread is done with back to GBM.
++static void KMSDRM_PT_ReleaseDone(SDL_VideoData *viddata)
++{
++    if (viddata->pt_done_bo) {
++        KMSDRM_gbm_surface_release_buffer(viddata->pt_done_gs, viddata->pt_done_bo);
++        viddata->pt_done_bo = NULL;
++        viddata->pt_done_gs = NULL;
++    }
++}
++
++void KMSDRM_PT_Drain(SDL_VideoDevice *_this)
++{
++    SDL_VideoData *viddata = _this->internal;
++
++    if (!viddata->pt_thread) {
++        return;
++    }
++    SDL_LockMutex(viddata->pt_lock);
++    while (viddata->pt_busy) {
++        SDL_WaitCondition(viddata->pt_cond, viddata->pt_lock);
++    }
++    KMSDRM_PT_ReleaseDone(viddata);
++    // Whoever drains is about to take the CRTC away or to make new surfaces.
++    viddata->pt_crtc_set = false;
++    SDL_UnlockMutex(viddata->pt_lock);
++}
++
++void KMSDRM_PT_Stop(SDL_VideoDevice *_this)
++{
++    SDL_VideoData *viddata = _this->internal;
++
++    if (viddata->pt_thread) {
++        KMSDRM_PT_Drain(_this);
++        SDL_LockMutex(viddata->pt_lock);
++        viddata->pt_quit = true;
++        SDL_BroadcastCondition(viddata->pt_cond);
++        SDL_UnlockMutex(viddata->pt_lock);
++        SDL_WaitThread(viddata->pt_thread, NULL);
++        viddata->pt_thread = NULL;
++    }
++    if (viddata->pt_cond) {
++        SDL_DestroyCondition(viddata->pt_cond);
++        viddata->pt_cond = NULL;
++    }
++    if (viddata->pt_lock) {
++        SDL_DestroyMutex(viddata->pt_lock);
++        viddata->pt_lock = NULL;
++    }
++    viddata->pt_mode = 0;
++}
++
++/* Is the frame to go through the thread? Decided at the first swap, when EGL
++   is up; the thread is started here as well. */
++static bool KMSDRM_PT_Active(SDL_VideoDevice *_this)
++{
++    SDL_VideoData *viddata = _this->internal;
++
++    if (viddata->pt_mode == 0) {
++        const char *env = SDL_getenv("SDL_KMSDRM_PRESENT_THREAD");
++        const char *vendor = _this->egl_data->eglQueryString(_this->egl_data->egl_display, EGL_VENDOR);
++        bool want;
++
++        if (env && *env) {
++            want = (*env != '0');
++        } else {
++            // "Mesa Project"; the ARM driver says "ARM" and waits by itself
++            want = (vendor && SDL_strstr(vendor, "Mesa"));
++        }
++        viddata->pt_mode = -1;
++        if (want) {
++            env = SDL_getenv("SDL_KMSDRM_PRESENT_STATS");
++            viddata->pt_stats = (env && *env && *env != '0') ? 1 : 0;
++            viddata->pt_frames = 0;
++            viddata->pt_us_gpu = viddata->pt_us_rga = viddata->pt_us_flip = viddata->pt_us_swap = 0;
++            viddata->pt_max_gpu = viddata->pt_max_swap = 0;
++            viddata->pt_quit = false;
++            viddata->pt_busy = false;
++            viddata->pt_crtc_set = false;
++            viddata->pt_flip_pending = false;
++            viddata->pt_bo = viddata->pt_done_bo = NULL;
++            viddata->pt_lock = SDL_CreateMutex();
++            viddata->pt_cond = SDL_CreateCondition();
++            if (viddata->pt_lock && viddata->pt_cond) {
++                viddata->pt_thread = SDL_CreateThread(KMSDRM_PT_Thread, "KMSDRMPresent", _this);
++            }
++            if (viddata->pt_thread) {
++                viddata->pt_mode = 1;
++            } else {
++                SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: no present thread, the swap will wait for the GPU");
++                KMSDRM_PT_Stop(_this);
++                viddata->pt_mode = -1;
++            }
++        }
++        SDL_LogDebug(SDL_LOG_CATEGORY_VIDEO, "KMSDRM present thread %s (EGL vendor: %s)",
++                     viddata->pt_mode > 0 ? "on" : "off", vendor ? vendor : "?");
++    }
++    return viddata->pt_mode > 0;
++}
++
++static bool KMSDRM_PT_SwapWindow(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    SDL_WindowData *windata = window->internal;
++    SDL_DisplayData *dispdata = SDL_GetDisplayDriverDataForWindow(window);
++    SDL_VideoData *viddata = _this->internal;
++    struct gbm_bo *bo;
++    Uint64 t0;
++    Uint32 us;
++
++    // Queue this frame to the GPU first: it draws while we wait below.
++    if (!(_this->egl_data->eglSwapBuffers(_this->egl_data->egl_display,
++                                          windata->egl_surface))) {
++        return SDL_SetError("eglSwapBuffers failed");
++    }
++
++    bo = KMSDRM_gbm_surface_lock_front_buffer(windata->gs);
++    if (!bo) {
++        return SDL_SetError("Could not lock front buffer on GBM surface");
++    }
++
++    // Until the previous frame is on screen.
++    t0 = SDL_GetPerformanceCounter();
++    SDL_LockMutex(viddata->pt_lock);
++    while (viddata->pt_busy) {
++        SDL_WaitCondition(viddata->pt_cond, viddata->pt_lock);
++    }
++    us = KMSDRM_PT_Since(t0);
++    viddata->pt_us_swap += us;
++    if (us > viddata->pt_max_swap) {
++        viddata->pt_max_swap = us;
++    }
++    KMSDRM_PT_ReleaseDone(viddata);
++
++    viddata->pt_bo = bo;
++    viddata->pt_gs = windata->gs;
++    viddata->pt_fd = KMSDRM_gbm_bo_get_fd(bo);
++    // the row length of this buffer, which for a scaled mode is not its width
++    viddata->pt_wstride = KMSDRM_gbm_bo_get_stride(bo) / 4;
++    viddata->pt_dispdata = dispdata;
++    viddata->pt_busy = true;
++    SDL_BroadcastCondition(viddata->pt_cond);
++    SDL_UnlockMutex(viddata->pt_lock);
++
++    return true;
++}
++#endif // SDL_VIDEO_DRIVER_KMSDRM_RGA
++
+ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *window)
+ {
+     SDL_WindowData *windata = window->internal;
+@@ -413,6 +732,13 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
+         KMSDRM_CreateSurfaces(_this, window);
+     }
+ 
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++    // dArkOS: Mesa and the rotating panel: the rest is the present thread's.
++    if (viddata->rga_rotation_active && KMSDRM_PT_Active(_this)) {
++        return KMSDRM_PT_SwapWindow(_this, window);
++    }
++#endif
++
+     /* Wait for confirmation that the next front buffer has been flipped, at which
+        point the previous front buffer can be released */
+     if (!KMSDRM_WaitPageflip(_this, windata)) {
+diff --git a/src/video/kmsdrm/SDL_kmsdrmvideo.c b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+index 217485f..4d78ba3 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.c
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+@@ -1852,6 +1852,12 @@ static void KMSDRM_DestroySurfaces(SDL_VideoDevice *_this, SDL_Window *window)
+     /**********************************************/
+     // KMSDRM_WaitPageflip(_this, windata);
+ 
++#ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
++    /* dArkOS: the present thread may still hold a frame of this surface and be
++       waiting for its flip: let it finish before the CRTC and the buffers go. */
++    KMSDRM_PT_Drain(_this);
++#endif
++
+     if (viddata->is_atomic) {
+ 
+     /* TODO : Continue investigating why this doesn't work. We should do this instead
+@@ -2408,6 +2414,8 @@ void KMSDRM_DestroyWindow(SDL_VideoDevice *_this, SDL_Window *window)
+ 
+ #ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
+             // dArkOS: the RGA's scanout buffers, while the GBM device is still there
++            // (the present thread first; the next window's swap starts it again)
++            KMSDRM_PT_Stop(_this);
+             KMSDRM_DeinitRotateBuffer(_this);
+ #endif
+ 
+diff --git a/src/video/kmsdrm/SDL_kmsdrmvideo.h b/src/video/kmsdrm/SDL_kmsdrmvideo.h
+index 9ea7020..a8b88f3 100644
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.h
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.h
+@@ -135,6 +135,31 @@ struct SDL_VideoData
+     // Landscape size of the GBM surface the RGA reads, and of the panel.
+     int rga_src_w, rga_src_h;
+     int rga_panel_w, rga_panel_h;
++
++    /* The present thread (Mesa only): it waits for the GPU, turns the frame
++       with the RGA and flips, so that the app's thread does not wait for the
++       GPU. See SDL_kmsdrmopengles.c. Everything below is guarded by pt_lock,
++       except what only the thread touches while pt_busy is set. */
++    SDL_Thread *pt_thread;
++    SDL_Mutex *pt_lock;
++    SDL_Condition *pt_cond;
++    int pt_mode;                   // 0 = not decided yet, 1 = on, -1 = off
++    bool pt_busy;                  // a frame is between hand-over and its flip
++    bool pt_quit;
++    bool pt_crtc_set;              // the CRTC already shows one of our buffers
++    bool pt_flip_pending;          // cleared by the page flip event
++    struct gbm_bo *pt_bo;          // the frame handed over
++    struct gbm_surface *pt_gs;     // and the surface it belongs to
++    int pt_fd;                     // its dma-buf, closed by the thread
++    int pt_wstride;
++    SDL_DisplayData *pt_dispdata;
++    struct gbm_bo *pt_done_bo;     // copied; the app's thread gives it back to GBM
++    struct gbm_surface *pt_done_gs;
++    // SDL_KMSDRM_PRESENT_STATS=1: what the thread spent, in microseconds
++    int pt_stats;
++    Uint32 pt_frames;
++    Uint64 pt_us_gpu, pt_us_rga, pt_us_flip, pt_us_swap;
++    Uint32 pt_max_gpu, pt_max_swap;
+ #endif
+ };
+ 
+@@ -234,6 +259,9 @@ extern KMSDRM_FBInfo *KMSDRM_FBFromBO(SDL_VideoDevice *_this, struct gbm_bo *bo)
+ extern bool KMSDRM_IsRotatedConnector(const drmModeConnector *conn);
+ #ifdef SDL_VIDEO_DRIVER_KMSDRM_RGA
+ extern KMSDRM_FBInfo *KMSDRM_RotateToFB(SDL_VideoDevice *_this, struct gbm_bo *bo);
++// The present thread: wait until it has shown what it was given / end it.
++extern void KMSDRM_PT_Drain(SDL_VideoDevice *_this);
++extern void KMSDRM_PT_Stop(SDL_VideoDevice *_this);
+ #endif
+ extern KMSDRM_FBInfo *KMSDRM_FBFromBO2(SDL_VideoDevice *_this, struct gbm_bo *bo, int w, int h);
+ extern bool KMSDRM_WaitPageflip(SDL_VideoDevice *_this, SDL_WindowData *windata);
