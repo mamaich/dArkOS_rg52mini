@@ -20,10 +20,11 @@ second build (1.17-20270101082521) was checked the same way the day before;
 there ES's carousel showed no tiles to a webcam in the panfrost mode, and a
 game went on at 60 after a deep sleep. A screen grab by kmsgrab can show a
 black wedge or a seam in either mode, in 1.15 too: it reads a buffer the game
-already draws into; the panel showed none of it. Not checked: HDMI in the
-panfrost mode with the new kernel and SDL2, the update from 1.15, a card
-written from the image, the menu's sizes in retroarch-next (patch 09), 3DS
-games on Arm's driver with the wrapper in this build.
+already draws into; the panel showed none of it. Also right on the third
+build: retroarch-next's menus (Ozone, Material UI and RGUI, patch 09's sizes)
+and Super Mario 3D Land with VULKAN DRIVER = MALI, 60 fps with
+`libmali_gpl.so` loaded. Not checked: HDMI in the panfrost mode with the new
+kernel and SDL2, the update from 1.15, a card written from the image.
 
 Measuring on the owner's console: since 2026-12-30 ES's "Default Emulator
 Governor" there is ondemand (the image's default is performance; who chose it
@@ -89,9 +90,12 @@ Since v1.16:
   second test build. Castlevania with the driver's cache empty: 41.4 s on
   plain libmali, 26.4 with the wrapper, 13.6 with both; on PanVK 8.9 -> 5.3.
   On malisx2, the default, nothing changes (8.5 and 8.9 s, one run each).
-  Sonic Lost World ran 6.5 minutes at 60 with both. Not measured: Luigi's
-  Mansion 2's preload with both (41.9 s on plain libmali), and the 20 minutes
-  of loading states, which the wrapper passed, with the new core. RetroArch
+  Sonic Lost World ran 6.5 minutes at 60 with both. Luigi's
+  Mansion 2 on the third build (2027-01-02, one run each, 117 pipelines, the
+  driver's cache empty): 42.0 s on plain libmali, 25.3 with the wrapper, 0.08
+  the second time. Its title screen runs at a third of its speed on either
+  driver (9.9 frames a second, 11.6 on malisx2): the GPU is busy at 900 MHz,
+  61 render passes a frame, 41 of them loading what was drawn before. RetroArch
   grew by 24-27 MB a minute when a state was loaded every minute, with or
   without the wrapper: the surface cache's leak, `080` above.
 - arqGBA 2.8.1, AppleWin 2f7570f, Dolphin c0e9ed3, retrorun 2e2ca9f and
