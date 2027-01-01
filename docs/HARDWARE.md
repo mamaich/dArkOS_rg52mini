@@ -444,8 +444,9 @@ them as a range.
 Dolphin, the two backends at the same frame numbers (2027-01-01, the test
 build 1.17-20270101082521, kernel #96; OpenGL with the image's Mesa, Vulkan
 with `0012` added; frames a second between two flips counted from the start,
-so that a slower run is not measured in another scene; every run's number,
-no kernel line in any):
+the first 90 or so being the picture shown while a game starts, so that a
+slower run is not measured in another scene; every run's number, no kernel
+line in any):
 
 | | frames | OpenGL | Vulkan |
 |---|---|---|---|
