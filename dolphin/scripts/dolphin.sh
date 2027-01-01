@@ -13,6 +13,9 @@ for d in GC StateSaves ScreenShots Wii; do
 done
 
 export DOLPHIN_EMU_USERPATH="${HOME}/.local/share/dolphin-emu/"
+# Dolphin keeps the shaders and the list of pipelines a game uses there, but the build without a
+# GUI does not make the folder's parent and then writes nothing (1.17).
+mkdir -p "${DOLPHIN_EMU_USERPATH}Cache/Shaders"
 
 # Dolphin 2609a turned on AccurateFmadds (extra float operations in the JIT) and
 # PrecisionFrameTiming (a millisecond of spinning in every throttle sleep); 1.3's Dolphin
