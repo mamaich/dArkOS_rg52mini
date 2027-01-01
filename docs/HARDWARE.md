@@ -477,11 +477,13 @@ field holds 59.7 on ARM's driver and 45.9 here, with 1.16's Mesa and with
 1.17's, so the game runs at three quarters of its speed. One frame in three
 is a new picture there (40 of 120 in the copy check), and 45 is three frames
 in four refreshes: the frame with the new picture takes two refreshes. The
-GPU's fragment slot is busy 62 % of the time with 170 jobs a second, some
-40 ms and 11 jobs for a new picture and its two repeats. The CPU is not the
-limit (RetroArch's two busiest threads at 34 % and 18 % of a core). What in
-those 40 ms could be saved was not looked into (TODO.md). The NFS
-Underground port (about 450 draws a frame) holds its cap of 30 in both modes
+GPU's fragment slot is busy 62 % of the time with 170 jobs a second. The CPU
+is not the limit (RetroArch's two busiest threads at 34 % and 18 % of a
+core). The new picture is one job of 42.5 ms, and the time is in GLideN64's
+shader; with that shader rewritten, Mesa's uniform branches kept and
+RetroArch's copy thread the field runs at 58 (KNOWN-ISSUES.md, "The panfrost
+mode: Zelda in mupen64plus_next"; none of the three is in the image yet). The
+NFS Underground port (about 450 draws a frame) holds its cap of 30 in both modes
 with the same 6.5-6.8 ms of CPU a frame inside the GL driver; the mode keeps
 the GPU busier.
 
@@ -697,7 +699,9 @@ drew and PPSSPP 2 for 120 of 120, and none came out torn.
 Tried and not in the image, because with the kernel's wait they gave nothing
 that could be measured: the same thread for SDL3 (PPSSPP 2 at its 30 frames
 either way) and for RetroArch's libgo2 (Zelda 45.9 without it, 45.1 and 45.7
-with it two frames and one frame ahead). One more thing was seen there:
+with it two frames and one frame ahead; once GLideN64's shader is cheaper it
+does help, 51.8 to 58: KNOWN-ISSUES.md, "The panfrost mode: Zelda in
+mupen64plus_next"). One more thing was seen there:
 libgo2 fills the whole scanout buffer with the background colour before
 every copy, a second pass of the RGA over the screen for each frame. Filling
 only when the frame goes somewhere else than the last one in that buffer

@@ -306,10 +306,10 @@ What the round of 2027-01-01 left (the panfrost session; HARDWARE.md has the
 numbers):
 
 - Zelda in mupen64plus_next at 46 frames a second against 60 in the Mali
-  mode: a new picture and its two repeats keep the fragment slot busy for
-  40 ms, in 11 jobs. Look at what those jobs are (`PAN_MESA_DEBUG=perf`), at
-  the tiles reloaded between them, and at the core's frame buffer options.
-  KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next".
+  mode: it is GLideN64's shader, one job of 42.5 ms. Three changes bring it
+  to 58 (KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next").
+  Left: the core and RetroArch in the Mali mode, a sleep in RetroArch with
+  the copy thread, and then which of the three go into the image.
 - Dolphin on PanVK is the mode's preset from 1.17 on
   (`panfrost/mesa-patches/0012` ended the page fault; HARDWARE.md, "In
   1.17", has the games). Left: a run over HDMI in the mode, and a Wii game.
