@@ -6,9 +6,19 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 **Where 1.17 stands** (2027-01-01; VERSION says 1.17). A first test build,
 1.17-20270101012734, was made from fa3c864 and has not run on a console; the
-first two points below came after it, and the panfrost mode's fixes (a torn
-picture, a slow Vulkan) are still being made and measured. In master since
-v1.16:
+first three points below came after it and are in the second. Since v1.16:
+
+- The panfrost mode's fixes (the panfrost session, 2027-01-01; HARDWARE.md
+  has the numbers): the kernel's RGA and display drivers wait for the GPU
+  (d139b7c), SDL2 shows Mesa's frames from a thread (`sdl2-patch-0009`),
+  eight more patches of Mesa (`panfrost/mesa-patches/0004` to `0011`), the
+  standalone flycast on Vulkan in the mode. A card that has been in the mode
+  has 1.16's preset for flycast, OpenGL, saved as its own: the hook
+  `1.17-flycast-panfrost-vulkan.sh` drops that one value and the next switch
+  takes the new preset (tried off the console only, on made-up states with
+  the tool itself). The Mesa measured on the console had one more commit
+  than this series; the image's own build is still to be run there, and the
+  Mali mode with the new SDL2 once more.
 
 - Azahar compiles on every core while the disk shader cache loads
   (`azahar-patch-078`): the pipeline and shader workers have spare threads
