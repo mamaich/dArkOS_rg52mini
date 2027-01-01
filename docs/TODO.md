@@ -4,21 +4,55 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.17
 
-**Where 1.17 stands** (2027-01-01; VERSION says 1.17). The second test build,
-1.17-20270101082521, has everything below and was checked on the owner's
-console on 2027-01-01: the update from 1.16 in the Mali mode (the files' sums,
-both new hooks, no ordering cycle, no failed unit), then one short run of each
-of 14 games in the Mali mode and 13 in the panfrost mode, as ES starts them.
-No crash and no kernel error. Frames a second, Mali and panfrost: Crazy Taxi
-56.9 and 52.5, Dolphin's ND Demo 47.4 and 27.0 (OpenGL there), Jak's title
-demo 13.3 and 9.8, Zelda in mupen64plus_next 55.7 and 46.1, and the same in
-both for DraStic, Azahar (Super Mario 3D Land), PPSSPP, the 32-bit N64 and PS1
-cores, Saturn, Mega Drive and Mina. In the panfrost mode ES's carousel showed
-no tiles to a webcam, and a game went on at 60 after a deep sleep. A screen
-grab by kmsgrab can show a black wedge or a seam in either mode, in 1.15 too:
-it reads a buffer the game already draws into; the panel showed none of it.
-Not checked: HDMI in the panfrost mode with the new kernel and SDL2, the
-update from 1.15, a card written from the image. Since v1.16:
+**Where 1.17 stands** (2027-01-02; VERSION says 1.17). The third test build,
+1.17-20270101193910 (master 9b2cdd5), is on the owner's console: a roll-back
+to 1.16, then the update from 1.16 in the Mali mode (the files' sums, the
+hooks, no ordering cycle, no failed unit). Then one short run of each of 18
+programs in the Mali mode and 17 in the panfrost mode, as ES starts them, the
+governors on performance: no crash, no kernel error, the picture right.
+Frames a second, Mali and panfrost: Crazy Taxi 56.3 and 51.9, Dolphin's ND
+Demo 46.3 and 40.3 (Vulkan in both now; 27.0 on OpenGL in the second build),
+Jak's title demo 13.5 and 9.5, Zelda in mupen64plus_next 56.5 and 45.5,
+Crazy Taxi in retrorun 45.5 and 45.3, in the 32-bit one 45.1 and 40.3, and
+the same in both for DraStic, Azahar (Super Mario 3D Land), PPSSPP, the
+32-bit N64 and PS1 cores, Saturn, Mega Drive, AppleWin, arqGBA and Mina. The
+second build (1.17-20270101082521) was checked the same way the day before;
+there ES's carousel showed no tiles to a webcam in the panfrost mode, and a
+game went on at 60 after a deep sleep. A screen grab by kmsgrab can show a
+black wedge or a seam in either mode, in 1.15 too: it reads a buffer the game
+already draws into; the panel showed none of it. Not checked: HDMI in the
+panfrost mode with the new kernel and SDL2, the update from 1.15, a card
+written from the image, the menu's sizes in retroarch-next (patch 09), 3DS
+games on Arm's driver with the wrapper in this build.
+
+Measuring on the owner's console: since 2026-12-30 ES's "Default Emulator
+Governor" there is ondemand (the image's default is performance; who chose it
+is not known). The GPU then stays at 300-400 MHz in many games, and runs made
+"as ES starts them" from that day until 2027-01-01 are low by up to 9 frames
+a second. Set the governor in the test.
+
+For the fourth test build, in master after the third:
+
+- Three changes for Zelda in the panfrost mode, 45.8 -> 57.0 frames a second,
+  and 55.2 -> 57.9 in the Mali mode (the panfrost session; KNOWN-ISSUES.md,
+  "The panfrost mode: Zelda in mupen64plus_next"): GLideN64's texture shader,
+  Mesa's patch `0013`, RetroArch's `0017` and `0018`. The Mesa patch makes the
+  next build compile Mesa again, both architectures.
+- Azahar's `080`: a save state no longer leaks the surface cache.
+  `RasterizerCache::ClearAll`, which every save and load calls, dropped the
+  page table and left its surfaces registered, with their images and memory.
+  Found and measured by the libmali session, Arm's driver, Super Mario 3D
+  Land: twelve loads took the driver's memory from 193 to 248 MB and the
+  images from 126 to 1227, now about 194 MB and 127-141; three saves 126 to
+  390 images, now 125. The pause of a save is the same 1.6 s. malisx2 leaked
+  the same way with the old core; the new one was not measured on it.
+- mupen64plus-nx and parallel-n64 compile on all the cores: the recipes gave
+  make `-lto`, which it reads as `-l 0`, a load limit that leaves one job at
+  a time.
+- The build's copy of meson is out of the image, and the hook
+  `1.17-drop-build-leftovers.sh` takes it off an updated card.
+
+Since v1.16:
 
 - The panfrost mode's fixes (the panfrost session, 2027-01-01; HARDWARE.md
   has the numbers): the kernel's RGA and display drivers wait for the GPU
@@ -52,13 +86,14 @@ update from 1.15, a card written from the image. Since v1.16:
   On malisx2, the default, nothing changes (8.5 and 8.9 s, one run each).
   Sonic Lost World ran 6.5 minutes at 60 with both. Not measured: Luigi's
   Mansion 2's preload with both (41.9 s on plain libmali), and the 20 minutes
-  of loading states, which the wrapper passed, with the new core. Left: RetroArch
-  grows by 24-27 MB a minute when a state is loaded every minute, with or
-  without the wrapper, so in Azahar or in libmali.
+  of loading states, which the wrapper passed, with the new core. RetroArch
+  grew by 24-27 MB a minute when a state was loaded every minute, with or
+  without the wrapper: the surface cache's leak, `080` above. Some growth of
+  the process is left with it; the libmali session looks at it.
 - arqGBA 2.8.1, AppleWin 2f7570f, Dolphin c0e9ed3, retrorun 2e2ca9f and
   retroarch-next 4ae7354 (the upstream check of 2027-01-01, the owner: in
-  1.17). After the second test build; they build, and the next image is their
-  first run on the console. retroarch-next's 301 commits are mostly menus:
+  1.17). In the third test build, each run there in both modes but for
+  retroarch-next, which ran in the Mali mode. retroarch-next's 301 commits are mostly menus:
   look at its menu's sizes (patch 09) there.
 - Dolphin keeps its shader cache (`dolphin/scripts/dolphin.sh`). The build
   without a GUI never calls `UICommon::CreateDirectories`, and the folder
@@ -147,7 +182,7 @@ update from 1.15, a card written from the image. Since v1.16:
   with HDMI active, the cable pulled and plugged awake and during a sleep,
   the picture on the right output each time; the wake with the panel takes
   0.71 s, as with the image's kernel (0.70; the third version of the fix
-  took 0.84). Not yet in an image build.
+  took 0.84). In 1.17's test builds.
 - Mesa's shader cache in the panfrost mode is limited to 256 MB, not 512
   (the owner, 2026-12-31: that will do; two days of tests of every emulator
   had filled 55 MB in 12080 files). It is a build option of Mesa, so the
@@ -155,8 +190,9 @@ update from 1.15, a card written from the image. Since v1.16:
 
 Waiting:
 
-- Left: arqN64 1.12 against armN64, slower in two games of three (43.5
-  against 51.7, 44.1 against 50.3, 49.5 against 50.2). The libretro flycast
+- Left: arqN64 1.13 (618048d, 2027-01-01) against armN64, still slower: Zelda
+  52.7 against 60, AeroGauge 44.2 against 59.1 on performance, Air Boarder 64
+  49.4 against 50.3 on ondemand; 1.12 was no better. The libretro flycast
   v2.7 with christianhaitian's performance patch: the trial build does not
   read a GD-ROM CHD the image's core reads (cause not found). ARMSX2 3.1 is
   the armsx2 session's.
