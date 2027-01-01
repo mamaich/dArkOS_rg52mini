@@ -61,15 +61,18 @@ update from 1.15, a card written from the image. Since v1.16:
   first run on the console. retroarch-next's 301 commits are mostly menus:
   look at its menu's sizes (patch 09) there.
 - Dolphin keeps its shader cache (`dolphin/scripts/dolphin.sh`). The build
-  without a GUI never calls `UICommon::CreateDirectories`, and the folder for
-  the shaders is made by a `CreateDir` that does not make its parent: without
-  `~/.local/share/dolphin-emu/Cache` nothing was written, in either mode, and
-  a game's list of pipelines was lost at every exit. The launcher makes the
-  folder now. Soulcalibur II's demo (the panfrost session, 2027-01-01), stops
-  over 250 ms in the first 1300 frames without the folder and at the second
-  start with it: 3 and 2 on Arm's driver (the two longest 1183 + 967 ms and
-  1000 + 783), 5 and 2 on PanVK; the same frame rate, 528 KB on the card.
-  After the second test build.
+  without a GUI never calls `UICommon::CreateDirectories`, and the folder
+  for the shaders is made by a `CreateDir` that does not make its parent:
+  without `~/.local/share/dolphin-emu/Cache` nothing was written, in either
+  mode, and a game's list of pipelines was lost at every exit. The launcher
+  makes the folder now. Soulcalibur II's demo (the panfrost session,
+  2027-01-01), stops over 250 ms in the first 1300 frames without the folder
+  and at the second start with it: 3 and 2 on Arm's driver in two runs each
+  (the two longest, at the start of the fight, 1183 + 967 and 1217 + 950 ms
+  against 1000 + 783 and 983 + 800), 5 and 2 on PanVK in one. The start that
+  fills the folder is like one without it; the frame rate in the fight (36.2
+  on Arm's driver) and the time to the first frame are the same, no GPU line
+  in the kernel log, 528 KB on the card. After the second test build.
 - malisx2 c787867 (6a31787 before): a draw whose viewport and scissor have
   no overlap draws nothing; it left a line of pixels. The malisx2 session's
   LTO build with the image's profile on the console, one run each: its
