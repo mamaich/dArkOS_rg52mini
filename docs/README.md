@@ -1263,19 +1263,25 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   same frame rates with less CPU (Resident Evil 2 for Windows CE: the
   emulation thread at 28 % of a core against 87 %), an Atomiswave game 54
   fps against 44 while it loads.
-- arqGBA bc4a0da, SwanStation b3ba834, retroarch-next bb2f258, retrorun
-  9d9c220, AppleWin 4271373.
+- arqGBA 2.8.1 (2760f0e), SwanStation b3ba834, retroarch-next 4ae7354,
+  retrorun 2e2ca9f, AppleWin 2f7570f.
 - HDMI: a pulled cable no longer leaves the panel dark, and a TV is found
   after the console has slept (the RK628 bridge, kernel 3a96932).
 - retrorun on a TV draws the picture the right way up (it was turned by a
   quarter).
-- Dolphin eb28281 (master of 2026-12-29). **Its save states are a new
+- Dolphin c0e9ed3 (master of 2026-12-30). **Its save states are a new
   version: those made by 1.15 and 1.16 do not load** (KNOWN-ISSUES.md).
+  It keeps its shader cache between starts now, so a game stutters a little
+  less from its second start on.
 - Mesa's shader cache in the panfrost mode is limited to 256 MB (512 in
   1.16).
 - Azahar: a game's first preload of its shaders takes about a fifth less
   time (`azahar-patch-078`: every core compiles until the game starts;
-  Castlevania 46 s against 58 on Arm's driver).
+  Castlevania 46 s against 58 on Arm's driver). In the panfrost mode, and
+  with VULKAN DRIVER at MALI, it is shorter by another quarter to a half:
+  each shader is compiled once (`azahar-patch-079`; Arm's driver through
+  `libmali_gpl.so`, KNOWN-ISSUES.md). Castlevania: 41 s -> 14 on Arm's
+  driver, 8.9 -> 5.3 in the panfrost mode.
 - malisx2 c787867: a draw with an empty area no longer leaves a line of
   pixels.
 - The panfrost mode: the picture is whole. In 1.16 a moving picture came

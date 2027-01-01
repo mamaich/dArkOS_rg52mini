@@ -42,8 +42,34 @@ update from 1.15, a card written from the image. Since v1.16:
   46.7 s against 57.7 and 59.3; with it full 0.12 s against 0.16, and the
   same frame rate in the game (59.4 and 59.0 fps against 59.4 and 59.1).
   Super Mario 3D Land with the cache empty: 2689 pipelines in 44.3 s, then
-  59.9 fps, the picture right (the old core was not timed on it). Not tried
-  with malisx2.
+  59.9 fps, the picture right (the old core was not timed on it).
+- Azahar compiles a shader once while that cache loads (`azahar-patch-079`)
+  where the driver has pipeline libraries, and the 3DS core gets Arm's driver
+  through `libmali_gpl.so`, which shows them (KNOWN-ISSUES.md; the libmali
+  session's wrapper and find; the owner's word of 2027-01-01). After the
+  second test build. Castlevania with the driver's cache empty: 41.4 s on
+  plain libmali, 26.4 with the wrapper, 13.6 with both; on PanVK 8.9 -> 5.3.
+  On malisx2, the default, nothing changes (8.5 and 8.9 s, one run each).
+  Sonic Lost World ran 6.5 minutes at 60 with both. Not measured: Luigi's
+  Mansion 2's preload with both (41.9 s on plain libmali), and the 20 minutes
+  of loading states, which the wrapper passed, with the new core. Left: RetroArch
+  grows by 24-27 MB a minute when a state is loaded every minute, with or
+  without the wrapper, so in Azahar or in libmali.
+- arqGBA 2.8.1, AppleWin 2f7570f, Dolphin c0e9ed3, retrorun 2e2ca9f and
+  retroarch-next 4ae7354 (the upstream check of 2027-01-01, the owner: in
+  1.17). After the second test build; they build, and the next image is their
+  first run on the console. retroarch-next's 301 commits are mostly menus:
+  look at its menu's sizes (patch 09) there.
+- Dolphin keeps its shader cache (`dolphin/scripts/dolphin.sh`). The build
+  without a GUI never calls `UICommon::CreateDirectories`, and the folder for
+  the shaders is made by a `CreateDir` that does not make its parent: without
+  `~/.local/share/dolphin-emu/Cache` nothing was written, in either mode, and
+  a game's list of pipelines was lost at every exit. The launcher makes the
+  folder now. Soulcalibur II's demo (the panfrost session, 2027-01-01), stops
+  over 250 ms in the first 1300 frames without the folder and at the second
+  start with it: 3 and 2 on Arm's driver (the two longest 1183 + 967 ms and
+  1000 + 783), 5 and 2 on PanVK; the same frame rate, 528 KB on the card.
+  After the second test build.
 - malisx2 c787867 (6a31787 before): a draw whose viewport and scissor have
   no overlap draws nothing; it left a line of pixels. The malisx2 session's
   LTO build with the image's profile on the console, one run each: its
@@ -287,17 +313,6 @@ numbers):
   Not written, since Jak does not show the check's cost: the clamp in place
   of the branch (malisx2 f710e7d), and the mask of used vertices for stores
   (malisx2 c1ba8c9).
-- Dolphin keeps no shader cache of its own, in either mode: the build
-  without a GUI never calls `UICommon::CreateDirectories`, and the folder
-  for the shaders is made by a `CreateDir` that does not make its parent, so
-  without `~/.local/share/dolphin-emu/Cache` nothing is written, and the
-  console has no such folder. Mesa's cache holds the compiled shaders in the
-  panfrost mode; what is lost is Dolphin's list of the pipelines a game
-  uses. With the folder there, Soulcalibur II's demo on PanVK stopped for
-  over 250 ms twice in its first 1300 frames instead of five times (one pair
-  of runs, 2027-01-01). The fix would be `mkdir -p
-  "${DOLPHIN_EMU_USERPATH}Cache/Shaders"` in `dolphin/scripts/dolphin.sh`;
-  to be tried in the Mali mode first, the script is the same for both.
 - ARMSX2 on PanVK: about a hundred batches a frame in Jak's title screen
   with the extension on, and no game but Jak tried with it. ARMSX2 has a
   path of its own for PanVK on this GPU (the pass opened over the draw's
