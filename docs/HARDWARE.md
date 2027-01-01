@@ -487,7 +487,7 @@ is not the limit (RetroArch's two busiest threads at 34 % and 18 % of a
 core). The new picture is one job of 42.5 ms, and the time is in GLideN64's
 shader; with that shader rewritten, Mesa's uniform branches kept and
 RetroArch's copy thread the field runs at 58 (KNOWN-ISSUES.md, "The panfrost
-mode: Zelda in mupen64plus_next"; none of the three is in the image yet). The
+mode: Zelda in mupen64plus_next"; all three are taken for 1.17's fourth build). The
 NFS Underground port (about 450 draws a frame) holds its cap of 30 in both modes
 with the same 6.5-6.8 ms of CPU a frame inside the GL driver; the mode keeps
 the GPU busier.
