@@ -6723,8 +6723,9 @@ Mali mode is not concerned.
   shader, 46.1. The N64's own resolution gives 60.0 and a coarse picture
   (the job takes 10.9 ms), and the core option "inaccurate texture
   coordinates" 57.2 with texture coordinates less exact than the N64's.
-* **Not done.** The Mali mode with 1 and 3; a sleep with 3; the standalone
-  mupen64plus, which has the same shader.
+* **Not done.** The Mali mode with 1 and 3; a sleep with 3. The standalone
+  mupen64plus has the same shader and is left as it is: `n64.sh` has it draw
+  at the N64's own resolution.
 
 ## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — fixed in 1.17 by Mesa patch 0012 (2027-01-01), and Vulkan is Dolphin's preset in the mode
 
