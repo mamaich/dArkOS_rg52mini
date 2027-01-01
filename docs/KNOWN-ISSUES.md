@@ -6717,33 +6717,38 @@ Mali mode is not concerned.
   starts games with performance): 45.9 to 46.8, 45.9, 51.4 and 51.8, 57.9.
   With the thread two frames ahead 56.6, 58.3 and 58.4, and with Mesa's queue
   a frame longer besides 58.8 to 59.7. Air Boarder 64 keeps its 50 in each.
+
+  The table's runs had the image's core with the shader's text changed in
+  place. The core built whole by the recipe, on 1.17-20270101193910
+  (2027-01-02, performance): panfrost 45.8 as the image has it, 51.6 with 1
+  and 2, 57.0 with 3 as well; Mali 55.2 and 57.9 with 1.
 * **Change 3 elsewhere.** Crazy Taxi in the flycast core, panfrost, old and
   new in turn: 59.1, 58.5, 59.4, 58.9, so it costs about half a frame a
   second there. In the Mali mode RetroArch says `go2: deferred copies off`;
   SNES 60.1 and 60.0, Crazy Taxi 43.1 and 43.4, the menu and the pause as
   before. A game went on at 60 after a deep sleep in the panfrost mode, with
-  the right picture. ES's menu with 2, standing: 60, the same picture to the
-  pixel. Turning the carousel was not measured: the script's press lasted
-  20 ms at most (next point).
+  the right picture. ES's menu with 2: 60 standing and while the
+  carousel turns; 36 whole frames taken from the scanout buffers during the
+  turning with each Mesa, 20 of them from all three buffers, show no stripe
+  and no torn picture. The 32-bit RetroArch with 3 and the 32-bit Mesa with
+  2, Zelda in parallel_n64: 60, as before, with the right picture.
 * **From a button to the picture** on the panel (snes9x, the 240p Test
-  Suite's menu, always the same step of the cursor, a press written to the
-  pad's event node, means of 9 to 13 presses): the image 74 and 80 ms, one
-  frame ahead 66 and 67, two frames ahead 88. Rough: about half of the
-  presses of every run got no answer and are not in the mean. The joystick
-  driver lets a written press go within 20 ms (TODO.md, "Presses from a
-  script have to be written again while held"), and the game looks once a
-  frame. To be repeated with the press written again every 2 ms. An earlier table here (112 to 156 ms) depended on where
-  the cursor stood and is withdrawn.
+  Suite's menu, always the same step of the cursor, 24 presses a run, the
+  press written to the pad's event node again every 2 ms, since the driver
+  lets it go within 20; TODO.md, "Presses from a script have to be written
+  again while held"). Means in ms, before a deep sleep and after it: the
+  image 90 and 85, 81 and 97; change 3, one frame ahead, 70 and 70, 66 and
+  70. So the thread does not cost time here, and a sleep changes nothing.
+  Earlier numbers of that day (112 to 170 ms) came from a meter that lost
+  half of the presses and depended on where the cursor stood.
 * **What it is not** (frames a second in the same place): `glReadPixels`
   into a buffer done by the GPU, 46.4 (the scene reads nothing back); change
   3 alone, 44.8; a longer queue in Mesa alone, 46.0; no depth written by the
   shader, 46.1. The N64's own resolution gives 60.0 and a coarse picture
   (the job takes 10.9 ms), and the core option "inaccurate texture
   coordinates" 57.2 with texture coordinates less exact than the N64's.
-* **Not done.** The 32-bit RetroArch with 3 and the 32-bit Mesa with 2 have
-  not been run. The time from a button to the picture after a sleep: one run
-  with the withdrawn meter gave 75 ms before and 170 after, to be repeated
-  with the image's RetroArch beside it. The standalone mupen64plus has the
+* **Not done.** HDMI in the mode with these changes, and with 3 a core that
+  changes its picture's size in a game. The standalone mupen64plus has the
   same shader and is left as it is: `n64.sh` has it draw at the N64's own
   resolution.
 

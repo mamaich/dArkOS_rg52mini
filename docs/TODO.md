@@ -308,9 +308,8 @@ numbers):
 - Zelda in mupen64plus_next at 48 frames a second against 55 in the Mali
   mode: it is GLideN64's shader, one job of 42.5 ms. Three changes bring it
   to 58, and were run in both modes (KNOWN-ISSUES.md, "The panfrost mode:
-  Zelda in mupen64plus_next"). Left: the core as the recipe builds it on the
-  console, the 32-bit RetroArch and Mesa, and the time from a button to the
-  picture after a sleep.
+  Zelda in mupen64plus_next"). Left: HDMI in the mode with them, and with
+  RetroArch's patches a core that changes its picture's size in a game.
 - Dolphin on PanVK is the mode's preset from 1.17 on
   (`panfrost/mesa-patches/0012` ended the page fault; HARDWARE.md, "In
   1.17", has the games). Left: a run over HDMI in the mode, and a Wii game.
