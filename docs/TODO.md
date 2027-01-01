@@ -27,7 +27,10 @@ update from 1.15, a card written from the image. Since v1.16:
   standalone flycast on Vulkan in the mode. A card that has been in the mode
   has 1.16's preset for flycast, OpenGL, saved as its own: the hook
   `1.17-flycast-panfrost-vulkan.sh` drops that one value and the next switch
-  takes the new preset (seen on the owner's card).
+  takes the new preset (seen on the owner's card). After that build: a ninth
+  patch of Mesa, `0012`, which ends the GPU page faults Dolphin left on
+  PanVK (run on the console on the build's library with it added;
+  KNOWN-ISSUES.md).
 
 - Azahar compiles on every core while the disk shader cache loads
   (`azahar-patch-078`): the pipeline and shader workers have spare threads
@@ -276,17 +279,19 @@ numbers):
   40 ms, in 11 jobs. Look at what those jobs are (`PAN_MESA_DEBUG=perf`), at
   the tiles reloaded between them, and at the core's frame buffer options.
   KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next".
-- Dolphin on PanVK: the page fault once in a run is the read before the
-  vertex stream buffer's start that malisx2 had (KNOWN-ISSUES.md). The fix
-  is `panfrost/mesa-patches/not-applied/0012`, built and not run. One run of
-  the ND Demo on Vulkan with it: no panfrost line in the kernel log, the
-  picture right (Dolphin's ubershaders too: malisx2 saw the same address
-  with them and did not go back to it); then Jak in ARMSX2 for its frame
-  rate (its vertex shaders read a storage buffer too, and the check is a
-  branch for each load; malisx2's f710e7d clamps instead), and the patch
-  goes one folder up. With the log clean, Dolphin's preset in the mode could
-  be Vulkan: 39.8 and 31.6 frames a second in the ND Demo against 25.7 on
-  OpenGL, or 29.6 with SDL2's thread.
+- Dolphin on PanVK: the page fault once in a run, the read before the vertex
+  stream buffer's start that malisx2 had, is fixed by
+  `panfrost/mesa-patches/0012`, run on 2027-01-01 (KNOWN-ISSUES.md). Left:
+  Dolphin's preset in the mode. On Vulkan the ND Demo gives 35-37 frames a
+  second against 27.0 on OpenGL in the same build, but with 1.17's Mesa
+  nothing else of the GameCube has been run on PanVK. Run games on both
+  backends at the same place (Metroid Prime was malisx2's control), with an
+  empty shader cache too, and look at the kernel log; then `GFXBackend` for
+  the mode in darkos-gpu-settings, and the update hook that drops a saved
+  1.16 preset, as `ota/hooks/1.17-flycast-panfrost-vulkan.sh` does for
+  flycast. Not written, since Jak does not show the check's cost: the clamp
+  in place of the branch (malisx2 f710e7d), and the mask of used vertices
+  for stores (malisx2 c1ba8c9).
 - ARMSX2 on PanVK: about a hundred batches a frame in Jak's title screen
   with the extension on, and no game but Jak tried with it. ARMSX2 has a
   path of its own for PanVK on this GPU (the pass opened over the draw's

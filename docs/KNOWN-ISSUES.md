@@ -6681,15 +6681,16 @@ Mali mode is not concerned.
   frame buffers; `PAN_MESA_DEBUG=perf` names the flushes and reloads) and
   whether fewer would do. TODO.md.
 
-## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — the cause found, a fix written and not yet run; Dolphin's preset in the mode is OpenGL
+## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — fixed in 1.17 by Mesa patch 0012 (2027-01-01); Dolphin's preset in the mode is still OpenGL
 
 * **What.** The ND Demo on PanVK: once in a run, some 35 seconds after the
   start, three to six lines `Unhandled Page fault in AS0 at VA 0x...1FFFF0`
   and half a second later `gpu sched timeout, js=1`. The demo goes on. In
   1.16 a hundred and more faults at other addresses came with them in some
-  runs; 1.17's Mesa leaves only this burst. Dolphin's OpenGL backend leaves
-  none, and it is what the image sets in the mode; the fault is met only by
-  choosing Vulkan in Dolphin's settings there.
+  runs; 1.17's patches `0004` to `0011` left only this burst, and `0012`
+  takes it away. Dolphin's OpenGL backend leaves none, and it is what the
+  image sets in the mode; the fault was met only by choosing Vulkan in
+  Dolphin's settings there.
 * **Why.** It is the fault malisx2 had with the same demo on 2026-10-26
   (TODO.md, "Dolphin on malisx2: why it did not start"), in another driver.
   PanVK has no geometry shaders on this GPU, so Dolphin widens lines and
@@ -6708,19 +6709,32 @@ Mali mode is not concerned.
   buffer: the address in the log. ARM's driver does not get this path from
   Dolphin. Read in Dolphin's and Mesa's sources; the address and the demo
   are the evidence.
-* **The fix**, written and built, not run on the console: on the job manager
+* **The fix** (`panfrost/mesa-patches/0012`, in 1.17): on the job manager
   GPUs PanVK compiles a vertex shader as if robust storage buffer access had
   been asked for, so such a read gives zero. It is what malisx2 80994d9
-  does. ARMSX2 is open to the same thing: its line expansion reads the
+  does. `pan_jm_vs_checked_ssbo=false` (drirc or the environment) switches
+  it off. ARMSX2 is open to the same thing: its line expansion reads the
   vertex before too, and with malisx2 Persona 4 lost the device that way
   once ARMSX2's vertex buffer had started from its beginning again (the
   malisx2 session, 2027-01-01; no such fault was seen on PanVK in the runs
-  of Jak). The cost, by malisx2's numbers: each checked load is behind a
-  branch, and ARMSX2's sprite vertex shader grew from 1488 to 2752 bytes,
-  with Jak and God of War inside the noise; malisx2 later clamps the offset
-  instead of branching (its f710e7d), which is a second step here. Not
-  covered, there or here: a store by a vertex no index names. The patch is
-  `panfrost/mesa-patches/not-applied/0012-panvk-jm-vertex-shader-checked-ssbo.patch`,
-  where the build does not take it; `pan_jm_vs_checked_ssbo=false` switches
-  it off. To be moved one folder up once a run of the demo on Vulkan has
-  left the kernel log clean and the other emulators have been looked at.
+  of Jak). Not covered, there or here: a store by a vertex no index names.
+* **The run** (2027-01-01; the test build 1.17-20270101082521, kernel #96;
+  the build's library with this patch added, bound over the build's own for
+  each start; frames a second over 15 s). The ND Demo on Vulkan with the
+  check, two runs: no panfrost line in the kernel log, 35.4 and 36.7. The
+  same library with the check switched off, two runs: four page faults at
+  0x11C1FFFF0 and the timeout in each, 41.7 and 28.7. The runs differ among
+  themselves by more than the two settings do, so the check's cost is not
+  seen; the picture is the same with and without it. With Dolphin's
+  ubershaders (`ShaderCompilationMode = 1`) and the check: no line either,
+  at 11.7 frames a second, which is what ubershaders cost on this GPU (the
+  fragment slot 79 % busy). Jak's title screen in ARMSX2, 100 s after the
+  start: 13.1 and 14.0 with the check, 13.1 and 12.5 without, no kernel line
+  in any of the four. A checked load is behind a branch (with its own check
+  malisx2 saw ARMSX2's sprite vertex shader grow from 1488 to 2752 bytes,
+  and later clamped the offset instead, its f710e7d); Jak does not show it,
+  so the clamp was not written here.
+* **What is left.** Dolphin's preset in the mode is still OpenGL (27.0 in
+  the same build's own check). With 1.17's Mesa only this demo has been run
+  on PanVK, and a preset wants games: TODO.md, "What the round of 2027-01-01
+  left".

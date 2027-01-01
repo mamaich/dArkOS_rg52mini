@@ -6,9 +6,9 @@ Dolphin does this. Where there are no geometry shaders it widens lines in the ve
 
 On PAN_ARCH < 9 a vertex shader is now compiled as if robust storage buffer access had been asked for: nir_address_format_64bit_bounded_global and the passes that go with it. Other stages are as they were. pan_jm_vs_checked_ssbo=false (drirc or environment) goes back; the switch is in the hash of the pipeline state, since it is compiled into the shader.
 
-For Mesa 26.3.3. Not upstream.
+Run on the RG52 Mini on 2027-01-01, this patch on top of the image's series (two tiler heaps there, so the address is 0x11C1FFFF0): the ND Demo on Vulkan left no line in the kernel log in two runs with the check, and four page faults and the timeout in each of two runs of the same library with pan_jm_vs_checked_ssbo=false; the picture is the same. ARMSX2, whose vertex shaders find their vertices in a storage buffer too, does not show the check in its frame rate: Jak and Daxter's title screen gave 13.1 and 14.0 frames a second with it and 13.1 and 12.5 without.
 
-Not applied: build_panfrost-mesa.sh takes panfrost/mesa-patches/*.patch, and this one is kept beside them until it has run on the console. It goes on top of 0011.
+For Mesa 26.3.3. Not upstream.
 
 diff --git a/src/panfrost/vulkan/panvk_drirc_gen.py b/src/panfrost/vulkan/panvk_drirc_gen.py
 index 5b0aaff..547706a 100644

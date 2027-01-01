@@ -436,10 +436,14 @@ stands:
 Vulkan in the mode went from under half of ARM's driver's speed to most of
 it ("PanVK's draws" and "Rasterization-order attachment access" below).
 Standalone flycast is set to Vulkan in the mode again. Dolphin stays on
-OpenGL there: on PanVK it still leaves GPU page faults and a job timeout in
-every run. PPSSPP stays on OpenGL, which holds full speed with a third of
-the GPU. Dolphin's and ARMSX2's tests are bound by the emulator's own
-threads and move from run to run, as the pairs show; take them as a range.
+OpenGL there for now. The GPU page faults and the job timeout it left on
+PanVK in every run are gone with patch `0012` ("Dolphin's GPU faults on
+PanVK" below), and with it the ND Demo gave 35.4 and 36.7 on Vulkan in the
+test build of 1.17 against 27.0 on OpenGL; but with 1.17's Mesa only this
+demo has been run on PanVK (TODO.md). PPSSPP stays on OpenGL, which holds
+full speed with a third of the GPU. Dolphin's and ARMSX2's tests are bound
+by the emulator's own threads and move from run to run, as the pairs show;
+take them as a range.
 
 The OpenGL rows are with 1.16's SDL2. With 1.17's ("A frame's way to the
 screen" below; measured on 1.16's Mesa) flycast on OpenGL gives 42.1 and
@@ -576,18 +580,27 @@ They are in because the series was measured as a whole: the right picture in
 five emulators (flycast, Dolphin, Azahar, ARMSX2, PPSSPP 2) and no new line
 in the kernel log.
 
-Dolphin's GPU faults on PanVK ("PanVK's job submission" above): with 1.17's
-Mesa the hundred and more faults at other addresses are gone (187 lines in a
-run of 1.16's library, 4 to 7 in the runs of 1.17's). What stays is one
-burst in every run, some 35 seconds after the start: three to six page
-faults at one address and, half a second later, the timeout of a job on the
-vertex and tiler slot. The address is 0x1141FFFF0 with one tiler heap and
-0x11C1FFFF0 with two: 4 GiB less 16 bytes above a buffer that starts on a 2
-MiB boundary. It is Dolphin's vertex shader for lines reading one vertex
-before the start of its vertex stream buffer, for a vertex number that no
-index names and a Mali shades all the same; KNOWN-ISSUES.md, "The panfrost
-mode: Dolphin on Vulkan leaves GPU page faults", has the whole of it and the
-fix that waits for a run. Dolphin keeps its OpenGL preset until then.
+Dolphin's GPU faults on PanVK ("PanVK's job submission" above; `0012`,
+1.17): with patches up to `0011` the hundred and more faults at other
+addresses are gone (187 lines in a run of 1.16's library, 4 to 7 in the runs
+of the patched one). What stayed was one burst in every run, some 35 seconds
+after the start: three to six page faults at one address and, half a second
+later, the timeout of a job on the vertex and tiler slot. The address is
+0x1141FFFF0 with one tiler heap and 0x11C1FFFF0 with two: 4 GiB less 16
+bytes above a buffer that starts on a 2 MiB boundary. It is Dolphin's vertex
+shader for lines reading one vertex before the start of its vertex stream
+buffer, for a vertex number that no index names and a Mali shades all the
+same (KNOWN-ISSUES.md, "The panfrost mode: Dolphin on Vulkan leaves GPU page
+faults", has the whole of it). `0012` (`pan_jm_vs_checked_ssbo`): on this
+kind of GPU PanVK compiles a vertex shader with its storage buffer accesses
+checked against the buffer's bounds, as it does when robust buffer access is
+asked for, and that read gives zero. On the test build of 1.17 (2027-01-01)
+the demo left no line in the kernel log in two runs with the check (35.4 and
+36.7 frames a second) and the burst in each of two runs of the same library
+with the check switched off (41.7 and 28.7); the picture is the same.
+ARMSX2's line expansion reads the vertex before in the same way, and Jak's
+title screen does not show the check: 13.1 and 14.0 with it, 13.1 and 12.5
+without.
 
 **Rasterization-order attachment access** (`0011`; 1.17). ARMSX2 blends in
 its shaders, so a draw reads what the pass has drawn so far. With
