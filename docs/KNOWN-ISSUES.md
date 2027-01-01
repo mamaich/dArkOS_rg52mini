@@ -6681,7 +6681,7 @@ Mali mode is not concerned.
   frame buffers; `PAN_MESA_DEBUG=perf` names the flushes and reloads) and
   whether fewer would do. TODO.md.
 
-## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — not fixed; Dolphin's preset in the mode is OpenGL
+## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — the cause found, a fix written and not yet run; Dolphin's preset in the mode is OpenGL
 
 * **What.** The ND Demo on PanVK: once in a run, some 35 seconds after the
   start, three to six lines `Unhandled Page fault in AS0 at VA 0x...1FFFF0`
@@ -6690,26 +6690,37 @@ Mali mode is not concerned.
   runs; 1.17's Mesa leaves only this burst. Dolphin's OpenGL backend leaves
   none, and it is what the image sets in the mode; the fault is met only by
   choosing Vulkan in Dolphin's settings there.
-* **Why** is not known. The address is 4 GiB less 16 bytes above a buffer
-  that starts on a 2 MiB boundary: a buffer's address with an offset of
-  minus 16 added to it as an unsigned 32-bit number, which is how a shader's
-  read from a storage buffer is addressed when the program did not ask for
-  bounds checks. docs/HARDWARE.md, "PanVK's draws".
-* **A lead, read in Dolphin's source and not tried.** PanVK has no geometry
-  shaders on this GPU, so Dolphin widens lines and points in the vertex
-  shader (`UseVSForLinePointExpand`), which there reads the vertices out of
-  its vertex stream buffer bound as a storage buffer. For a line it also
-  reads the line's other end, `input_buffer[vertex_id - 1]` for the two
-  corners numbered 2 and 3 of a vertex. Only corners 0 and 1 of a line's
-  first vertex are in the index list, but a Mali shades every vertex number
-  between the lowest and the highest index, 2 and 3 as well. When a line's
-  first vertex is the first one of the stream buffer, that read is one
-  vertex, 16 bytes for a position and a colour, before the buffer's start.
-  The stream buffer is 48 MiB and starts again from its beginning once 32
-  MiB have gone through it, which would make this about one fault in a run
-  of a minute. ARM's driver has geometry shaders, so Dolphin does not take
-  this path there. PanVK addresses such a read as the buffer's 64-bit
-  address plus a 32-bit offset with no check
+* **Why.** It is the fault malisx2 had with the same demo on 2026-10-26
+  (TODO.md, "Dolphin on malisx2: why it did not start"), in another driver.
+  PanVK has no geometry shaders on this GPU, so Dolphin widens lines and
+  points in the vertex shader (`UseVSForLinePointExpand`), with its vertex
+  stream buffer bound as a storage buffer. For a line the shader also reads
+  the line's other end, `input_buffer[vertex_id - 1]` for the two corners
+  numbered 2 and 3 of a vertex. Only corners 0 and 1 of a line's first
+  vertex are in the index list, but a Mali's vertex job shades every vertex
+  number between the lowest and the highest index. When a line's first
+  vertex is the first one of the stream buffer, as it is in the demo's first
+  draw (so the malisx2 session found then), that read is one vertex (16
+  bytes, a position and a colour) before the buffer's start. PanVK addresses
+  a storage buffer as its 64-bit address plus a 32-bit offset with no check
   (`nir_address_format_64bit_global_32bit_offset`) unless the program asked
-  for robust buffer access. Whether Dolphin's OpenGL backend takes the same
-  path on Mesa was not looked at; it leaves no fault.
+  for robust buffer access, so the read lands 4 GiB less 16 bytes above the
+  buffer: the address in the log. ARM's driver does not get this path from
+  Dolphin. Read in Dolphin's and Mesa's sources; the address and the demo
+  are the evidence.
+* **The fix**, written and built, not run on the console: on the job manager
+  GPUs PanVK compiles a vertex shader as if robust storage buffer access had
+  been asked for, so such a read gives zero. It is what malisx2 80994d9
+  does. ARMSX2 is open to the same thing: its line expansion reads the
+  vertex before too, and with malisx2 Persona 4 lost the device that way
+  once ARMSX2's vertex buffer had started from its beginning again (the
+  malisx2 session, 2027-01-01; no such fault was seen on PanVK in the runs
+  of Jak). The cost, by malisx2's numbers: each checked load is behind a
+  branch, and ARMSX2's sprite vertex shader grew from 1488 to 2752 bytes,
+  with Jak and God of War inside the noise; malisx2 later clamps the offset
+  instead of branching (its f710e7d), which is a second step here. Not
+  covered, there or here: a store by a vertex no index names. The patch is
+  `panfrost/mesa-patches/not-applied/0012-panvk-jm-vertex-shader-checked-ssbo.patch`,
+  where the build does not take it; `pan_jm_vs_checked_ssbo=false` switches
+  it off. To be moved one folder up once a run of the demo on Vulkan has
+  left the kernel log clean and the other emulators have been looked at.

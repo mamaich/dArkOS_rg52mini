@@ -1,0 +1,139 @@
+panvk/jm: a vertex shader's storage buffer accesses are bounds-checked
+
+A vertex job of the job manager shades every vertex number between the lowest and the highest index of a draw, those no index names as well. A shader that finds its data in a storage buffer by gl_VertexIndex is then run for vertices the application never drew and reads what it did not mean to. Without robust buffer access PanVK addresses a storage buffer as its 64-bit address plus a 32-bit offset with no check, so a read before the buffer's start is a read 4 GiB less a few bytes above it: a GPU page fault, and a job that sits on the slot until the scheduler's timeout.
+
+Dolphin does this. Where there are no geometry shaders it widens lines in the vertex shader (UseVSForLinePointExpand), with the vertex stream buffer bound as a storage buffer, and reads a line's other end as input_buffer[vertex_id - 1] for the corners numbered 2 and 3 of a vertex. Only corners 0 and 1 of a line's first vertex are in the index list. On the RG52 Mini (Mali-G52, kernel 5.10 panfrost) the ND Demo left, once in every run, three to six "Unhandled Page fault in AS0 at VA 0x1141FFFF0" and a "gpu sched timeout, js=1": the stream buffer's start plus 0xfffffff0, one vertex of 16 bytes before it. malisx2, which has no geometry shaders on this GPU either, met the same fault at the same place and checks such reads since its commit 80994d9.
+
+On PAN_ARCH < 9 a vertex shader is now compiled as if robust storage buffer access had been asked for: nir_address_format_64bit_bounded_global and the passes that go with it. Other stages are as they were. pan_jm_vs_checked_ssbo=false (drirc or environment) goes back; the switch is in the hash of the pipeline state, since it is compiled into the shader.
+
+For Mesa 26.3.3. Not upstream.
+
+Not applied: build_panfrost-mesa.sh takes panfrost/mesa-patches/*.patch, and this one is kept beside them until it has run on the console. It goes on top of 0011.
+
+diff --git a/src/panfrost/vulkan/panvk_drirc_gen.py b/src/panfrost/vulkan/panvk_drirc_gen.py
+index 5b0aaff..547706a 100644
+--- a/src/panfrost/vulkan/panvk_drirc_gen.py
++++ b/src/panfrost/vulkan/panvk_drirc_gen.py
+@@ -36,6 +36,14 @@ def declare_options():
+           "Enable fragmentStoresAndAtomics and vertexPipelineStoresAndAtomics on any "
+           "architecture. (This may not work reliably and is for debug purposes only!)",
+           c_name="force_enable_shader_atomics"),
++        B("pan_jm_vs_checked_ssbo", True,
++          "On the job manager GPUs, check a vertex shader's storage buffer "
++          "accesses against the buffer's bounds also when the application did "
++          "not ask for robust buffer access. A vertex job shades every vertex "
++          "number between a draw's lowest and highest index, those no index "
++          "names as well, and a shader that finds its data by gl_VertexIndex "
++          "then reads where the application never meant it to.",
++          c_name="jm_vs_checked_ssbo"),
+     ]
+ 
+     debug_options = []
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index d03de4b..3d1fe06 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -404,6 +404,46 @@ panvk_buffer_ssbo_addr_format(VkPipelineRobustnessBufferBehaviorEXT robustness)
+    }
+ }
+ 
++/* A vertex job of the job manager shades every vertex number between the
++ * lowest and the highest index of a draw, those no index names as well. A
++ * shader that finds its data in a storage buffer by gl_VertexIndex is then
++ * run for vertices the application never drew, and reads what it did not
++ * mean to: Dolphin, which widens lines in the vertex shader where there are
++ * no geometry shaders, reads input_buffer[vertex_id - 1] for a line's other
++ * end, which for such a vertex at the start of its stream buffer is before
++ * the buffer. Unchecked, that is the buffer's address plus an offset of
++ * 0xfffffff0: a GPU page fault and a job that times out. So on those GPUs a
++ * vertex shader's storage buffer accesses are checked against the buffer's
++ * bounds whatever the pipeline asked for. pan_jm_vs_checked_ssbo=false goes
++ * back. */
++static bool
++panvk_vs_checks_ssbo(UNUSED const struct vk_physical_device *vk_pdev,
++                     UNUSED mesa_shader_stage stage)
++{
++#if PAN_ARCH < 9
++   const struct panvk_instance *instance =
++      to_panvk_instance(vk_pdev->instance);
++
++   return stage == MESA_SHADER_VERTEX &&
++          instance->drirc.misc.jm_vs_checked_ssbo;
++#else
++   return false;
++#endif
++}
++
++static VkPipelineRobustnessBufferBehaviorEXT
++panvk_ssbo_robustness(const struct vk_physical_device *vk_pdev,
++                      mesa_shader_stage stage,
++                      const struct vk_pipeline_robustness_state *rs)
++{
++   if (rs->storage_buffers ==
++          VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DISABLED_EXT &&
++       panvk_vs_checks_ssbo(vk_pdev, stage))
++      return VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_ROBUST_BUFFER_ACCESS_EXT;
++
++   return rs->storage_buffers;
++}
++
+ static const nir_shader_compiler_options *
+ panvk_get_nir_options(UNUSED struct vk_physical_device *vk_pdev,
+                       mesa_shader_stage stage,
+@@ -413,13 +453,14 @@ panvk_get_nir_options(UNUSED struct vk_physical_device *vk_pdev,
+ }
+ 
+ static struct spirv_to_nir_options
+-panvk_get_spirv_options(UNUSED struct vk_physical_device *vk_pdev,
+-                        UNUSED mesa_shader_stage stage,
++panvk_get_spirv_options(struct vk_physical_device *vk_pdev,
++                        mesa_shader_stage stage,
+                         const struct vk_pipeline_robustness_state *rs)
+ {
+    return (struct spirv_to_nir_options){
+       .ubo_addr_format = panvk_buffer_ubo_addr_format(rs->uniform_buffers),
+-      .ssbo_addr_format = panvk_buffer_ssbo_addr_format(rs->storage_buffers),
++      .ssbo_addr_format = panvk_buffer_ssbo_addr_format(
++         panvk_ssbo_robustness(vk_pdev, stage, rs)),
+       .phys_ssbo_addr_format = nir_address_format_64bit_global,
+       .shared_addr_format = nir_address_format_32bit_offset,
+       .min_ubo_alignment = 16,
+@@ -522,6 +563,11 @@ panvk_hash_state(struct vk_physical_device *device,
+    struct mesa_blake3 blake3_ctx;
+    _mesa_blake3_init(&blake3_ctx);
+ 
++   /* Compiled into a vertex shader: see panvk_vs_checks_ssbo(). */
++   const bool vs_checks_ssbo =
++      panvk_vs_checks_ssbo(device, MESA_SHADER_VERTEX);
++   _mesa_blake3_update(&blake3_ctx, &vs_checks_ssbo, sizeof(vs_checks_ssbo));
++
+    if (state != NULL) {
+       /* This doesn't impact the shader compile but it does go in the
+        * panvk_shader and gets [de]serialized along with the binary so
+@@ -1428,10 +1474,15 @@ panvk_compile_shader(struct panvk_device *dev,
+    if (shader == NULL)
+       return panvk_error(dev, VK_ERROR_OUT_OF_HOST_MEMORY);
+ 
++   /* See panvk_vs_checks_ssbo(). */
++   struct vk_pipeline_robustness_state robustness = *info->robustness;
++   robustness.storage_buffers =
++      panvk_ssbo_robustness(dev->vk.physical, info->stage, info->robustness);
++
+    nir_variable_mode robust_modes = 0;
+-   if (info->robustness->uniform_buffers != VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DISABLED_EXT)
++   if (robustness.uniform_buffers != VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DISABLED_EXT)
+       robust_modes |= nir_var_mem_ubo;
+-   if (info->robustness->storage_buffers != VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DISABLED_EXT)
++   if (robustness.storage_buffers != VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DISABLED_EXT)
+       robust_modes |= nir_var_mem_ssbo;
+ 
+    struct pan_compile_inputs inputs = {
+@@ -1456,7 +1507,7 @@ panvk_compile_shader(struct panvk_device *dev,
+             clone_nir ? nir_shader_clone(NULL, info->nir) : info->nir;
+ 
+          panvk_lower_nir(dev, nir, info->set_layout_count,
+-                         info->set_layouts, info->robustness,
++                         info->set_layouts, &robustness,
+                          state, &shader->desc_info, false);
+ 
+ #if PAN_ARCH >= 10 && PAN_ARCH < 14

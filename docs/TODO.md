@@ -257,16 +257,17 @@ numbers):
   40 ms, in 11 jobs. Look at what those jobs are (`PAN_MESA_DEBUG=perf`), at
   the tiles reloaded between them, and at the core's frame buffer options.
   KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next".
-- Dolphin on PanVK: the read 16 bytes before a buffer's start, once in a run
-  (KNOWN-ISSUES.md has a lead: the vertex shader that widens lines reads the
-  vertex before the first one of the stream buffer). To confirm it in one
-  run: a PanVK that takes storage buffer reads as bounds-checked whatever
-  the program asked (`nir_address_format_64bit_bounded_global`), or a
-  Dolphin whose `dolphin_primitive_expand_data` does not go below vertex 0.
-  If the fault is gone, the second is the fix, a line of `dolphinsa-patch`.
-  With it fixed, Dolphin's preset in the mode could be Vulkan: 39.8 and 31.6
-  frames a second in the ND Demo against 25.7 on OpenGL, or 29.6 with SDL2's
-  thread.
+- Dolphin on PanVK: the page fault once in a run is the read before the
+  vertex stream buffer's start that malisx2 had (KNOWN-ISSUES.md). The fix
+  is `panfrost/mesa-patches/not-applied/0012`, built and not run. One run of
+  the ND Demo on Vulkan with it: no panfrost line in the kernel log, the
+  picture right (Dolphin's ubershaders too: malisx2 saw the same address
+  with them and did not go back to it); then Jak in ARMSX2 for its frame
+  rate (its vertex shaders read a storage buffer too, and the check is a
+  branch for each load; malisx2's f710e7d clamps instead), and the patch
+  goes one folder up. With the log clean, Dolphin's preset in the mode could
+  be Vulkan: 39.8 and 31.6 frames a second in the ND Demo against 25.7 on
+  OpenGL, or 29.6 with SDL2's thread.
 - ARMSX2 on PanVK: about a hundred batches a frame in Jak's title screen
   with the extension on, and no game but Jak tried with it. ARMSX2 has a
   path of its own for PanVK on this GPU (the pass opened over the draw's
