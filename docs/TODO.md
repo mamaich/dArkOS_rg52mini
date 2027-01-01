@@ -4,9 +4,21 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.17
 
-**Where 1.17 stands** (2027-01-01; VERSION says 1.17). A first test build,
-1.17-20270101012734, was made from fa3c864 and has not run on a console; the
-first three points below came after it and are in the second. Since v1.16:
+**Where 1.17 stands** (2027-01-01; VERSION says 1.17). The second test build,
+1.17-20270101082521, has everything below and was checked on the owner's
+console on 2027-01-01: the update from 1.16 in the Mali mode (the files' sums,
+both new hooks, no ordering cycle, no failed unit), then one short run of each
+of 14 games in the Mali mode and 13 in the panfrost mode, as ES starts them.
+No crash and no kernel error. Frames a second, Mali and panfrost: Crazy Taxi
+56.9 and 52.5, Dolphin's ND Demo 47.4 and 27.0 (OpenGL there), Jak's title
+demo 13.3 and 9.8, Zelda in mupen64plus_next 55.7 and 46.1, and the same in
+both for DraStic, Azahar (Super Mario 3D Land), PPSSPP, the 32-bit N64 and PS1
+cores, Saturn, Mega Drive and Mina. In the panfrost mode ES's carousel showed
+no tiles to a webcam, and a game went on at 60 after a deep sleep. A screen
+grab by kmsgrab can show a black wedge or a seam in either mode, in 1.15 too:
+it reads a buffer the game already draws into; the panel showed none of it.
+Not checked: HDMI in the panfrost mode with the new kernel and SDL2, the
+update from 1.15, a card written from the image. Since v1.16:
 
 - The panfrost mode's fixes (the panfrost session, 2027-01-01; HARDWARE.md
   has the numbers): the kernel's RGA and display drivers wait for the GPU
@@ -15,10 +27,7 @@ first three points below came after it and are in the second. Since v1.16:
   standalone flycast on Vulkan in the mode. A card that has been in the mode
   has 1.16's preset for flycast, OpenGL, saved as its own: the hook
   `1.17-flycast-panfrost-vulkan.sh` drops that one value and the next switch
-  takes the new preset (tried off the console only, on made-up states with
-  the tool itself). The Mesa measured on the console had one more commit
-  than this series; the image's own build is still to be run there, and the
-  Mali mode with the new SDL2 once more.
+  takes the new preset (seen on the owner's card).
 
 - Azahar compiles on every core while the disk shader cache loads
   (`azahar-patch-078`): the pipeline and shader workers have spare threads
