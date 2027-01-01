@@ -6691,5 +6691,21 @@ Mali mode is not concerned.
   none, and it is what the image sets in the mode; the fault is met only by
   choosing Vulkan in Dolphin's settings there.
 * **Why** is not known. The address is 4 GiB less 16 bytes above a buffer
-  that starts on a 2 MiB boundary: a read 16 bytes before a buffer's start.
-  docs/HARDWARE.md, "PanVK's draws".
+  that starts on a 2 MiB boundary: a buffer's address with an offset of
+  minus 16 added to it as an unsigned 32-bit number, which is how a shader's
+  read from a storage buffer is addressed when the program did not ask for
+  bounds checks. docs/HARDWARE.md, "PanVK's draws".
+* **A lead, read in Dolphin's source and not tried.** PanVK has no geometry
+  shaders on this GPU, so Dolphin widens lines and points in the vertex
+  shader (`UseVSForLinePointExpand`), which there reads the vertices out of
+  its vertex stream buffer bound as a storage buffer. For a line it also
+  reads the line's other end, `input_buffer[vertex_id - 1]` for the two
+  corners numbered 2 and 3 of a vertex. Only corners 0 and 1 of a line's
+  first vertex are in the index list, but a Mali shades every vertex number
+  between the lowest and the highest index, 2 and 3 as well. When a line's
+  first vertex is the first one of the stream buffer, that read is one
+  vertex, 16 bytes for a position and a colour, before the buffer's start.
+  The stream buffer is 48 MiB and starts again from its beginning once 32
+  MiB have gone through it, which would make this about one fault in a run
+  of a minute. ARM's driver has geometry shaders, and Dolphin's OpenGL
+  backend has no such path on Mesa's GL 3.1.
