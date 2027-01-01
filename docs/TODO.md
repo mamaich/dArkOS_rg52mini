@@ -4,8 +4,26 @@ A working list, not a roadmap. Ordered by what a build would answer soonest.
 
 ## For 1.17
 
-**Where 1.17 stands** (2026-12-31; VERSION says 1.17). In master since
-v1.16, none of it in a build yet:
+**Where 1.17 stands** (2027-01-01; VERSION says 1.17). A first test build,
+1.17-20270101012734, was made from fa3c864 and has not run on a console; the
+first two points below came after it, and the panfrost mode's fixes (a torn
+picture, a slow Vulkan) are still being made and measured. In master since
+v1.16:
+
+- Azahar compiles on every core while the disk shader cache loads
+  (`azahar-patch-078`): the pipeline and shader workers have spare threads
+  that take work only until the game starts, then two compile, as before.
+  Measured by the libmali session on the console, Arm's driver. Castlevania,
+  612 pipelines: with the driver's cache empty the preload takes 45.6 and
+  46.7 s against 57.7 and 59.3; with it full 0.12 s against 0.16, and the
+  same frame rate in the game (59.4 and 59.0 fps against 59.4 and 59.1).
+  Super Mario 3D Land with the cache empty: 2689 pipelines in 44.3 s, then
+  59.9 fps, the picture right (the old core was not timed on it). Not tried
+  with malisx2.
+- malisx2 c787867 (6a31787 before): a draw whose viewport and scissor have
+  no overlap draws nothing; it left a line of pixels. The malisx2 session's
+  LTO build with the image's profile on the console, one run each: its
+  tests pass, no GPU fault, Castlevania 58.0 fps, God of War 24.7.
 
 - What the review before 1.16 left (KNOWN-ISSUES.md, "Found in the review
   before 1.16 and left as they are"), fixed: PPSSPP 2.0.2's backend when its

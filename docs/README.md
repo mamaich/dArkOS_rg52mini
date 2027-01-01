@@ -1273,6 +1273,11 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   version: those made by 1.15 and 1.16 do not load** (KNOWN-ISSUES.md).
 - Mesa's shader cache in the panfrost mode is limited to 256 MB (512 in
   1.16).
+- Azahar: a game's first preload of its shaders takes about a fifth less
+  time (`azahar-patch-078`: every core compiles until the game starts;
+  Castlevania 46 s against 58 on Arm's driver).
+- malisx2 c787867: a draw with an empty area no longer leaves a line of
+  pixels.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini

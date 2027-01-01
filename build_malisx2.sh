@@ -146,7 +146,12 @@
 # Castlevania, -0.6% in Luigi's Mansion 2, the same fps (the malisx2 session's
 # A/B, a plain release build of this code; GPU faults 0). This profile; a new
 # shader cache ID, so the shaders compile once more. Back: 88607f1 without
-# the setting.
+# the setting; c787867 (2026-12-31, the malisx2 session's; the same Mesa): a
+# draw whose viewport and scissor have no overlap draws nothing (it left a
+# line of pixels: the scissor box of the Viewport descriptor is inclusive;
+# 40 of 96 cases of its sctest wrong before, none after). Its LTO build with
+# this profile on the console, 2027-01-01, one run each: no GPU fault, no
+# kbase job error, Castlevania 58.0 fps, God of War 24.7.
 # and the work on the driver itself has its own notes and session
 # (T:\Dump\RG52Mini\dArkOS\malisx2\README.md on the owner's PC).
 #
@@ -172,7 +177,7 @@ fi
 MALISX2_REMOTE="https://github.com/mamaich/malisx2-rg52mini"
 # Pinned: a newer commit is a deliberate update (profile retrained, or the
 # functions it changed lose their profile data).
-MALISX2_COMMIT="6a3178721433c36ecee262aab0d07c0131cd7b16"
+MALISX2_COMMIT="c787867ce2ccee599052d1e56115c43aee76603d"
 MALISX2_SRC="Arkbuild/home/ark/malisx2"
 MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # Profile for clang's profile-guided optimisation: trained by the malisx2
