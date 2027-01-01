@@ -6722,14 +6722,17 @@ Mali mode is not concerned.
   second there. In the Mali mode RetroArch says `go2: deferred copies off`;
   SNES 60.1 and 60.0, Crazy Taxi 43.1 and 43.4, the menu and the pause as
   before. A game went on at 60 after a deep sleep in the panfrost mode, with
-  the right picture. ES's menu with 2: 60 while it scrolls, the same picture
-  to the pixel.
+  the right picture. ES's menu with 2, standing: 60, the same picture to the
+  pixel. Turning the carousel was not measured: the script's press lasted
+  20 ms at most (next point).
 * **From a button to the picture** on the panel (snes9x, the 240p Test
   Suite's menu, always the same step of the cursor, a press written to the
   pad's event node, means of 9 to 13 presses): the image 74 and 80 ms, one
   frame ahead 66 and 67, two frames ahead 88. Rough: about half of the
-  presses of every run got no answer within 300 ms and are not in the mean,
-  why is not known. An earlier table here (112 to 156 ms) depended on where
+  presses of every run got no answer and are not in the mean. The joystick
+  driver lets a written press go within 20 ms (TODO.md, "Presses from a
+  script have to be written again while held"), and the game looks once a
+  frame. To be repeated with the press written again every 2 ms. An earlier table here (112 to 156 ms) depended on where
   the cursor stood and is withdrawn.
 * **What it is not** (frames a second in the same place): `glReadPixels`
   into a buffer done by the GPU, 46.4 (the scene reads nothing back); change
