@@ -6723,6 +6723,11 @@ Mali mode is not concerned.
   shader, 46.1. The N64's own resolution gives 60.0 and a coarse picture
   (the job takes 10.9 ms), and the core option "inaccurate texture
   coordinates" 57.2 with texture coordinates less exact than the N64's.
+* **The governors.** Every number here is with ondemand, which the console's
+  `GlobalPerformanceGovernor` was set to; the image's default is
+  performance. The GPU read 900 MHz at the end of all but one of the windows
+  (800 there), the CPU's and the memory's clocks were not recorded. To be
+  repeated with performance before any of the three is taken.
 * **Not done.** The Mali mode with 1 and 3; a sleep with 3. The standalone
   mupen64plus has the same shader and is left as it is: `n64.sh` has it draw
   at the N64's own resolution.
