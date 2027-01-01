@@ -44,8 +44,13 @@ For the fourth test build, in master after the third:
   Found and measured by the libmali session, Arm's driver, Super Mario 3D
   Land: twelve loads took the driver's memory from 193 to 248 MB and the
   images from 126 to 1227, now about 194 MB and 127-141; three saves 126 to
-  390 images, now 125. The pause of a save is the same 1.6 s. malisx2 leaked
-  the same way with the old core; the new one was not measured on it.
+  390 images, now 125. The pause of a save is the same 1.6 s. On
+  the third build (2027-01-02, one run each, a load every 18 s), 24 loads on
+  Arm's driver with the wrapper: 193.5 MB and 127 images at the third and at
+  the last, what malloc has in use 356 -> 360 MB; RSS after `malloc_trim`
+  grew by 21 MB, which looks like the heap's fragmentation. Nine loads on
+  malisx2, which leaked the same way with the old core: 127 images, the
+  driver's pages the same from the second load to the last.
 - mupen64plus-nx and parallel-n64 compile on all the cores: the recipes gave
   make `-lto`, which it reads as `-l 0`, a load limit that leaves one job at
   a time.
@@ -88,8 +93,7 @@ Since v1.16:
   Mansion 2's preload with both (41.9 s on plain libmali), and the 20 minutes
   of loading states, which the wrapper passed, with the new core. RetroArch
   grew by 24-27 MB a minute when a state was loaded every minute, with or
-  without the wrapper: the surface cache's leak, `080` above. Some growth of
-  the process is left with it; the libmali session looks at it.
+  without the wrapper: the surface cache's leak, `080` above.
 - arqGBA 2.8.1, AppleWin 2f7570f, Dolphin c0e9ed3, retrorun 2e2ca9f and
   retroarch-next 4ae7354 (the upstream check of 2027-01-01, the owner: in
   1.17). In the third test build, each run there in both modes but for
