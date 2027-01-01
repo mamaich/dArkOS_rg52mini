@@ -24,9 +24,17 @@ fi
 # range is found on the CPU with NEON instead of by a job on the GPU; Azahar's indices come from
 # the CPU (GPU cycles a frame -1.3% in Castlevania, -0.6% in Luigi's Mansion 2, the same fps).
 # Not for every program: a draw whose indices the GPU writes could be skipped or get a stale range.
+# With MALI the core gets Arm's driver through libmali_gpl.so (vk-driver-select/mali_gpl.c): it shows
+# Azahar the pipeline libraries libmali has but does not list, and a first start compiles its shaders
+# in about half the time. Only with Arm's kernel driver (/dev/mali0): libvulkan_darkos.so takes a
+# library's path as it is, and in the panfrost GPU mode "mali" has to stay "mali" for it to load PanVK.
+mali_gpl=/usr/lib/aarch64-linux-gnu/libmali_gpl.so
 case "$*" in
   *cores/azahar_libretro.so*)
     export DARKOS_VULKAN="${DARKOS_VULKAN:-malisx2}"
+    if [ "$DARKOS_VULKAN" = mali ] && [ -e /dev/mali0 ] && [ -r "$mali_gpl" ]; then
+      DARKOS_VULKAN="$mali_gpl"
+    fi
     export MALISX2_V7_UBO_PUSH_VS="${MALISX2_V7_UBO_PUSH_VS:-64}"
     export MALISX2_V7_GPU_INDEX_RANGE="${MALISX2_V7_GPU_INDEX_RANGE:-0}" ;;
 esac

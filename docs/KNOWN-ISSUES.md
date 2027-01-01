@@ -3208,7 +3208,22 @@ an emulator's adapter list would not work, so:
   `malisx2`, or a driver library's path), a line `<program> = <driver>` in
   `/etc/darkos/vulkan.conf` (the program by its executable), that file's
   `default`, mali. A driver that does not load falls back to mali, with a line
-  on stderr; `DARKOS_VULKAN_DEBUG=1` reports every choice.
+  on stderr; `DARKOS_VULKAN_DEBUG=1` reports every choice. A library's path is
+  taken as it is, also in the panfrost GPU mode, where `mali` and `malisx2`
+  both mean PanVK: whoever turns one of the names into a path checks for
+  `/dev/mali0` first.
+- **libmali_gpl.so** (1.17; `vk-driver-select/mali_gpl.c`, from the libmali
+  session) is such a path: libmali with `VK_EXT_graphics_pipeline_library`
+  shown to Azahar. libmali has the extension but does not list it on the G52,
+  and without it the same shaders are compiled again for every pipeline.
+  RetroArch's start script takes it for the 3DS core when the driver is Arm's
+  (VULKAN DRIVER at MALI; the default there is malisx2, which does not offer
+  the extension). One kind of part the driver links wrongly, blending with the
+  blend constants (the GPU reads address 0, device lost, in Super Mario 3D
+  Land): the wrapper refuses it and Azahar builds such a pipeline whole, with
+  one "Pipeline library part ... failed: PipelineCompileRequired" in the log.
+  It acts only for a program that calls itself "Azahar"; `MALI_GPL=0` turns it
+  off, `MALI_GPL_DEBUG=1` says what it did.
 - **ES, EMULATOR SETTINGS > a system > VULKAN DRIVER**: AUTO, MALI, MALISX2
   (`es-0002-vulkan-driver-choice.patch`), kept as `<system>.vulkan` like the
   governor. ES launches the system's games with `DARKOS_VULKAN` set to the
