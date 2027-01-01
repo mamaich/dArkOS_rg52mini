@@ -352,11 +352,13 @@ glvnd's entry libraries from Debian's packages, all with that directory as
 their RPATH, so that they find each other and nothing else finds them. No
 LLVM is needed at run time. Debian's own Mesa 25.0.7, which the image has
 as a dependency, is no use here: it has no GLES 1, so ES aborts, and it
-picks tiler bins that make a draw of 131072 triangles time out. Three
-patches of ours (`panfrost/mesa-patches`). `0001`: PanVK found no display,
-because the GPU's DRM node has no connectors on this board, and is given the
-display controller's. `0002` is "PanVK's job submission" below, `0003`
-"panfrost's BO cache". Mesa's own
+picks tiler bins that make a draw of 131072 triangles time out. Eleven
+patches of ours (`panfrost/mesa-patches`), three of them in 1.16. `0001`:
+PanVK found no display, because the GPU's DRM node has no connectors on this
+board, and is given the display controller's. `0002` is "PanVK's job
+submission" below, `0003` "panfrost's BO cache"; `0004`-`0011` came in 1.17:
+"PanVK's draws", "Rasterization-order attachment access" and "The OpenGL
+driver's small changes" below. Mesa's own
 shader cache (`~/.cache/mesa_shader_cache*`) is limited to 256 MB at build
 time (512 MB in 1.16; the owner's call of 2026-12-31, when two days of
 tests of every emulator had filled 55 MB). A cache above the limit is
@@ -411,6 +413,51 @@ programs in the mode, and no OpenCL: the blob's file is under the stand-in.
   from malisx2's tree, ran every test above at the baseline's numbers
   (the owner's question of 2026-12-30): what holds PanVK back on this GPU
   is not the shaders.
+
+**In 1.17** the Vulkan numbers above no longer hold, and the OpenGL line
+needs a word. Measured on the owner's console on 2027-01-01 with 1.17's
+kernel (its RGA waits for the GPU: "A frame's way to the screen" below),
+frames a second over 15 s at the frame limit, one run each where one number
+stands:
+
+| | ARM's driver | the mode, 1.16's Mesa | the mode, 1.17's Mesa |
+|---|---|---|---|
+| flycast, Crazy Taxi, Vulkan | 57.7 (2026-12-30) | 26.7 | 52.8 |
+| flycast, Crazy Taxi, OpenGL | 39.6 | 37.4 | 38.8 |
+| Dolphin, ND Demo, Vulkan | 47.2 (2026-12-30) | 16.4 | 39.8 and 31.6 |
+| Dolphin, ND Demo, OpenGL | 26.4 (2026-12-30) | 25.6 | 25.7 |
+| Azahar, Super Mario 3D Land | 60.0 | 45.4 | 60.0 |
+| ARMSX2, Jak and Daxter's title screen | 17.5 and 12.3 (malisx2) | 7.7 | 13.3 |
+| PPSSPP 2, Vulkan, the limit off | 350 % (2026-12-30) | 152 % | 354 % |
+| PPSSPP 2, OpenGL, the limit off | | 198 % | 198 % |
+| mupen64plus_next, Zelda: Ocarina of Time | 59.7 | 45.9 | 45.9 |
+| the NFS Underground port, in a race | 30.0, the GPU 46 % busy | 30.0, 66 % | 30.0, 65 % |
+
+Vulkan in the mode went from under half of ARM's driver's speed to most of
+it ("PanVK's draws" and "Rasterization-order attachment access" below).
+Standalone flycast is set to Vulkan in the mode again. Dolphin stays on
+OpenGL there: on PanVK it still leaves GPU page faults and a job timeout in
+every run. PPSSPP stays on OpenGL, which holds full speed with a third of
+the GPU. Dolphin's and ARMSX2's tests are bound by the emulator's own
+threads and move from run to run, as the pairs show; take them as a range.
+
+The OpenGL rows are with 1.16's SDL2. With 1.17's ("A frame's way to the
+screen" below; measured on 1.16's Mesa) flycast on OpenGL gives 42.1 and
+Dolphin 29.6.
+
+"GLES is as fast or a little faster" was measured with the frame limit off
+in light scenes. At the limit a heavy scene is slower in the mode: Zelda's
+field holds 59.7 on ARM's driver and 45.9 here, with 1.16's Mesa and with
+1.17's, so the game runs at three quarters of its speed. One frame in three
+is a new picture there (40 of 120 in the copy check), and 45 is three frames
+in four refreshes: the frame with the new picture takes two refreshes. The
+GPU's fragment slot is busy 62 % of the time with 170 jobs a second, some
+40 ms and 11 jobs for a new picture and its two repeats. The CPU is not the
+limit (RetroArch's two busiest threads at 34 % and 18 % of a core). What in
+those 40 ms could be saved was not looked into (TODO.md). The NFS
+Underground port (about 450 draws a frame) holds its cap of 30 in both modes
+with the same 6.5-6.8 ms of CPU a frame inside the GL driver; the mode keeps
+the GPU busier.
 
 **PanVK's job submission** (`panfrost/mesa-patches/0002`). A profile of
 ARMSX2 in the mode had its render thread at 100 % of a core, two thirds of
@@ -492,6 +539,136 @@ rate is the same within what can be measured. The short set of games ran
 on the patched library with the frame rates of before and a clean kernel
 log.
 
+**PanVK's draws** (`panfrost/mesa-patches/0004`, `0008`, `0010`; 1.17). The
+module's counters for the GPU's two job slots
+(`/sys/module/panfrost/parameters/js_ns` and `js_jobs`) showed where PanVK's
+time went: in flycast and Dolphin the vertex and tiler slot was busy 70 % and
+84 % of the time and the fragment slot 22 % and 15 %, the two taking turns.
+Three things, each with a switch (a drirc option; the same name in the
+environment works):
+
+- For an indexed draw this hardware wants the lowest and the highest index
+  before the vertices are shaded, and PanVK ran a compute job for each such
+  draw to find them, on the slot the vertex and tiler jobs need. `0004`
+  (`pan_cpu_index_bounds`) finds them on the CPU while the draw is
+  recorded, with a NEON scan, when the index buffer is mapped, the GPU
+  cannot write it and the command buffer is submitted once; other draws go
+  the old way. Most of the gain is here: with this one off, flycast is back
+  at 25.7 and Dolphin at 16.5, the vertex and tiler slot 73 % and 84 % busy
+  against 12 % and 23 % with everything on.
+- A draw's descriptors were copied into its tables by one more compute job
+  for each draw that changed them. `0008` (`pan_cpu_desc_copy`) copies them
+  on the CPU while the command buffer is recorded.
+- The kernel starts a job when the jobs before it that named any of its
+  buffers are done, and a batch's vertex and tiler chain named what its
+  fragment job names, so the GPU's two slots took turns. `0010`
+  (`pan_jm_overlap`): a second tiler heap, taken in turn with the first, and
+  a chain that reads nothing a fragment job writes names its heap alone, so
+  it runs beside the fragment job of the batch before. A chain that comes
+  after a fragment shader that wrote memory waits as it did.
+
+The frame rates are under "In 1.17" above. Dolphin with `0008` or `0010`
+switched off alone gave 34.6 and 29.1, inside the spread of its two runs with
+everything on (39.8 and 31.6), so its frame rate does not show those two on
+their own; the counters show `0008` (the vertex and tiler slot busy 6.6 ms a
+frame without it, 5.7-5.8 with). flycast shows neither (53.3, 53.1, 52.8).
+They are in because the series was measured as a whole: the right picture in
+five emulators (flycast, Dolphin, Azahar, ARMSX2, PPSSPP 2) and no new line
+in the kernel log.
+
+Dolphin's GPU faults on PanVK ("PanVK's job submission" above): with 1.17's
+Mesa the hundred and more faults at other addresses are gone (187 lines in a
+run of 1.16's library, 4 to 7 in the runs of 1.17's). What stays is one
+burst in every run, some 35 seconds after the start, with the demo running:
+three to six page faults at one address and, half a second later, the
+timeout of a job on the vertex and tiler slot. The address is 0x1141FFFF0
+with one tiler heap and 0x11C1FFFF0 with two: it moves with what is
+allocated before it, and it is 4 GiB less 16 bytes above a buffer that
+starts on a 2 MiB boundary. So something reads 16 bytes before the start of
+a buffer, with the offset taken as an unsigned 32-bit number. Which job does
+was not found, and Dolphin keeps its OpenGL preset for it.
+
+**Rasterization-order attachment access** (`0011`; 1.17). ARMSX2 blends in
+its shaders, so a draw reads what the pass has drawn so far. With
+`VK_EXT_rasterization_order_attachment_access` it reads the tile buffer.
+Without, it samples its render target as a texture and puts a barrier before
+each such draw, and a barrier inside a pass ends PanVK's batch: one more
+fragment job each time, with the tiles stored and loaded again. Mesa
+advertised the extension for its newer architectures only. On the G52 the
+order is the hardware's own (a read of the tile waits until the fragment is
+the oldest of its pixel, and Mesa's compiler already asks for that wait);
+the patch does with the pipeline's flags what the newer path does, and
+advertises the extension (`pan_jm_roaa=false` takes it away). Jak and
+Daxter's title screen: 9.1 frames a second without it and 13.3 with, the
+same library and the same picture; ARMSX2's log says `ROAA=yes
+fbfetch=yes(in-tile)`. The malisx2 session pointed at the missing extension.
+ARMSX2's render thread is still the busiest one in that scene, 63 % of its
+time in ARMSX2's own code and 21 % in PanVK, with about a hundred batches a
+frame (2632 jobs a second); what is left of the distance to malisx2 is
+there. No other PS2 game was tried with the extension on.
+
+**The OpenGL driver's small changes** (`0005`-`0007`, `0009`; 1.17). `0005`:
+panfrost's own search for a draw's index range uses the NEON scan of `0004`.
+`0007`: the varying linkage panfrost keeps for a vertex shader was used with
+whatever fragment shader came next; with other inputs the draw got another
+shader's varying descriptors. The inputs' layout is kept with the linkage and
+compared (the Zenith project describes the fault for the RK3326; no wrong
+picture was seen here). `0006` and `0009` let Mesa's glthread work on
+panfrost and carry the index range of `glDrawRangeElements` through it;
+glthread stays off unless `mesa_glthread=true` is set, and nothing in the
+image sets it. Measured, 1.16's Mesa against 1.17's: flycast on OpenGL 37.4
+and 38.8, Dolphin 25.6 and 25.7, Zelda 45.9 and 45.9; with glthread on 39.6,
+26.5 and 45.9. Tried and left out: the two-slots change of `0010` for the
+OpenGL driver, ours and the one the Peel-3DS project carries (flycast 38.8
+with ours, 38.0 with theirs, 38.8 with neither; Dolphin 25.7, 25.9, 25.7).
+In the OpenGL programs tried the vertex and tiler slot is busy 2-15 % of the
+time, so there is little to put beside the fragment jobs.
+
+**A frame's way to the screen** (1.17). The panel is portrait, so every
+frame is turned by the RGA from the buffer the GPU draws into to the one the
+display shows, and the copy is made right after `eglSwapBuffers`. ARM's
+driver has drawn the frame by then. Mesa has only queued it, and in 1.16 the
+copy caught the GPU in the middle: a picture in tiles, some new, some old,
+some black (KNOWN-ISSUES.md, "The panfrost mode: the picture came in
+tiles"). Two things keep it whole in 1.17.
+
+- The kernel (kernel_rk3562 d139b7cfd). panfrost leaves the job's fence in
+  the reservation object of every buffer the job writes; the RGA driver
+  waits for it before it reads a dma-buf, and the display driver before it
+  shows a framebuffer. It is there for every program that copies a frame
+  right after the swap: RetroArch, PPSSPP 2 on SDL3 (those two were
+  checked), retrorun, Kodi, a program with an SDL2 of its own. With ARM's
+  driver there is no such fence and nothing waits.
+- SDL2 (`sdl2-patch-0009`). The kernel's wait holds the program inside the
+  copy while the GPU draws. With Mesa, SDL's KMSDRM driver hands the frame
+  to a thread that waits for the GPU (the buffer's dma-buf polls readable
+  when the job is done), copies and flips; the swap returns once the frame
+  before is on the screen. `SDL_KMSDRM_PRESENT_THREAD=0` is the old path,
+  `SDL_KMSDRM_PRESENT_STATS=1` prints the waits. On 1.17's kernel, the
+  image's SDL2 against this one: flycast on OpenGL 37.4 and 42.1, Dolphin
+  on OpenGL 25.6 and 29.6. ES on it went through a deep sleep and went on.
+  The same library in the Mali mode, where the thread is not used: DraStic
+  60, Mina the Hollower 59.9, Crazy Taxi 56.9.
+
+The check was a preloaded library that makes each copy twice, as asked and
+again after the GPU is done, and compares the two. 1.16's kernel and SDL2: a
+torn copy for nearly every moving frame of ES's carousel and for 116-120 of
+120 in Crazy Taxi. With SDL2's thread: none of about 700. On 1.17's kernel
+without the thread, RetroArch asked for 40 copies of 120 while the GPU still
+drew and PPSSPP 2 for 120 of 120, and none came out torn.
+
+Tried and not in the image, because with the kernel's wait they gave nothing
+that could be measured: the same thread for SDL3 (PPSSPP 2 at its 30 frames
+either way) and for RetroArch's libgo2 (Zelda 45.9 without it, 45.1 and 45.7
+with it two frames and one frame ahead). One more thing was seen there:
+libgo2 fills the whole scanout buffer with the background colour before
+every copy, a second pass of the RGA over the screen for each frame. Filling
+only when the frame goes somewhere else than the last one in that buffer
+took the RGA's time for a frame from 5.2 to 3.5 ms and Zelda from 45.0 to
+46.5; it was not run in the Mali mode. The three patches are kept where the
+recipes do not take them: `sdl3/not-applied/` here, `patches/not-applied/`
+in rk3562_core_builds.
+
 **The emulators' settings** (`darkos-gpu-settings`, the owner's idea of
 2026-12-30). A few settings belong to a driver stack: the backend an
 emulator draws with, first of all. `darkos-gpu-mode boot` runs
@@ -502,9 +679,11 @@ the ones saved when the mode was last left, or the image's preset for a key
 never saved. So each mode starts with the settings chosen for it, what the
 user changes in a mode is there again after a switch away and back, and
 the rest of every file (controls, resolution, language) is one for both.
-The table in 1.16: PPSSPP's `GraphicsBackend` (both builds' inis, on every
-card), standalone flycast's `pvr.rend` and Dolphin's `GFXBackend`, OpenGL in
-the panfrost mode. A file the tool sees for the first time is taken as holding
+The table: PPSSPP's `GraphicsBackend` (both builds' inis, on every card),
+standalone flycast's `pvr.rend` and Dolphin's `GFXBackend`. The presets for
+the panfrost mode were OpenGL for all three in 1.16; from 1.17 flycast's is
+Vulkan ("In 1.17" above: 52.8 frames a second against 38.8 on OpenGL, one
+game). A file the tool sees for the first time is taken as holding
 the Mali mode's values; one made as a copy of a file it knows is told to it,
 `darkos-gpu-settings copied <from> <to>` (1.17: PPSSPP's launcher, which
 makes `ppsspp.ini.sdl2` from `ppsspp.ini.sdl` at the first start of 2.0.2),

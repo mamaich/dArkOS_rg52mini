@@ -243,11 +243,48 @@ Open:
   gl4es whose test uses a surfaceless context, and the image's gl4es in
   place of a port's own in the mode; or an SDL that gives desktop OpenGL
   by default in the mode and no gl4es at all, as ROCKNIX has it.
-- PanVK further: after `mesa-patches/0002` ARMSX2's render thread is at a
-  fifth of a core and Dolphin's waits for the GPU's vertex and tiler slot;
-  what is left is in how PanVK draws (an indirect-draw compute job for each
-  draw), not in the shaders. A panfrost backend for malisx2 would be a
-  project of its own; neither is planned.
+- PanVK further: done in 1.17 (`mesa-patches/0004`-`0011`; HARDWARE.md,
+  "PanVK's draws" and "Rasterization-order attachment access"): the compute
+  job for each draw is gone, the two job slots run side by side, and ARMSX2
+  reads the tile. A panfrost backend for malisx2 would be a project of its
+  own and is not planned.
+
+What the round of 2027-01-01 left (the panfrost session; HARDWARE.md has the
+numbers):
+
+- Zelda in mupen64plus_next at 46 frames a second against 60 in the Mali
+  mode: a new picture and its two repeats keep the fragment slot busy for
+  40 ms, in 11 jobs. Look at what those jobs are (`PAN_MESA_DEBUG=perf`), at
+  the tiles reloaded between them, and at the core's frame buffer options.
+  KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next".
+- Dolphin on PanVK: the read 16 bytes before a buffer's start, once in a
+  run (KNOWN-ISSUES.md). With it found, Dolphin's preset in the mode could
+  be Vulkan: 39.8 and 31.6 frames a second in the ND Demo against 25.7 on
+  OpenGL, or 29.6 with SDL2's thread.
+- ARMSX2 on PanVK: about a hundred batches a frame in Jak's title screen
+  with the extension on, and no game but Jak tried with it. ARMSX2 has a
+  path of its own for PanVK on this GPU (the pass opened over the draw's
+  area only, and opened again when a draw reaches outside); the malisx2
+  session's note says which lines. Count the passes that path adds before
+  anything is changed.
+- glthread for single programs by a drirc profile: flycast on OpenGL 38.8
+  and 39.6, Dolphin 25.7 and 26.5. Small, and the min/max index cache is not
+  guarded against the application's thread; not set anywhere.
+- RetroArch's libgo2: the background fill only when the frame moves (RGA
+  5.2 -> 3.5 ms a frame, Zelda 45.0 -> 46.5 in the mode). In
+  rk3562_core_builds, `patches/not-applied/`, on top of the copy thread's
+  patch; it would save the same pass in the Mali mode and was not run
+  there. Worth making on its own, without the thread, and trying in both
+  modes.
+- SDL3's copy thread (`sdl3/not-applied/`): the port of SDL2's, run with
+  PPSSPP 2 only, which holds its 30 frames without it. To be tried where
+  an SDL3 program on OpenGL is short of frames in the mode.
+- Not checked with 1.17's kernel and SDL2: a TV on HDMI in the mode, the
+  32-bit SDL2 (the 32-bit RetroArch), a sleep from inside a game that
+  draws through SDL2's thread (ES on it slept and woke).
+- flycast's Vulkan preset in the mode rests on one game, Crazy Taxi. A
+  second Dreamcast game on Vulkan in the mode, with an eye on the picture,
+  is worth the minutes.
 
 The two mupen64plus_next faults the trial ran into were not the driver's:
 docs/KNOWN-ISSUES.md, "RetroArch with mupen64plus_next could outlive a

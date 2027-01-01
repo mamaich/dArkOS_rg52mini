@@ -6227,10 +6227,15 @@ with the open driver and Mesa (docs/HARDWARE.md, "The panfrost mode"). It
 is there for real desktop OpenGL; it is not a faster mode, and until
 switched back:
 
-- everything that draws with Vulkan is slower, by two to three times in
-  the heavier emulators (GameCube, PS2, 3DS): Mesa's Vulkan driver for this
-  GPU is experimental. PPSSPP and standalone flycast are set to OpenGL in
-  the mode for that reason, and back to what they were in the Mali mode;
+- what draws with Vulkan is slower: in 1.16 by two to three times in the
+  heavier emulators (GameCube, PS2, 3DS), from 1.17 by up to a third
+  (docs/HARDWARE.md, "In 1.17"). Mesa's Vulkan driver for this GPU is
+  experimental. PPSSPP and Dolphin are set to OpenGL in the mode for that
+  reason (in 1.16 standalone flycast too), and back to what they were in
+  the Mali mode;
+- a heavy scene of an OpenGL emulator can be slower as well: Zelda in
+  mupen64plus_next holds 60 frames a second in the Mali mode and about 46
+  here ("The panfrost mode: Zelda in mupen64plus_next" below);
 - there is no malisx2 and no VULKAN DRIVER entry in EMULATOR SETTINGS: one
   Vulkan driver, Mesa's. The choice saved for each system is kept and
   holds again in the Mali mode;
@@ -6629,3 +6634,62 @@ Mali mode is not concerned.
   game and 4 in an N64 game, 24 of 24 slept; in 4 of them a job was still
   on the hardware, each gone after one wait of 2 ms. No failed unit, no
   panfrost error in the kernel log, the game going on after each wake.
+
+## The panfrost mode: the picture came in tiles (2026-12-31) — in 1.16, fixed in 1.17
+
+* **What.** In the panfrost mode a moving picture came to the screen in
+  pieces: some tiles of the new frame, some of an older one, some black.
+  EmulationStation's carousel while it turns, black squares in Crazy Taxi
+  in flycast. A still picture was whole. The Mali mode is not concerned.
+* **Why.** The panel is portrait, and every frame is turned by the RGA from
+  the buffer the GPU draws into to the one the display shows. The copy is
+  made right after `eglSwapBuffers`. ARM's driver has drawn the frame by
+  then; Mesa has only queued it, and the GPU, which draws tile by tile, was
+  caught in the middle.
+* **Now.** The kernel (kernel_rk3562 d139b7cfd): panfrost leaves its job's
+  fence on every buffer the job writes, the RGA driver waits for it before
+  it reads a buffer and the display driver before it shows one. SDL2
+  (`sdl2-patch-0009`): with Mesa a thread waits for the GPU, copies and
+  flips, so the program is not held while the GPU draws. docs/HARDWARE.md,
+  "A frame's way to the screen".
+* **Tried** on the owner's console with a preloaded library that makes each
+  copy a second time after the GPU is done and compares. 1.16: a torn copy
+  for nearly every moving frame of the carousel and for 116-120 of 120 in
+  Crazy Taxi. SDL2's thread on 1.16's kernel: none of about 700. 1.17's
+  kernel without the thread (RetroArch, PPSSPP 2): none of 120 in each run,
+  though 40 and 120 of them were asked for while the GPU still drew. Not
+  tried: a TV on HDMI (nothing is turned there, and the display driver's
+  wait is what would hold), the 32-bit SDL2.
+
+## The panfrost mode: Zelda in mupen64plus_next at 46 frames a second, 60 in the Mali mode (2027-01-01) — not fixed
+
+* **What.** Zelda: Ocarina of Time in mupen64plus_next, the field after the
+  start: 59.7 frames a second on ARM's driver, 45.9 in the panfrost mode,
+  with 1.16's Mesa and with 1.17's. The game runs at three quarters of its
+  speed. HARDWARE.md's "GLES is as fast or a little faster" was measured
+  with the frame limit off in light scenes and does not hold for a scene
+  like this one.
+* **Why**, as far as it was followed. One frame in three is a new picture
+  there, the other two repeat it. 45 is three frames in four refreshes: the
+  frame with the new picture takes two. The GPU's fragment slot is busy
+  62 % of the time with 170 jobs a second, which is some 40 ms and 11 jobs
+  for a new picture and its two repeats. The CPU is not the limit
+  (RetroArch's two busiest threads at 34 % and 18 % of a core), and nor is
+  the program's wait for the copy: RetroArch with a thread of its own for
+  the copy gives the same 45.
+* **Not done.** Finding what those jobs are (GLideN64's passes over its
+  frame buffers; `PAN_MESA_DEBUG=perf` names the flushes and reloads) and
+  whether fewer would do. TODO.md.
+
+## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — not fixed; Dolphin's preset in the mode is OpenGL
+
+* **What.** The ND Demo on PanVK: once in a run, some 35 seconds after the
+  start, three to six lines `Unhandled Page fault in AS0 at VA 0x...1FFFF0`
+  and half a second later `gpu sched timeout, js=1`. The demo goes on. In
+  1.16 a hundred and more faults at other addresses came with them in some
+  runs; 1.17's Mesa leaves only this burst. Dolphin's OpenGL backend leaves
+  none, and it is what the image sets in the mode; the fault is met only by
+  choosing Vulkan in Dolphin's settings there.
+* **Why** is not known. The address is 4 GiB less 16 bytes above a buffer
+  that starts on a 2 MiB boundary: a read 16 bytes before a buffer's start.
+  docs/HARDWARE.md, "PanVK's draws".

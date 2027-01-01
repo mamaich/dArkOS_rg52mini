@@ -1278,6 +1278,17 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   Castlevania 46 s against 58 on Arm's driver).
 - malisx2 c787867: a draw with an empty area no longer leaves a line of
   pixels.
+- The panfrost mode: the picture is whole. In 1.16 a moving picture came
+  in tiles (ES's carousel, black squares in some games): the screen copy
+  was made before the GPU had drawn the frame. The kernel's RGA and display
+  drivers now wait for the GPU, and SDL2 shows Mesa's frames from a thread
+  (HARDWARE.md, "A frame's way to the screen").
+- The panfrost mode: Vulkan is about twice as fast (eight more patches of
+  Mesa's PanVK and panfrost, HARDWARE.md, "In 1.17"): flycast 26.7 -> 52.8
+  frames a second in Crazy Taxi, Dolphin 16.4 -> 32-40, Azahar 45.4 -> 60.0
+  in Super Mario 3D Land, ARMSX2 7.7 -> 13.3 at Jak's title screen, PPSSPP 2
+  with the limit off 152 % -> 354 %. The standalone flycast is on Vulkan in
+  the mode again; PPSSPP and Dolphin stay on OpenGL there.
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini
