@@ -1,0 +1,106 @@
+glthread: pass on the index range of glDrawRangeElements[BaseVertex]
+
+With everything in buffer objects glthread sent glDrawRangeElements and glDrawRangeElementsBaseVertex on as a plain glDrawElements: the range was dropped. A driver that has no use for the range loses nothing. panfrost on a Mali with the job manager shades a draw's vertices before it sorts the triangles, so it has to know the lowest and the highest index of every indexed draw, and without the range it reads the indices back: from the buffer the application streams them into, which is write-combined memory. Dolphin's OpenGL backend says the range for that reason (our dolphinsa-patch-016, a quarter of its video thread), and under glthread it would be lost again, on the driver's thread this time.
+
+The call now goes through the command that was there for it and never used, with its range. MESA_GLTHREAD_KEEP_INDEX_RANGE=0 gives the old behaviour.
+
+Peel-3DS has a patch for the same thing (03-mesa26-glthread-keep-index-range); this one is written from glthread_draw.c.
+
+Measured with mesa_glthread=true as a whole, see the commit with the caps: flycast on OpenGL 38.8 -> 39.6, Dolphin on OpenGL 25.7 -> 26.5 on the RG52 Mini.
+
+For Mesa 26.3.3. Not upstream.
+
+diff --git a/src/mesa/main/glthread_draw.c b/src/mesa/main/glthread_draw.c
+index 97f1bb7..1298f3b 100644
+--- a/src/mesa/main/glthread_draw.c
++++ b/src/mesa/main/glthread_draw.c
+@@ -33,6 +33,7 @@
+ #include "main/glthread_marshal.h"
+ #include "dispatch.h"
+ #include "main/varray.h"
++#include "util/u_debug.h"
+ 
+ static inline unsigned
+ get_index_size(GLenum type)
+@@ -764,6 +765,40 @@ should_convert_to_begin_end(struct gl_context *ctx, unsigned count,
+           !(vao->NonZeroDivisorMask & vao->BufferEnabled); /* no instanced attribs */
+ }
+ 
++/* glDrawRangeElements and glDrawRangeElementsBaseVertex with everything in
++ * buffer objects: the call is passed on with its index range.
++ *
++ * It used to go on as a plain glDrawElements, which is the same draw to a
++ * driver that has no use for the range. One that shades the vertices of a draw
++ * before it sorts the triangles (panfrost on a Mali with the job manager) has
++ * to know the lowest and the highest index, and without the range reads the
++ * indices back to find them: from a buffer the application streams into,
++ * which is write-combined memory. The application that says the range keeps
++ * the driver from that, with glthread as without it.
++ */
++struct marshal_cmd_DrawRangeElementsBaseVertex
++{
++   struct marshal_cmd_base cmd_base;
++   GLenum8 mode;
++   GLindextype type;
++   GLsizei count;
++   GLint basevertex;
++   GLuint min_index;
++   GLuint max_index;
++   const GLvoid *indices;
++};
++
++static bool
++glthread_keeps_index_range(void)
++{
++   static int keep = -1;
++
++   if (unlikely(keep < 0))
++      keep = debug_get_bool_option("MESA_GLTHREAD_KEEP_INDEX_RANGE", true);
++
++   return keep;
++}
++
+ static ALWAYS_INLINE void
+ draw_elements(GLuint drawid, GLenum mode, GLsizei count, GLenum type,
+               const GLvoid *indices, GLsizei instance_count, GLint basevertex,
+@@ -819,7 +854,21 @@ draw_elements(GLuint drawid, GLenum mode, GLsizei count, GLenum type,
+          ctx->GLThread.ListMode ||              /* GL_INVALID_OPERATION */
+          mode >= 32 || !((1u << mode) & ctx->SupportedPrimMask) /* GL_INVALID_ENUM */
+          ))) {
+-      if (drawid == 0 && baseinstance == 0) {
++      if (index_bounds_valid && drawid == 0 && baseinstance == 0 &&
++          instance_count == 1 && min_index <= max_index &&
++          glthread_keeps_index_range()) {
++         int cmd_size = sizeof(struct marshal_cmd_DrawRangeElementsBaseVertex);
++         struct marshal_cmd_DrawRangeElementsBaseVertex *cmd =
++            _mesa_glthread_allocate_command(ctx, DISPATCH_CMD_DrawRangeElementsBaseVertex, cmd_size);
++
++         cmd->mode = MIN2(mode, 0xff); /* clamped to 0xff (invalid enum) */
++         cmd->type = encode_index_type(type);
++         cmd->count = count;
++         cmd->basevertex = basevertex;
++         cmd->min_index = min_index;
++         cmd->max_index = max_index;
++         cmd->indices = indices;
++      } else if (drawid == 0 && baseinstance == 0) {
+          if (instance_count == 1 && basevertex == 0) {
+             if ((count & 0xffff) == count && (uintptr_t)indices <= UINT16_MAX) {
+                /* Packed version of DrawElements: 16-bit count and 16-bit index offset,
+@@ -1900,8 +1949,15 @@ uint32_t
+ _mesa_unmarshal_DrawRangeElementsBaseVertex(struct gl_context *ctx,
+                                             const struct marshal_cmd_DrawRangeElementsBaseVertex *cmd)
+ {
+-   UNREACHABLE("should never end up here");
+-   return 0;
++   const GLenum mode = cmd->mode;
++   const GLsizei count = cmd->count;
++   const GLenum type = _mesa_decode_index_type(cmd->type);
++   const GLvoid *indices = cmd->indices;
++
++   CALL_DrawRangeElementsBaseVertex(ctx->Dispatch.Current,
++                                    (mode, cmd->min_index, cmd->max_index,
++                                     count, type, indices, cmd->basevertex));
++   return align(sizeof(*cmd), 8) / 8;
+ }
+ 
+ uint32_t

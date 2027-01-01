@@ -1,0 +1,59 @@
+panfrost: the cached varying linkage is for one fragment shader's inputs
+
+vs->linkage was reused for whatever fragment shader came next with the same vertex shader; with a different input layout the draw got another shader's varying descriptors. The layout of the fragment shader's inputs is kept with the linkage and compared. (The fault is described by the Zenith project for RK3326; the fix here is written for 26.3.3.)
+
+For Mesa 26.3.3. Not upstream.
+
+diff --git a/src/gallium/drivers/panfrost/pan_cmdstream.c b/src/gallium/drivers/panfrost/pan_cmdstream.c
+index 926aa09..7e67e69 100644
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -2868,6 +2868,23 @@ panfrost_bi_emit_varying_descriptor(struct panfrost_batch *batch,
+    bool prelink =
+       (point_coord_mask == 0) && !vs->info.separable && !fs->info.separable;
+ 
++   /* ...for the fragment shader inputs the descriptors kept on the vertex
++    * shader were made for. The same vertex shader is also drawn with fragment
++    * shaders that read other inputs: a variant of this one whose lowering
++    * changed them (point sprites, clip planes), or the GL frontend's variant
++    * of the program's (two-sided colour, fog). Its consumer table is then
++    * another one, of another length: such a draw is linked on its own, like a
++    * separable program's. */
++   const struct pan_varying_layout *fs_layout = &fs->info.varyings.formats;
++   const size_t fs_layout_size =
++      offsetof(struct pan_varying_layout, slots) +
++      fs_layout->count * sizeof(fs_layout->slots[0]);
++
++   if (prelink && vs->linkage.bo != NULL &&
++       (vs->linkage.fs_layout.count != fs_layout->count ||
++        memcmp(&vs->linkage.fs_layout, fs_layout, fs_layout_size) != 0))
++      prelink = false;
++
+    /* Try to reduce copies */
+    struct pan_linkage _linkage;
+    struct pan_linkage *linkage = prelink ? &vs->linkage : &_linkage;
+@@ -2877,6 +2894,9 @@ panfrost_bi_emit_varying_descriptor(struct panfrost_batch *batch,
+       struct panfrost_pool *pool = prelink ? &ctx->descs : &batch->pool;
+ 
+       panfrost_bi_emit_varying_descs(pool, vs, fs, point_coord_mask, linkage);
++
++      if (prelink)
++         memcpy(&vs->linkage.fs_layout, fs_layout, fs_layout_size);
+    }
+ 
+    unsigned present = linkage->present, stride = linkage->stride;
+diff --git a/src/gallium/drivers/panfrost/pan_context.h b/src/gallium/drivers/panfrost/pan_context.h
+index fdb750b..971b3cb 100644
+--- a/src/gallium/drivers/panfrost/pan_context.h
++++ b/src/gallium/drivers/panfrost/pan_context.h
+@@ -290,6 +290,10 @@ struct pan_linkage {
+ 
+    /* Per-vertex stride for general varying buffer */
+    uint32_t stride;
++
++   /* The fragment shader inputs the descriptors kept on a CSO were made
++    * for (the used slots; see panfrost_bi_emit_varying_descriptor) */
++   struct pan_varying_layout fs_layout;
+ };
+ 
+ /* System value infrastructure */

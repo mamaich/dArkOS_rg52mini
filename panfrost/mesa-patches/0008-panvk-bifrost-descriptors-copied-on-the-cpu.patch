@@ -1,0 +1,327 @@
+panvk/bifrost: copy a draw's descriptors into its tables on the CPU
+
+On Bifrost the shaders read their uniform buffers, textures, samplers and images from per-draw tables, and the tables were filled from the bound descriptor sets by a compute job on the GPU, put in front of the vertex job: one for the vertex shader and one for the fragment shader, at every draw whose sets or shaders had changed. Compute jobs share a job slot with the vertex and tiler jobs, so a renderer that binds its textures draw by draw ran one or two more jobs for each draw, every one copying a few hundred bytes.
+
+The same copy is now done by the CPU while the command buffer is recorded: the tables are the draw's own and freshly allocated, and the sets are mapped. It gives the same result as long as a set is not written between the draw and its execution, which Vulkan allows for update-after-bind bindings alone; a set from a layout made for those is left to the job, and so is anything the CPU cannot reach. The shader keeps its copy map in ordinary memory too, so the map is not read back from a BO. The drirc option pan_cpu_desc_copy=false brings the job back.
+
+The idea of a CPU copy is Zenith OS's (its PANVK_CPU_DESC_COPY); this is written from the copy shader in this file.
+
+Measured on the RG52 Mini (RK3562, Mali-G52 MC1, kernel 5.10 panfrost), frames a second over 15 s, the series with pan_cpu_desc_copy=false: Dolphin on Vulkan 34.6, flycast on Vulkan 53.3 (52.8 with). Dolphin's test is bound by the emulator's CPU thread and its result moves from run to run on a warm console: two runs of the whole series gave 39.8 and 31.6. So the frame rate does not show this change on its own. The GPU's counters do: Dolphin's vertex/tiler slot is busy 6.6 ms a frame without it and 5.7-5.8 ms with it.
+
+For Mesa 26.3.3. Not upstream.
+
+diff --git a/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c b/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c
+index d58ec3c..a62193d 100644
+--- a/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c
++++ b/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c
+@@ -18,6 +18,9 @@
+ #include "panvk_cmd_alloc.h"
+ #include "panvk_cmd_buffer.h"
+ #include "panvk_device.h"
++#include "panvk_descriptor_set.h"
++#include "panvk_descriptor_set_layout.h"
++#include "panvk_instance.h"
+ #include "panvk_meta.h"
+ #include "panvk_shader.h"
+ 
+@@ -384,6 +387,149 @@ out:
+    return panvk_priv_mem_dev_addr(shader->rsd);
+ }
+ 
++/* What the desc_copy shader above does, done by the CPU while the command
++ * buffer is recorded.
++ *
++ * The job is a compute job of its own in front of the vertex job, for every
++ * draw that comes with other descriptors or another shader: two of them when
++ * both of its shaders read descriptors. On this hardware compute jobs share a
++ * job slot with the vertex and tiler jobs, so a renderer that binds its
++ * textures draw by draw (an emulator) fills that slot with copies of a few
++ * hundred bytes.
++ *
++ * The tables are the draw's own, allocated a moment ago, so nothing that was
++ * recorded before can see the copy. The sets are read now where the job would
++ * read them when it runs. That is the same as long as a set is not written
++ * between the draw and its execution, which Vulkan allows for update-after-
++ * bind bindings alone (uniform blocks kept inline are reached through a
++ * pointer, not copied); a set whose layout was made for such bindings is left
++ * to the job. So is anything whose memory the CPU cannot reach.
++ *
++ * Returns false with nothing written when the job has to do it.
++ */
++static bool
++panvk_copy_descs_on_cpu(const struct panvk_shader_desc_info *desc_info,
++                        const struct panvk_descriptor_state *desc_state,
++                        const struct panvk_shader_desc_state *sds,
++                        uint32_t attrib_buf_idx_offset)
++{
++   const uint32_t *map = desc_info->others.map_cpu;
++   uint32_t limits[PANVK_BIFROST_DESC_TABLE_COUNT];
++
++   if (!map)
++      return false;
++
++   for (uint32_t i = 0; i < ARRAY_SIZE(limits); i++) {
++      limits[i] = desc_info->others.count[i] + (i > 0 ? limits[i - 1] : 0);
++
++      if (desc_info->others.count[i] && !sds->tables_cpu[i])
++         return false;
++   }
++
++   if (desc_info->others.count[PANVK_BIFROST_DESC_TABLE_IMG] &&
++       !sds->img_attrib_table_cpu)
++      return false;
++
++   for (uint32_t i = 0; i < ARRAY_SIZE(desc_state->sets); i++) {
++      const struct panvk_descriptor_set *set = desc_state->sets[i];
++
++      if (!set)
++         continue;
++
++      if ((set->desc_count && !set->descs.host) ||
++          (set->layout &&
++           (set->layout->flags &
++            VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT)))
++         return false;
++   }
++
++   const uint32_t ubo_end = limits[PANVK_BIFROST_DESC_TABLE_UBO];
++   const uint32_t img_end = limits[PANVK_BIFROST_DESC_TABLE_IMG];
++   const uint32_t tex_end = limits[PANVK_BIFROST_DESC_TABLE_TEXTURE];
++   const uint32_t sampler_end = limits[PANVK_BIFROST_DESC_TABLE_SAMPLER];
++   const size_t attrib_size = pan_size(ATTRIBUTE);
++   const size_t attrib_buf_size = pan_size(ATTRIBUTE_BUFFER) * 2;
++
++   STATIC_ASSERT(pan_size(ATTRIBUTE) == 2 * sizeof(uint32_t));
++   STATIC_ASSERT(pan_size(ATTRIBUTE_BUFFER) * 2 == PANVK_DESCRIPTOR_SIZE);
++   STATIC_ASSERT(sizeof(struct mali_texture_packed) <= PANVK_DESCRIPTOR_SIZE);
++   STATIC_ASSERT(sizeof(struct mali_sampler_packed) <= PANVK_DESCRIPTOR_SIZE);
++
++   for (uint32_t idx = 0; idx < sampler_end; idx++) {
++      const uint32_t set_idx = map[idx] >> 28;
++      const uint32_t src_idx = map[idx] & 0xfffffff;
++      const struct panvk_descriptor_set *set =
++         set_idx < ARRAY_SIZE(desc_state->sets) ? desc_state->sets[set_idx]
++                                                : NULL;
++      /* One read of what the table takes of the descriptor, and no more: the
++       * set is in a BO's mapping, which the CPU reads slowly. A set that is
++       * not bound, or a descriptor past its end (the last binding may have a
++       * variable count), reads as zeroes. */
++      uint32_t src[PANVK_DESCRIPTOR_SIZE / sizeof(uint32_t)] = {0};
++      const bool present = set && src_idx < set->desc_count;
++
++      if (present)
++         memcpy(src,
++                (const uint8_t *)set->descs.host +
++                   (size_t)src_idx * PANVK_DESCRIPTOR_SIZE,
++                idx < ubo_end ? sizeof(struct mali_attribute_packed)
++                              : sizeof(src));
++
++      if (idx < ubo_end) {
++         const size_t size = sizeof(struct mali_attribute_packed);
++
++         memcpy((uint8_t *)sds->tables_cpu[PANVK_BIFROST_DESC_TABLE_UBO] +
++                   idx * size,
++                src, size);
++      } else if (idx < img_end) {
++         const uint32_t dst_idx = idx - ubo_end;
++         const uint32_t buf_idx = dst_idx * 2 + attrib_buf_idx_offset;
++         uint32_t attrib[2] = {0, 0};
++         uint32_t bufs[PANVK_DESCRIPTOR_SIZE / sizeof(uint32_t)] = {0};
++
++         if (present) {
++            bufs[0] = src[0];
++            bufs[1] = src[1];
++            bufs[2] = src[2] & BITFIELD_MASK(7);
++            bufs[3] = src[3];
++
++            if ((src[0] & BITFIELD_MASK(5)) == MALI_ATTRIBUTE_TYPE_1D) {
++               /* Texel buffer */
++               attrib[0] = (src[4] & ~BITFIELD_MASK(9)) | buf_idx;
++               attrib[1] = src[5];
++            } else {
++               /* Image: two attribute buffer slots */
++               attrib[0] = buf_idx | (src[2] & 0xfffffc00);
++               bufs[4] = src[4];
++               bufs[5] = src[5];
++               bufs[6] = src[6];
++               bufs[7] = src[7];
++            }
++         }
++
++         memcpy((uint8_t *)sds->img_attrib_table_cpu + dst_idx * attrib_size,
++                attrib, attrib_size);
++         memcpy((uint8_t *)sds->tables_cpu[PANVK_BIFROST_DESC_TABLE_IMG] +
++                   dst_idx * attrib_buf_size,
++                bufs, attrib_buf_size);
++      } else if (idx < tex_end) {
++         const size_t size = sizeof(struct mali_texture_packed);
++
++         memcpy((uint8_t *)sds->tables_cpu[PANVK_BIFROST_DESC_TABLE_TEXTURE] +
++                   (idx - img_end) * size,
++                src, size);
++      } else {
++         const size_t size = sizeof(struct mali_sampler_packed);
++
++         memcpy((uint8_t *)sds->tables_cpu[PANVK_BIFROST_DESC_TABLE_SAMPLER] +
++                   (idx - tex_end) * size,
++                src, size);
++      }
++   }
++
++   return true;
++}
++
+ VkResult
+ panvk_per_arch(meta_get_copy_desc_job)(
+    struct panvk_cmd_buffer *cmdbuf,
+@@ -400,6 +546,14 @@ panvk_per_arch(meta_get_copy_desc_job)(
+    if (!copy_table)
+       return VK_SUCCESS;
+ 
++   const struct panvk_instance *instance =
++      to_panvk_instance(dev->vk.physical->instance);
++
++   if (instance->drirc.performance.cpu_desc_copy &&
++       panvk_copy_descs_on_cpu(desc_info, desc_state, shader_desc_state,
++                               attrib_buf_idx_offset))
++      return VK_SUCCESS;
++
+    struct pan_nir_desc_copy_info copy_info = {
+       .img_attrib_table = shader_desc_state->img_attrib_table,
+       .desc_copy =
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 3f5adaa..73b5997 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -690,6 +690,10 @@ panvk_draw_prepare_vs_attribs(struct panvk_cmd_buffer *cmdbuf,
+          attribs.gpu + (MAX_VS_ATTRIBS * pan_size(ATTRIBUTE));
+       cmdbuf->state.gfx.vs.desc.tables[PANVK_BIFROST_DESC_TABLE_IMG] =
+          bufs.gpu + (num_vbs * pan_size(ATTRIBUTE_BUFFER) * 2);
++      cmdbuf->state.gfx.vs.desc.img_attrib_table_cpu =
++         (uint8_t *)attribs.cpu + (MAX_VS_ATTRIBS * pan_size(ATTRIBUTE));
++      cmdbuf->state.gfx.vs.desc.tables_cpu[PANVK_BIFROST_DESC_TABLE_IMG] =
++         (uint8_t *)bufs.cpu + (num_vbs * pan_size(ATTRIBUTE_BUFFER) * 2);
+    }
+ 
+    return VK_SUCCESS;
+diff --git a/src/panfrost/vulkan/panvk_cmd_desc_state.h b/src/panfrost/vulkan/panvk_cmd_desc_state.h
+index 9b82fc3..7c2ecb4 100644
+--- a/src/panfrost/vulkan/panvk_cmd_desc_state.h
++++ b/src/panfrost/vulkan/panvk_cmd_desc_state.h
+@@ -32,6 +32,12 @@ struct panvk_shader_desc_state {
+    uint64_t tables[PANVK_BIFROST_DESC_TABLE_COUNT];
+    uint64_t img_attrib_table;
+    uint64_t dyn_ssbos;
++
++   /* The same tables as the CPU sees them, for the descriptors copied while
++    * the command buffer is recorded (meta_get_copy_desc_job()). Set together
++    * with the addresses above; not valid for a table with no descriptors. */
++   void *tables_cpu[PANVK_BIFROST_DESC_TABLE_COUNT];
++   void *img_attrib_table_cpu;
+ #else
+    struct {
+       uint64_t dev_addr;
+diff --git a/src/panfrost/vulkan/panvk_drirc_gen.py b/src/panfrost/vulkan/panvk_drirc_gen.py
+index e155ac6..43392ea 100644
+--- a/src/panfrost/vulkan/panvk_drirc_gen.py
++++ b/src/panfrost/vulkan/panvk_drirc_gen.py
+@@ -47,6 +47,13 @@ def declare_options():
+           "buffer is one-time-submit. Assumes the indices are not written "
+           "after the draw is recorded; disable for apps that do.",
+           c_name="cpu_index_bounds"),
++        B("pan_cpu_desc_copy", True,
++          "On Bifrost, copy the descriptors of a draw into its tables on the "
++          "CPU while the command buffer is recorded, in place of a compute job "
++          "on the GPU for each draw that changes them. Assumes a descriptor "
++          "set is not written between a draw that uses it and the draw's "
++          "execution; disable for apps that do.",
++          c_name="cpu_desc_copy"),
+     ]
+ 
+     drirc_gen.add_common_vk_options(debug_options, features_options, misc_options,
+diff --git a/src/panfrost/vulkan/panvk_shader.h b/src/panfrost/vulkan/panvk_shader.h
+index bb05b37..4669b7c 100644
+--- a/src/panfrost/vulkan/panvk_shader.h
++++ b/src/panfrost/vulkan/panvk_shader.h
+@@ -373,6 +373,9 @@ struct panvk_shader_desc_info {
+    } dyn_ssbos;
+    struct {
+       struct panvk_priv_mem map;
++      /* The same map in ordinary memory, for the copy done on the CPU: the
++       * one above is in a BO, and a BO's mapping is slow to read. */
++      uint32_t *map_cpu;
+       uint32_t count[PANVK_BIFROST_DESC_TABLE_COUNT];
+    } others;
+ #else
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+index 6beab5f..61941e3 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+@@ -191,6 +191,7 @@ panvk_per_arch(cmd_prepare_shader_desc_tables)(
+          return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+ 
+       shader_desc_state->tables[i] = ptr.gpu;
++      shader_desc_state->tables_cpu[i] = ptr.cpu;
+ 
+       if (i == PANVK_BIFROST_DESC_TABLE_UBO)
+          panvk_cmd_fill_dyn_ubos(desc_state, desc_info, ptr.cpu, desc_count);
+@@ -203,6 +204,7 @@ panvk_per_arch(cmd_prepare_shader_desc_tables)(
+             return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+ 
+          shader_desc_state->img_attrib_table = ptr.gpu;
++         shader_desc_state->img_attrib_table_cpu = ptr.cpu;
+       }
+    }
+ 
+diff --git a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+index dc43f1a..e4b3b2f 100644
+--- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
++++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+@@ -1413,6 +1413,13 @@ upload_shader_desc_info(struct panvk_device *dev,
+       desc_info->others.map = panvk_pool_upload_aligned(
+          &dev->mempools.rw, lower_info->others[0].map,
+          copy_count * sizeof(uint32_t), sizeof(uint32_t));
++
++      /* Once for each variant of a vertex shader: the last one stays. */
++      free(desc_info->others.map_cpu);
++      desc_info->others.map_cpu = malloc(copy_count * sizeof(uint32_t));
++      if (desc_info->others.map_cpu)
++         memcpy(desc_info->others.map_cpu, lower_info->others[0].map,
++                copy_count * sizeof(uint32_t));
+    }
+ 
+    assert(lower_info->dyn_ubos.count <=
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index f43bcb9..d03de4b 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -1397,6 +1397,7 @@ panvk_shader_destroy(struct vk_device *vk_dev, struct vk_shader *vk_shader,
+ 
+ #if PAN_ARCH < 9
+    panvk_pool_free_mem(&shader->desc_info.others.map);
++   free(shader->desc_info.others.map_cpu);
+ #endif
+ 
+    vk_shader_free(vk_dev, pAllocator, &shader->vk);
+@@ -1841,9 +1842,20 @@ shader_desc_info_deserialize(struct panvk_device *dev,
+       if (!panvk_priv_mem_check_alloc(shader->desc_info.others.map))
+          return panvk_error(shader, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+ 
++      shader->desc_info.others.map_cpu =
++         malloc(others_count * sizeof(uint32_t));
++
+       panvk_priv_mem_write_array(shader->desc_info.others.map, 0, uint32_t,
+                                  others_count, copy_table) {
+-         blob_copy_bytes(blob, copy_table, others_count * sizeof(*copy_table));
++         if (shader->desc_info.others.map_cpu) {
++            blob_copy_bytes(blob, shader->desc_info.others.map_cpu,
++                            others_count * sizeof(*copy_table));
++            memcpy(copy_table, shader->desc_info.others.map_cpu,
++                   others_count * sizeof(*copy_table));
++         } else {
++            blob_copy_bytes(blob, copy_table,
++                            others_count * sizeof(*copy_table));
++         }
+       }
+    }
+ #else

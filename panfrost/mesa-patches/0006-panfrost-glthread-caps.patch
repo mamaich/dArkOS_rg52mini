@@ -1,0 +1,81 @@
+panfrost: the caps glthread needs, so that mesa_glthread=true works
+
+map_unsynchronized_thread_safe and allow_mapped_buffers_during_execution, and the transfer of a thread-safe map allocated outside the context. glthread stays off unless asked for (mesa_glthread=true): the min/max index cache is not guarded against the application thread.
+Measured on the RG52 Mini (RK3562, Mali-G52 MC1, kernel 5.10 panfrost), frames a second over 15 s, mesa_glthread=true against the same library without it: flycast on OpenGL 38.8 -> 39.6, Dolphin on OpenGL 25.7 -> 26.5 (its video thread 51% -> 37% of a core, the gl thread 14%), Zelda on mupen64plus_next 45.9 -> 45.9. Nothing in the image turns glthread on.
+
+For Mesa 26.3.3. Not upstream.
+
+diff --git a/src/gallium/drivers/panfrost/pan_resource.c b/src/gallium/drivers/panfrost/pan_resource.c
+index bc3f251..e4dcf52 100644
+--- a/src/gallium/drivers/panfrost/pan_resource.c
++++ b/src/gallium/drivers/panfrost/pan_resource.c
+@@ -1565,7 +1565,14 @@ panfrost_ptr_map(struct pipe_context *pctx, struct pipe_resource *resource,
+        rsrc->modifier != DRM_FORMAT_MOD_LINEAR)
+       return NULL;
+ 
+-   struct panfrost_transfer *transfer = rzalloc(pctx, struct panfrost_transfer);
++   /* A PIPE_MAP_THREAD_SAFE map is glthread's, of one of its upload buffers:
++    * made on the application's thread while the driver's thread may be in any
++    * call on this context. Such a map is an unsynchronized write of a buffer
++    * nothing uses yet, so the path below never looks at a batch or replaces
++    * the BO; what is left is this allocation, which must not go into the
++    * context's ralloc tree (two threads would link into one list). */
++   struct panfrost_transfer *transfer = rzalloc(
++      (usage & PIPE_MAP_THREAD_SAFE) ? NULL : pctx, struct panfrost_transfer);
+    transfer->base.level = level;
+    transfer->base.usage = usage;
+    transfer->base.box = *box;
+diff --git a/src/gallium/drivers/panfrost/pan_screen.c b/src/gallium/drivers/panfrost/pan_screen.c
+index e123749..1fcd361 100644
+--- a/src/gallium/drivers/panfrost/pan_screen.c
++++ b/src/gallium/drivers/panfrost/pan_screen.c
+@@ -940,6 +940,27 @@ panfrost_init_screen_caps(struct panfrost_screen *screen)
+ 
+    /* Avoid emulating non-perspective interpolation when not needed */
+    caps->prefer_persp = true;
++
++   /* What glthread needs of a driver: it maps its upload buffers from the
++    * application's thread while the driver's thread draws, and draws from them
++    * while they are mapped. panfrost_ptr_map() keeps such a map
++    * (PIPE_MAP_THREAD_SAFE) off the context. Claimed only when glthread was
++    * asked for: the second cap also changes how the vbo module keeps its
++    * buffers, glthread or not. */
++   caps->map_unsynchronized_thread_safe = screen->glthread;
++   caps->allow_mapped_buffers_during_execution = screen->glthread;
++}
++
++/* glthread is not on by default with this driver. It is run for the program
++ * that asks for it the way dri_create_context() accepts: mesa_glthread=true in
++ * the environment, or mesa_glthread_app_profile=1 (drirc). */
++static bool
++panfrost_glthread_wanted(const struct pipe_screen_config *config)
++{
++   if (os_get_option("mesa_glthread"))
++      return debug_get_bool_option("mesa_glthread", false);
++
++   return driQueryOptioni(config->options, "mesa_glthread_app_profile") == 1;
+ }
+ 
+ static void
+@@ -1071,6 +1092,7 @@ panfrost_create_screen(int fd, const struct pipe_screen_config *config,
+       driQueryOptionf(config->options, "heap_memory_percent");
+ 
+    screen->afbc_tiled = driQueryOptionb(config->options, "pan_afbc_tiled");
++   screen->glthread = panfrost_glthread_wanted(config);
+ 
+    screen->force_afbc_packing = dev->debug & PAN_DBG_FORCE_PACK;
+    if (!screen->force_afbc_packing)
+diff --git a/src/gallium/drivers/panfrost/pan_screen.h b/src/gallium/drivers/panfrost/pan_screen.h
+index b04c607..88d3412 100644
+--- a/src/gallium/drivers/panfrost/pan_screen.h
++++ b/src/gallium/drivers/panfrost/pan_screen.h
+@@ -143,6 +143,9 @@ struct panfrost_screen {
+ 
+    float heap_memory_percent;
+ 
++   /* glthread was asked for: the screen claims the caps it needs */
++   bool glthread;
++
+    /* Use AFBC tiled layout whenever possible */
+    bool afbc_tiled;
+ 

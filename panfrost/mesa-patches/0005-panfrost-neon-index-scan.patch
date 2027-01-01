@@ -1,0 +1,91 @@
+panfrost: find the index range with the NEON scan
+
+panfrost_get_index_buffer_bounded() fell back to u_vbuf_get_minmax_index(), a scalar loop over a write-combined mapping. The scan of pan_index_scan.h reads the buffer in 32-byte blocks. Only for the all-ones restart index; PAN_INDEX_SCAN=0 turns it off.
+Measured on the RG52 Mini (RK3562, Mali-G52 MC1, kernel 5.10 panfrost), frames a second over 15 s, with the rest of the OpenGL changes of this series: flycast on OpenGL 37.4 -> 38.8, Dolphin on OpenGL 25.6 -> 25.7, Zelda on mupen64plus_next 45.9 -> 45.9. Within the stand's noise: none of the three spends its time in this scan.
+
+For Mesa 26.3.3. Not upstream.
+
+diff --git a/src/gallium/drivers/panfrost/pan_helpers.c b/src/gallium/drivers/panfrost/pan_helpers.c
+index c4b0c16..acda692 100644
+--- a/src/gallium/drivers/panfrost/pan_helpers.c
++++ b/src/gallium/drivers/panfrost/pan_helpers.c
+@@ -3,8 +3,11 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include "util/u_debug.h"
++#include "util/u_inlines.h"
+ #include "util/u_vbuf.h"
+ #include "pan_context.h"
++#include "pan_index_scan.h"
+ 
+ void
+ panfrost_analyze_sysvals(struct panfrost_compiled_shader *ss)
+@@ -106,6 +109,57 @@ panfrost_get_index_buffer(struct panfrost_batch *batch,
+  * these operations together because there are natural optimizations which
+  * require them to be together. */
+ 
++/* The bounds of a draw's indices by pan_index_scan(). u_vbuf_get_minmax_index()
++ * loads an index at a time, and an index buffer is a BO, which the kernel
++ * driver maps write-combined: every load is a trip to DRAM. In an emulator
++ * that streams its indices (no cache of bounds can help there) that was a
++ * third of the GL thread. PAN_INDEX_SCAN=0 goes back to u_vbuf's loop. */
++static bool
++panfrost_scan_index_bounds(struct panfrost_context *ctx,
++                           const struct pipe_draw_info *info,
++                           const struct pipe_draw_start_count_bias *draw,
++                           unsigned *min_index, unsigned *max_index)
++{
++   static int enabled = -1;
++   const uint32_t all_ones =
++      info->index_size == 4 ? UINT32_MAX : (1u << (info->index_size * 8)) - 1;
++   struct pipe_transfer *transfer = NULL;
++   const uint8_t *indices;
++   uint32_t lo, hi;
++
++   if (enabled < 0)
++      enabled = debug_get_bool_option("PAN_INDEX_SCAN", true);
++
++   /* The scan knows the restart index of GLES and Vulkan (all ones) only. */
++   if (!enabled || !draw->count ||
++       (info->primitive_restart && info->restart_index != all_ones))
++      return false;
++
++   if (info->has_user_indices) {
++      indices =
++         (const uint8_t *)info->index.user + draw->start * info->index_size;
++   } else {
++      indices = pipe_buffer_map_range(&ctx->base, info->index.resource,
++                                      draw->start * info->index_size,
++                                      draw->count * info->index_size,
++                                      PIPE_MAP_READ, &transfer);
++      if (!indices)
++         return false;
++   }
++
++   pan_index_scan(indices, draw->count, info->index_size,
++                  info->primitive_restart, &lo, &hi);
++
++   if (transfer)
++      pipe_buffer_unmap(&ctx->base, transfer);
++
++   /* As u_vbuf's loop leaves them, also for nothing but restart indices
++    * (min all ones, max 0). */
++   *min_index = lo;
++   *max_index = hi;
++   return true;
++}
++
+ uint64_t
+ panfrost_get_index_buffer_bounded(struct panfrost_batch *batch,
+                                   const struct pipe_draw_info *info,
+@@ -135,7 +189,8 @@ panfrost_get_index_buffer_bounded(struct panfrost_batch *batch,
+ 
+    if (needs_indices) {
+       /* Fallback */
+-      u_vbuf_get_minmax_index(&ctx->base, info, draw, min_index, max_index);
++      if (!panfrost_scan_index_bounds(ctx, info, draw, min_index, max_index))
++         u_vbuf_get_minmax_index(&ctx->base, info, draw, min_index, max_index);
+ 
+       if (!info->has_user_indices)
+          pan_minmax_cache_add(rsrc->index_cache, info->index_size, draw->start,

@@ -1,0 +1,380 @@
+panvk/jm: a batch's vertex and tiler jobs run beside the fragment job before them
+
+A Mali with the job manager has a slot for fragment jobs and another for vertex, tiler and compute jobs, and runs one job of each at the same time; the kernel starts a job as soon as the jobs it waits for are done. PanVK made every job wait for the queue's last one, so the vertices of a batch were shaded and sorted into tiles only after the whole batch before it had been drawn: the two slots took turns, and the GPU did in a row what it is built to do side by side.
+
+A batch of plain draws does not need the wait. Its vertex and tiler jobs read vertex and index buffers, uniforms and the batch's own descriptors, and write its own varyings and polygon lists, which no fragment job touches, but for the tiler heap and three cases. The heap: there are two now, taken in turn by the batches, and a job still names its heap to the kernel, so it waits for the last job that used that one. The cases are noted while the command buffer is recorded, and such a batch waits as before: a compute or write-value job in the chain (a dispatch, a copy through a compute shader, a query reset), a vertex shader that reads textures or images or writes memory, and a batch that follows a fragment shader that writes memory. The other batches' vertex and tiler jobs name the heap alone and wait for the application's semaphores alone; the kernel runs a slot's jobs in the order they were queued, so they stay in order among themselves. The fragment job waits for them and names what it always named, so what the display and the other drivers see of a frame is unchanged.
+
+Bifrost only (v6, v7). The drirc option pan_jm_overlap=false gives the single heap and the old waits.
+
+Peel-3DS does the same for the OpenGL driver (its PAN_JM_OVERLAP); this is PanVK's own submission code.
+
+Measured on the RG52 Mini (RK3562, Mali-G52 MC1, kernel 5.10 panfrost), frames a second over 15 s, the series with pan_jm_overlap=false: Dolphin on Vulkan 29.1, flycast on Vulkan 53.1 (52.8 with). Dolphin's test is bound by the emulator's CPU thread and its result moves from run to run on a warm console: two runs of the whole series gave 39.8 and 31.6. So the frame rate does not show this change on its own; with the index range found on the CPU the vertex/tiler slot is busy 12-23% of the time in the programs tried, and none of them is bound by the GPU with that much left to put beside the fragment jobs. It is in the series because the series was measured as a whole. No new GPU fault lines from the kernel in flycast, Azahar and ARMSX2; Dolphin's few page faults are there with the stock library too.
+
+For Mesa 26.3.3. Not upstream.
+
+diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+index eb88401..f2635f2 100644
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -60,6 +60,20 @@ struct panvk_batch {
+    struct pan_tls_info tlsinfo;
+    unsigned wls_total_size;
+    bool issued;
++
++   /* The heap the batch's polygon lists are in. */
++   struct panvk_priv_bo *tiler_heap;
++
++   /* For gpu_queue_submit(), which lets the vertex and tiler jobs of a batch
++    * run beside the fragment job submitted before them when nothing ties the
++    * two. vtc_serial: the chain has a job that may read what a fragment job
++    * writes, or write what one reads (a compute job, a write-value job, a
++    * vertex shader with textures, images or writes of its own), and waits for
++    * everything before it as it always did. frag_writes_global: a fragment
++    * shader of the batch writes memory (storage buffers, images), so the
++    * batch after it waits too. */
++   bool vtc_serial;
++   bool frag_writes_global;
+ };
+ 
+ enum panvk_cmd_event_op_type {
+diff --git a/src/panfrost/vulkan/jm/panvk_queue.h b/src/panfrost/vulkan/jm/panvk_queue.h
+index 52bcc2a..037ef76 100644
+--- a/src/panfrost/vulkan/jm/panvk_queue.h
++++ b/src/panfrost/vulkan/jm/panvk_queue.h
+@@ -19,6 +19,10 @@
+ struct panvk_gpu_queue {
+    struct vk_queue vk;
+    uint32_t sync;
++
++   /* The fragment job submitted last writes memory a later vertex, tiler or
++    * compute job may read (panvk_batch::frag_writes_global). */
++   bool frag_wrote_global;
+ };
+ 
+ VK_DEFINE_HANDLE_CASTS(panvk_gpu_queue, vk.base, VkQueue, VK_OBJECT_TYPE_QUEUE)
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index bb456e1..a2c8d74 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -32,6 +32,7 @@
+ #include "pan_samples.h"
+ 
+ #include "poly/geometry.h"
++#include "util/u_atomic.h"
+ #include "vk_descriptor_update_template.h"
+ #include "vk_format.h"
+ 
+@@ -91,6 +92,7 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
+             util_dynarray_append(&batch->jobs, ptr.cpu);
+             pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_NULL, false, false, 0,
+                            0, &ptr, false);
++            batch->vtc_serial = true;
+          }
+ 
+          list_addtail(&batch->node, &cmdbuf->batches);
+@@ -279,16 +281,26 @@ panvk_per_arch(cmd_prepare_tiler_context)(struct panvk_cmd_buffer *cmdbuf,
+    tiler_desc =
+       batch->tiler.ctx_descs.gpu + (pan_size(TILER_CONTEXT) * layer_idx);
+ 
++   /* Batches take the two heaps in turn, whatever command buffer they are
++    * in (an application that draws a frame in one render pass has one batch
++    * in each), so that two that follow each other do not share one as a
++    * rule. Nothing depends on it: the heap is named to the kernel with the
++    * jobs, and a job waits for the last one that used its heap. */
++   batch->tiler_heap =
++      (dev->tiler_heap2 && (p_atomic_inc_return(&dev->tiler_heap_turn) & 1))
++         ? dev->tiler_heap2
++         : dev->tiler_heap;
++
+    pan_pack(&batch->tiler.heap_templ, TILER_HEAP, cfg) {
+-      cfg.size = pan_kmod_bo_size(dev->tiler_heap->bo);
+-      cfg.base = dev->tiler_heap->addr.dev;
+-      cfg.bottom = dev->tiler_heap->addr.dev;
++      cfg.size = pan_kmod_bo_size(batch->tiler_heap->bo);
++      cfg.base = batch->tiler_heap->addr.dev;
++      cfg.bottom = batch->tiler_heap->addr.dev;
+       cfg.top = cfg.base + cfg.size;
+    }
+ 
+    pan_pack(&batch->tiler.ctx_templ, TILER_CONTEXT, cfg) {
+       cfg.hierarchy_mask = panvk_select_tiler_hierarchy_mask(
+-         phys_dev, &cmdbuf->state.gfx, pan_kmod_bo_size(dev->tiler_heap->bo));
++         phys_dev, &cmdbuf->state.gfx, pan_kmod_bo_size(batch->tiler_heap->bo));
+       cfg.fb_width = fb->width_px;
+       cfg.fb_height = fb->height_px;
+       cfg.heap = batch->tiler.heap_desc.gpu;
+@@ -360,6 +372,7 @@ panvk_per_arch(cmd_init_poly_heap)(struct panvk_cmd_buffer *cmdbuf,
+    *job_id =
+       pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_WRITE_VALUE, false, false,
+                      0, 0, &job, false);
++   batch->vtc_serial = true;
+    util_dynarray_append(&batch->jobs, job.cpu);
+ 
+    cmdbuf->state.uses_poly_heap = true;
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
+index 5765d7c..a1fb4fe 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
+@@ -212,6 +212,7 @@ cmd_dispatch(struct panvk_cmd_buffer *cmdbuf, struct panvk_dispatch_info *info)
+    pan_jc_add_job(&batch->vtc_jc,
+                   indirect ? MALI_JOB_TYPE_NOT_STARTED : MALI_JOB_TYPE_COMPUTE,
+                   false, false, 0, copy_desc_dep, &job, false);
++   batch->vtc_serial = true;
+ 
+    panvk_per_arch(cmd_close_batch)(cmdbuf);
+    clear_dirty_after_dispatch(cmdbuf);
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 73b5997..166f641 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -1419,6 +1419,30 @@ prepare_draw_layer(struct panvk_cmd_buffer *cmdbuf,
+    return VK_SUCCESS;
+ }
+ 
++/* What gpu_queue_submit() has to know of a draw to let the batch's vertex and
++ * tiler jobs run beside the fragment job submitted before them: see
++ * panvk_batch. The draw's own helper jobs (descriptor copies, the index
++ * range of an indirect path) read nothing a fragment job writes. */
++static void
++panvk_draw_track_overlap(struct panvk_cmd_buffer *cmdbuf)
++{
++   struct panvk_batch *batch = cmdbuf->cur_batch;
++   const struct panvk_shader_desc_info *vs_desc =
++      &cmdbuf->state.gfx.vs.shader->desc_info;
++   const struct panvk_shader_variant *vs =
++      panvk_shader_hw_variant(cmdbuf->state.gfx.vs.shader);
++   const struct panvk_shader_variant *fs =
++      panvk_shader_only_variant(get_fs(cmdbuf));
++
++   if (vs_desc->others.count[PANVK_BIFROST_DESC_TABLE_TEXTURE] ||
++       vs_desc->others.count[PANVK_BIFROST_DESC_TABLE_IMG] ||
++       vs->info.writes_global)
++      batch->vtc_serial = true;
++
++   if (fs && fs->info.writes_global)
++      batch->frag_writes_global = true;
++}
++
+ static void
+ panvk_cmd_draw(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+ {
+@@ -1438,6 +1462,8 @@ panvk_cmd_draw(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+    if (result != VK_SUCCESS)
+       return;
+ 
++   panvk_draw_track_overlap(cmdbuf);
++
+    pan_pack_work_groups_compute(&draw->invocation, 1, draw->vertex_range,
+                                 draw->info.instance.count, 1, 1, 1, true,
+                                 false);
+@@ -1510,6 +1536,8 @@ panvk_cmd_draw_indirect(struct panvk_cmd_buffer *cmdbuf,
+    if (result != VK_SUCCESS)
+       return;
+ 
++   panvk_draw_track_overlap(cmdbuf);
++
+    struct panvk_batch *batch = cmdbuf->cur_batch;
+    const struct vk_vertex_input_state *vi =
+       cmdbuf->vk.dynamic_graphics_state.vi;
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
+index db44a82..b175570 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
+@@ -88,4 +88,5 @@ panvk_per_arch(dispatch_precomp)(struct panvk_precomp_ctx *ctx,
+    pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_COMPUTE, job_barrier,
+                   suppress_prefetch, grid.jm.local_dep, grid.jm.global_dep,
+                   &job, false);
++   batch->vtc_serial = true;
+ }
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+index e2d79e3..45ecc10 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+@@ -56,6 +56,7 @@ panvk_emit_write_job(struct panvk_cmd_buffer *cmd, struct panvk_batch *batch,
+ 
+    pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_WRITE_VALUE, true, false, 0, 0,
+                   &job, false);
++   batch->vtc_serial = true;
+    util_dynarray_append(&batch->jobs, job.cpu);
+ }
+ 
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index b8ec853..0ecc9e8 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -31,12 +31,16 @@
+ 
+ #include "drm-uapi/panfrost_drm.h"
+ 
++/* bos and in_fences are for the fragment job, and for the other jobs too
++ * unless the caller has a shorter list and fewer fences for them. */
+ static void
+ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+                          struct panvk_cmd_buffer *cmdbuf,
+                          struct panvk_batch *batch, uint32_t *bos,
+                          unsigned nr_bos, uint32_t *in_fences,
+-                         unsigned nr_in_fences)
++                         unsigned nr_in_fences, uint32_t *vtc_bos,
++                         unsigned nr_vtc_bos, uint32_t *vtc_in_fences,
++                         unsigned nr_vtc_in_fences)
+ {
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    struct panvk_physical_device *phys_dev =
+@@ -70,10 +74,10 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+ 
+    if (batch->vtc_jc.first_job) {
+       struct drm_panfrost_submit submit = {
+-         .bo_handles = (uintptr_t)bos,
+-         .bo_handle_count = nr_bos,
+-         .in_syncs = (uintptr_t)in_fences,
+-         .in_sync_count = nr_in_fences,
++         .bo_handles = (uintptr_t)vtc_bos,
++         .bo_handle_count = nr_vtc_bos,
++         .in_syncs = (uintptr_t)vtc_in_fences,
++         .in_sync_count = nr_vtc_in_fences,
+          .out_sync = queue->sync,
+          .jc = batch->vtc_jc.first_job,
+       };
+@@ -309,8 +313,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+          if (batch->blit.dst)
+             bos[bo_idx++] = pan_kmod_bo_handle(batch->blit.dst);
+ 
++         struct panvk_priv_bo *heap =
++            batch->tiler_heap ? batch->tiler_heap : dev->tiler_heap;
++
+          if (batch->vtc_jc.first_tiler)
+-            bos[bo_idx++] = pan_kmod_bo_handle(dev->tiler_heap->bo);
++            bos[bo_idx++] = pan_kmod_bo_handle(heap->bo);
+ 
+          bos[bo_idx++] = pan_kmod_bo_handle(dev->sample_positions->bo);
+          assert(bo_idx == nr_bos);
+@@ -334,8 +341,52 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+ 
+          panvk_add_wait_event_syncobjs(batch, in_fences, &nr_in_fences);
+ 
+-         panvk_queue_submit_batch(queue, cmdbuf, batch, bos, nr_bos, in_fences,
+-                                  nr_in_fences);
++         /* The hardware runs a fragment job and a vertex, tiler or compute
++          * job at the same time, each in its slot, and the kernel lets it:
++          * it starts a job when the jobs it waits for are done. Every job
++          * here waited for the queue's last one, so a batch's vertices were
++          * shaded and sorted into tiles only when the whole of the batch
++          * before had been drawn, and the two slots took turns.
++          *
++          * A batch of plain draws does not need that. Its vertex and tiler
++          * jobs read vertex and index buffers, uniforms and the batch's own
++          * descriptors, and write its own varyings and polygon lists: nothing
++          * a fragment job touches, with three exceptions that the command
++          * buffer notes (vtc_serial, frag_writes_global) and the tiler heap,
++          * which is why there are two. Such a batch's jobs name the heap
++          * alone and wait for the application's semaphores alone. The kernel
++          * runs the jobs of a slot in the order they were queued, so they
++          * still come after every vertex, tiler and compute job before them,
++          * and through the heap after the fragment job that last read that
++          * heap. The fragment job waits for them, as always, and names what
++          * it always named. */
++         const bool has_vtc = batch->vtc_jc.first_job != 0;
++         const bool has_frag = batch->frag_jc.first_job != 0;
++         const bool overlap =
++            dev->tiler_heap2 && has_vtc && has_frag && !batch->vtc_serial &&
++            !queue->frag_wrote_global &&
++            util_dynarray_num_elements(&batch->event_ops,
++                                       struct panvk_cmd_event_op) == 0;
++         uint32_t heap_handle = pan_kmod_bo_handle(heap->bo);
++
++         if (overlap) {
++            panvk_queue_submit_batch(queue, cmdbuf, batch, bos, nr_bos,
++                                     in_fences, nr_in_fences, &heap_handle,
++                                     batch->vtc_jc.first_tiler ? 1 : 0,
++                                     &in_fences[1], nr_semaphores - 1);
++         } else {
++            panvk_queue_submit_batch(queue, cmdbuf, batch, bos, nr_bos,
++                                     in_fences, nr_in_fences, bos, nr_bos,
++                                     in_fences, nr_in_fences);
++         }
++
++         /* A chain that waited for everything has the earlier fragment jobs
++          * behind it, and so has every chain queued after it; a batch with a
++          * fragment job alone puts nothing behind the chains to come. */
++         if (has_vtc && !overlap)
++            queue->frag_wrote_global = false;
++         if (has_frag && batch->frag_writes_global)
++            queue->frag_wrote_global = true;
+ 
+          panvk_signal_event_syncobjs(queue, batch);
+       }
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index 2ee2e8b..a6cc7c5 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -68,6 +68,15 @@ struct panvk_device {
+    } kmod;
+ 
+    struct panvk_priv_bo *tiler_heap;
++
++   /* Bifrost on the job manager: a second heap, used by every other batch, so
++    * that a batch's tiler job can write its polygon lists while the fragment
++    * job of the batch before still reads its own (gpu_queue_submit). NULL
++    * when that is off. */
++   struct panvk_priv_bo *tiler_heap2;
++
++   /* Counts the batches that took a tiler heap (atomic). */
++   uint32_t tiler_heap_turn;
+    struct panvk_priv_bo *sample_positions;
+ 
+    struct {
+diff --git a/src/panfrost/vulkan/panvk_drirc_gen.py b/src/panfrost/vulkan/panvk_drirc_gen.py
+index 43392ea..25355f2 100644
+--- a/src/panfrost/vulkan/panvk_drirc_gen.py
++++ b/src/panfrost/vulkan/panvk_drirc_gen.py
+@@ -54,6 +54,12 @@ def declare_options():
+           "set is not written between a draw that uses it and the draw's "
+           "execution; disable for apps that do.",
+           c_name="cpu_desc_copy"),
++        B("pan_jm_overlap", True,
++          "On Bifrost, let the vertex and tiler jobs of a batch run while the "
++          "fragment job of the batch before it still runs, as the hardware's "
++          "two job slots allow: a second tiler heap, and no wait for the "
++          "queue's last job where a batch reads nothing a fragment job writes.",
++          c_name="jm_overlap"),
+     ]
+ 
+     drirc_gen.add_common_vk_options(debug_options, features_options, misc_options,
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index a28094a..68d4a7b 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -591,6 +591,17 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+       goto err_free_priv_bos;
+ #endif
+ 
++#if PAN_ARCH <= 7
++   if (instance->drirc.performance.jm_overlap) {
++      result = panvk_priv_bo_create(
++         device, 128 * 1024 * 1024,
++         PAN_KMOD_BO_FLAG_NO_MMAP | PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT,
++         VK_SYSTEM_ALLOCATION_SCOPE_DEVICE, &device->tiler_heap2);
++      if (result != VK_SUCCESS)
++         goto err_free_priv_bos;
++   }
++#endif
++
+    result = panvk_priv_bo_create(
+       device, pan_sample_positions_buffer_size(),
+       panvk_device_adjust_bo_flags(device, PAN_KMOD_BO_FLAG_WB_MMAP),
+@@ -706,6 +717,7 @@ err_free_priv_bos:
+    simple_mtx_destroy(&device->poly_heap.init_lock);
+ #endif
+    panvk_priv_bo_unref(device->tiler_heap);
++   panvk_priv_bo_unref(device->tiler_heap2);
+    panvk_device_cleanup_mempools(device);
+    vk_free(&device->vk.alloc, device->dump_region_size);
+    pan_kmod_vm_destroy(device->kmod.vm);
+@@ -754,6 +766,7 @@ panvk_per_arch(destroy_device)(struct panvk_device *device,
+    simple_mtx_destroy(&device->poly_heap.init_lock);
+ #endif
+    panvk_priv_bo_unref(device->tiler_heap);
++   panvk_priv_bo_unref(device->tiler_heap2);
+    panvk_priv_bo_unref(device->sample_positions);
+    panvk_device_cleanup_mempools(device);
+    vk_free(&device->vk.alloc, device->dump_region_size);
