@@ -47,7 +47,7 @@ TMP_SUFFIX = ".gpu-settings.tmp"
 #   presets  the value the image gives a mode that has no saved one. The mali mode needs none:
 #            its values are the ones the image installs, saved when the mode is first left.
 # The panfrost presets are the backends measured on the console to be the faster ones there
-# (docs/HARDWARE.md has the numbers): OpenGL for PPSSPP and Dolphin, Vulkan for flycast. Not here,
+# (docs/HARDWARE.md has the numbers): OpenGL for PPSSPP, Vulkan for flycast and Dolphin. Not here,
 # because they have no other backend on this screen: ARMSX2 (its SDL frontend is Vulkan's alone)
 # and Azahar (it wants GLES 3.2, Mesa has 3.1 on this GPU).
 TABLE = [
@@ -61,9 +61,11 @@ TABLE = [
     # user's own choice in a mode is still kept for that mode.
     ("/home/ark/.config/flycast/emu.cfg", "ini", "config", "pvr.rend", {"panfrost": "4"}),
     # Dolphin, standalone: OGL or Vulkan. Its OpenGL backend reaches the screen through SDL
-    # (rk3562_core_builds, dolphinsa-patch-015)
+    # (rk3562_core_builds, dolphinsa-patch-015) and was the preset in 1.16. With 1.17's Mesa
+    # Vulkan is the faster one in the ND Demo, in Soulcalibur II and, by a little, in Metroid
+    # Prime, and since panfrost/mesa-patches/0012 it leaves no GPU page faults.
     ("/home/ark/.local/share/dolphin-emu/Config/Dolphin.ini", "ini", "Core", "GFXBackend",
-     {"panfrost": "OGL"}),
+     {"panfrost": "Vulkan"}),
 ]
 
 

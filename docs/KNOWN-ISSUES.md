@@ -6230,9 +6230,8 @@ switched back:
 - what draws with Vulkan is slower: in 1.16 by two to three times in the
   heavier emulators (GameCube, PS2, 3DS), from 1.17 by up to a third
   (docs/HARDWARE.md, "In 1.17"). Mesa's Vulkan driver for this GPU is
-  experimental. PPSSPP and Dolphin are set to OpenGL in the mode for that
-  reason (in 1.16 standalone flycast too), and back to what they were in
-  the Mali mode;
+  experimental. PPSSPP is set to OpenGL in the mode (in 1.16 standalone
+  flycast and Dolphin too), and back to what it was in the Mali mode;
 - a heavy scene of an OpenGL emulator can be slower as well: Zelda in
   mupen64plus_next holds 60 frames a second in the Mali mode and about 46
   here ("The panfrost mode: Zelda in mupen64plus_next" below);
@@ -6681,16 +6680,16 @@ Mali mode is not concerned.
   frame buffers; `PAN_MESA_DEBUG=perf` names the flushes and reloads) and
   whether fewer would do. TODO.md.
 
-## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — fixed in 1.17 by Mesa patch 0012 (2027-01-01); Dolphin's preset in the mode is still OpenGL
+## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — fixed in 1.17 by Mesa patch 0012 (2027-01-01), and Vulkan is Dolphin's preset in the mode
 
 * **What.** The ND Demo on PanVK: once in a run, some 35 seconds after the
   start, three to six lines `Unhandled Page fault in AS0 at VA 0x...1FFFF0`
   and half a second later `gpu sched timeout, js=1`. The demo goes on. In
   1.16 a hundred and more faults at other addresses came with them in some
   runs; 1.17's patches `0004` to `0011` left only this burst, and `0012`
-  takes it away. Dolphin's OpenGL backend leaves none, and it is what the
-  image sets in the mode; the fault was met only by choosing Vulkan in
-  Dolphin's settings there.
+  takes it away. Dolphin's OpenGL backend leaves none, and it is what 1.16
+  sets in the mode; there the fault was met only by choosing Vulkan in
+  Dolphin's settings.
 * **Why.** It is the fault malisx2 had with the same demo on 2026-10-26
   (TODO.md, "Dolphin on malisx2: why it did not start"), in another driver.
   PanVK has no geometry shaders on this GPU, so Dolphin widens lines and
@@ -6734,7 +6733,8 @@ Mali mode is not concerned.
   malisx2 saw ARMSX2's sprite vertex shader grow from 1488 to 2752 bytes,
   and later clamped the offset instead, its f710e7d); Jak does not show it,
   so the clamp was not written here.
-* **What is left.** Dolphin's preset in the mode is still OpenGL (27.0 in
-  the same build's own check). With 1.17's Mesa only this demo has been run
-  on PanVK, and a preset wants games: TODO.md, "What the round of 2027-01-01
-  left".
+* **The games** (the same day, the same build with `0012`): Soulcalibur II's
+  demo, Metroid Prime and the ND Demo again, nine runs on Vulkan, one of
+  them only to find the place: no panfrost line in the kernel log, the
+  picture as on OpenGL, and faster than OpenGL (HARDWARE.md, "In 1.17"). So
+  the mode's preset is Vulkan from 1.17 on.

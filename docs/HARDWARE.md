@@ -435,15 +435,36 @@ stands:
 
 Vulkan in the mode went from under half of ARM's driver's speed to most of
 it ("PanVK's draws" and "Rasterization-order attachment access" below).
-Standalone flycast is set to Vulkan in the mode again. Dolphin stays on
-OpenGL there for now. The GPU page faults and the job timeout it left on
-PanVK in every run are gone with patch `0012` ("Dolphin's GPU faults on
-PanVK" below), and with it the ND Demo gave 35.4 and 36.7 on Vulkan in the
-test build of 1.17 against 27.0 on OpenGL; but with 1.17's Mesa only this
-demo has been run on PanVK (TODO.md). PPSSPP stays on OpenGL, which holds
-full speed with a third of the GPU. Dolphin's and ARMSX2's tests are bound
-by the emulator's own threads and move from run to run, as the pairs show;
-take them as a range.
+Standalone flycast is set to Vulkan in the mode again. Dolphin is too, from
+1.17 on (the table below). PPSSPP stays on OpenGL, which holds full speed
+with a third of the GPU. Dolphin's and ARMSX2's tests are bound by the
+emulator's own threads and move from run to run, as the pairs show; take
+them as a range.
+
+Dolphin, the two backends at the same frame numbers (2027-01-01, the test
+build 1.17-20270101082521, kernel #96; OpenGL with the image's Mesa, Vulkan
+with `0012` added; frames a second between two flips counted from the start,
+so that a slower run is not measured in another scene; every run's number,
+no kernel line in any):
+
+| | frames | OpenGL | Vulkan |
+|---|---|---|---|
+| Soulcalibur II's demo, the attract fight | 1450-1900 | 29.6, 29.6 | 32.8, 32.5, 32.7 |
+| the same | 1900-2350 | 30.4, 30.2 | 33.3, 32.8, 32.9 |
+| Metroid Prime, the title (a film) | 1450-2350 | 34.3 | 34.5 |
+| Metroid Prime, the opening drawn by the game | 3000-3500 | 32.2, 32.5 | 33.9, 34.2 |
+| the same | 3500-4000 | 31.8, 32.1 | 33.0, 34.3 |
+| ND Demo, the hall | 800-1300 | 26.3 | 32.4, 34.4 |
+| the same | 1450-1900 | 26.3 | 28.6, 34.6 |
+
+The first start with an empty shader cache stops as long on either: 2.8 s in
+all in Soulcalibur II after it has loaded, and in the ND Demo one stop of
+1.8 s on OpenGL and 1.5 s on Vulkan (0.5 s at the second start on Vulkan).
+In Soulcalibur II a frame number is not quite the same picture on both (the
+game drops frames); in the other two the grabs match. The GPU is not the
+limit in Soulcalibur II or Metroid Prime: its fragment slot was busy 27 to
+40 % of a run on either backend. Not run: Dolphin on Vulkan over HDMI in the
+mode, and a Wii game.
 
 The OpenGL rows are with 1.16's SDL2. With 1.17's ("A frame's way to the
 screen" below; measured on 1.16's Mesa) flycast on OpenGL gives 42.1 and
@@ -491,13 +512,14 @@ addresses follow). Not looked into; the demo goes on at its frame rate.
 Its OpenGL backend leaves none.
 
 **Dolphin on OpenGL** (`dolphinsa-patch-015` and `-016` in
-rk3562_core_builds; the owner's word of 2026-12-30). Dolphin's DRM platform
-(`dolphinsa-patch-006`) made a Vulkan surface and nothing else, so its
-OpenGL backend could not start on the screen. Patch 015 gives that backend a
-context there, from SDL2: SDL has the KMS code, the RGA rotation for the
-panel and the HDMI modes already. The contexts of the shader compiler
-threads stay plain EGL ones, made beside SDL's. On Mesa the backend gets a
-desktop 3.1 compatibility context, on ARM's driver a GLES one.
+rk3562_core_builds; the owner's word of 2026-12-30; the mode's preset in
+1.16, Vulkan from 1.17 on). Dolphin's DRM platform (`dolphinsa-patch-006`)
+made a Vulkan surface and nothing else, so its OpenGL backend could not
+start on the screen. Patch 015 gives that backend a context there, from
+SDL2: SDL has the KMS code, the RGA rotation for the panel and the HDMI
+modes already. The contexts of the shader compiler threads stay plain EGL
+ones, made beside SDL's. On Mesa the backend gets a desktop 3.1
+compatibility context, on ARM's driver a GLES one.
 
 The first run on the screen gave 18.3 frames a second in the ND Demo
 against PanVK's 16.4. A profile had 41 % of the video thread in Mesa's
@@ -695,17 +717,19 @@ user changes in a mode is there again after a switch away and back, and
 the rest of every file (controls, resolution, language) is one for both.
 The table: PPSSPP's `GraphicsBackend` (both builds' inis, on every card),
 standalone flycast's `pvr.rend` and Dolphin's `GFXBackend`. The presets for
-the panfrost mode were OpenGL for all three in 1.16; from 1.17 flycast's is
-Vulkan ("In 1.17" above: 52.8 frames a second against 38.8 on OpenGL, one
-game). A file the tool sees for the first time is taken as holding
-the Mali mode's values; one made as a copy of a file it knows is told to it,
-`darkos-gpu-settings copied <from> <to>` (1.17: PPSSPP's launcher, which
-makes `ppsspp.ini.sdl2` from `ppsspp.ini.sdl` at the first start of 2.0.2),
-and takes what is held for the other. The
-state is `/var/lib/darkos/gpu-settings/state.json`; `darkos-gpu-settings
-status` shows it. A file is written in place of the old one with its owner,
-mode and ACL kept (a dual-boot card's `/roms` gives a new file an inherited
-ACL otherwise).
+the panfrost mode were OpenGL for all three in 1.16; from 1.17 flycast's and
+Dolphin's are Vulkan ("In 1.17" above). 1.16's preset is saved as the mode's
+own value on a card that has been in the mode, so the update to 1.17 drops
+it there (`ota/hooks/1.17-flycast-panfrost-vulkan.sh`,
+`1.17-dolphin-panfrost-vulkan.sh`). A file the tool sees for the first time
+is taken as holding the Mali mode's values; one made as a copy of a file it
+knows is told to it, `darkos-gpu-settings copied <from> <to>` (1.17:
+PPSSPP's launcher, which makes `ppsspp.ini.sdl2` from `ppsspp.ini.sdl` at
+the first start of 2.0.2), and takes what is held for the other. The state
+is `/var/lib/darkos/gpu-settings/state.json`; `darkos-gpu-settings status`
+shows it. A file is written in place of the old one with its owner, mode and
+ACL kept (a dual-boot card's `/roms` gives a new file an inherited ACL
+otherwise).
 
 **PortMaster.** A port that asks SDL for a desktop OpenGL context gets
 Mesa's in the mode, and nothing has to be set for it. A gl4es port stays on

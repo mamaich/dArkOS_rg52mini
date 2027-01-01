@@ -30,7 +30,9 @@ update from 1.15, a card written from the image. Since v1.16:
   takes the new preset (seen on the owner's card). After that build: a ninth
   patch of Mesa, `0012`, which ends the GPU page faults Dolphin left on
   PanVK (run on the console on the build's library with it added;
-  KNOWN-ISSUES.md).
+  KNOWN-ISSUES.md). With it Vulkan is Dolphin's preset in the mode too, and
+  `1.17-dolphin-panfrost-vulkan.sh` drops a saved 1.16 preset as flycast's
+  hook does (tried on made-up states, not in an update yet).
 
 - Azahar compiles on every core while the disk shader cache loads
   (`azahar-patch-078`): the pipeline and shader workers have spare threads
@@ -279,19 +281,23 @@ numbers):
   40 ms, in 11 jobs. Look at what those jobs are (`PAN_MESA_DEBUG=perf`), at
   the tiles reloaded between them, and at the core's frame buffer options.
   KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next".
-- Dolphin on PanVK: the page fault once in a run, the read before the vertex
-  stream buffer's start that malisx2 had, is fixed by
-  `panfrost/mesa-patches/0012`, run on 2027-01-01 (KNOWN-ISSUES.md). Left:
-  Dolphin's preset in the mode. On Vulkan the ND Demo gives 35-37 frames a
-  second against 27.0 on OpenGL in the same build, but with 1.17's Mesa
-  nothing else of the GameCube has been run on PanVK. Run games on both
-  backends at the same place (Metroid Prime was malisx2's control), with an
-  empty shader cache too, and look at the kernel log; then `GFXBackend` for
-  the mode in darkos-gpu-settings, and the update hook that drops a saved
-  1.16 preset, as `ota/hooks/1.17-flycast-panfrost-vulkan.sh` does for
-  flycast. Not written, since Jak does not show the check's cost: the clamp
-  in place of the branch (malisx2 f710e7d), and the mask of used vertices
-  for stores (malisx2 c1ba8c9).
+- Dolphin on PanVK is the mode's preset from 1.17 on
+  (`panfrost/mesa-patches/0012` ended the page fault; HARDWARE.md, "In
+  1.17", has the games). Left: a run over HDMI in the mode, and a Wii game.
+  Not written, since Jak does not show the check's cost: the clamp in place
+  of the branch (malisx2 f710e7d), and the mask of used vertices for stores
+  (malisx2 c1ba8c9).
+- Dolphin keeps no shader cache of its own, in either mode: the build
+  without a GUI never calls `UICommon::CreateDirectories`, and the folder
+  for the shaders is made by a `CreateDir` that does not make its parent, so
+  without `~/.local/share/dolphin-emu/Cache` nothing is written, and the
+  console has no such folder. Mesa's cache holds the compiled shaders in the
+  panfrost mode; what is lost is Dolphin's list of the pipelines a game
+  uses. With the folder there, Soulcalibur II's demo on PanVK stopped for
+  over 250 ms twice in its first 1300 frames instead of five times (one pair
+  of runs, 2027-01-01). The fix would be `mkdir -p
+  "${DOLPHIN_EMU_USERPATH}Cache/Shaders"` in `dolphin/scripts/dolphin.sh`;
+  to be tried in the Mali mode first, the script is the same for both.
 - ARMSX2 on PanVK: about a hundred batches a frame in Jak's title screen
   with the extension on, and no game but Jak tried with it. ARMSX2 has a
   path of its own for PanVK on this GPU (the pass opened over the draw's

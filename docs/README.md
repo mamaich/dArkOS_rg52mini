@@ -1287,9 +1287,10 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   Mesa's PanVK and panfrost, HARDWARE.md, "In 1.17"): flycast 26.7 -> 52.8
   frames a second in Crazy Taxi, Dolphin 16.4 -> 32-40, Azahar 45.4 -> 60.0
   in Super Mario 3D Land, ARMSX2 7.7 -> 13.3 at Jak's title screen, PPSSPP 2
-  with the limit off 152 % -> 354 %. The standalone flycast is on Vulkan in
-  the mode again; PPSSPP and Dolphin stay on OpenGL there; Dolphin on Vulkan
-  no longer leaves GPU page faults in the kernel log (KNOWN-ISSUES.md).
+  with the limit off 152 % -> 354 %. The standalone flycast and Dolphin are
+  on Vulkan in the mode again, PPSSPP stays on OpenGL there; Dolphin on
+  Vulkan no longer leaves GPU page faults in the kernel log
+  (KNOWN-ISSUES.md).
 
 freej2me-plus, silently missing from earlier images, is built and starts (on
 a JDK 11 it downloads), but drew a white, torn picture on the RG52 Mini
