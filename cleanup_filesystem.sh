@@ -322,6 +322,10 @@ sudo rm -rf Arkbuild/home/ark/Arkbuild_ccache
 # The SDL3-on-SDL2 shim's source tree (build_sdl3shim.sh clones and builds it there; what the image
 # uses is /opt/sdl3-shim). Up to 1.16 it stayed on every card, with its .git folder.
 sudo rm -rf Arkbuild/home/ark/sdl3
+# The build's own copy of meson (build_deps.sh clones it to /meson and links /usr/bin/meson to it): 86 MB
+# with its .git folder, in every image up to 1.16.
+sudo rm -rf Arkbuild/meson
+[ -L Arkbuild/usr/bin/meson ] && [ "$(readlink Arkbuild/usr/bin/meson)" = /meson/meson.py ] && sudo rm -f Arkbuild/usr/bin/meson
 sudo rm -rf Arkbuild/var/log/journal
 sudo rm Arkbuild/usr/sbin/policy-rc.d
 sudo rm -f Arkbuild/etc/resolv.conf
