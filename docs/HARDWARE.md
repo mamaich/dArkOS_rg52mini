@@ -433,6 +433,11 @@ stands:
 | mupen64plus_next, Zelda: Ocarina of Time | 59.7 | 45.9 | 45.9 |
 | the NFS Underground port, in a race | 30.0, the GPU 46 % busy | 30.0, 66 % | 30.0, 65 % |
 
+The panfrost session's runs of 2026-12-30 to 2027-01-01 that recorded the
+governor had ondemand, which the console was set to; a game starts with
+performance by default. Zelda was repeated with performance (48.0), the other
+rows were not.
+
 Vulkan in the mode went from under half of ARM's driver's speed to most of
 it ("PanVK's draws" and "Rasterization-order attachment access" below).
 Standalone flycast is set to Vulkan in the mode again. Dolphin is too, from
@@ -444,8 +449,9 @@ them as a range.
 Dolphin, the two backends at the same frame numbers (2027-01-01, the test
 build 1.17-20270101082521, kernel #96; OpenGL with the image's Mesa, Vulkan
 with `0012` added; frames a second between two flips counted from the start,
-so that a slower run is not measured in another scene; every run's number,
-no kernel line in any):
+the first 90 or so being the picture shown while a game starts, so that a
+slower run is not measured in another scene; every run's number, no kernel
+line in any):
 
 | | frames | OpenGL | Vulkan |
 |---|---|---|---|
@@ -472,15 +478,17 @@ Dolphin 29.6.
 
 "GLES is as fast or a little faster" was measured with the frame limit off
 in light scenes. At the limit a heavy scene is slower in the mode: Zelda's
-field holds 59.7 on ARM's driver and 45.9 here, with 1.16's Mesa and with
-1.17's, so the game runs at three quarters of its speed. One frame in three
+field holds 55 to 60 on ARM's driver and 46 to 48 here, with 1.16's Mesa and
+with 1.17's, so the game runs at three quarters of its speed. One frame in three
 is a new picture there (40 of 120 in the copy check), and 45 is three frames
 in four refreshes: the frame with the new picture takes two refreshes. The
-GPU's fragment slot is busy 62 % of the time with 170 jobs a second, some
-40 ms and 11 jobs for a new picture and its two repeats. The CPU is not the
-limit (RetroArch's two busiest threads at 34 % and 18 % of a core). What in
-those 40 ms could be saved was not looked into (TODO.md). The NFS
-Underground port (about 450 draws a frame) holds its cap of 30 in both modes
+GPU's fragment slot is busy 62 % of the time with 170 jobs a second. The CPU
+is not the limit (RetroArch's two busiest threads at 34 % and 18 % of a
+core). The new picture is one job of 42.5 ms, and the time is in GLideN64's
+shader; with that shader rewritten, Mesa's uniform branches kept and
+RetroArch's copy thread the field runs at 58 (KNOWN-ISSUES.md, "The panfrost
+mode: Zelda in mupen64plus_next"; none of the three is in the image yet). The
+NFS Underground port (about 450 draws a frame) holds its cap of 30 in both modes
 with the same 6.5-6.8 ms of CPU a frame inside the GL driver; the mode keeps
 the GPU busier.
 
@@ -696,14 +704,16 @@ drew and PPSSPP 2 for 120 of 120, and none came out torn.
 Tried and not in the image, because with the kernel's wait they gave nothing
 that could be measured: the same thread for SDL3 (PPSSPP 2 at its 30 frames
 either way) and for RetroArch's libgo2 (Zelda 45.9 without it, 45.1 and 45.7
-with it two frames and one frame ahead). One more thing was seen there:
+with it two frames and one frame ahead). Once GLideN64's shader is cheaper the
+latter does help, 53.4 to 57.6, and is a patch of the recipe again
+(KNOWN-ISSUES.md, "The panfrost mode: Zelda in
+mupen64plus_next"). One more thing was seen there:
 libgo2 fills the whole scanout buffer with the background colour before
 every copy, a second pass of the RGA over the screen for each frame. Filling
 only when the frame goes somewhere else than the last one in that buffer
 took the RGA's time for a frame from 5.2 to 3.5 ms and Zelda from 45.0 to
-46.5; it was not run in the Mali mode. The three patches are kept where the
-recipes do not take them: `sdl3/not-applied/` here, `patches/not-applied/`
-in rk3562_core_builds.
+46.5. In the Mali mode it changes neither the speed nor the picture. SDL3's
+patch is kept where its recipe does not take it, `sdl3/not-applied/`.
 
 **The emulators' settings** (`darkos-gpu-settings`, the owner's idea of
 2026-12-30). A few settings belong to a driver stack: the backend an

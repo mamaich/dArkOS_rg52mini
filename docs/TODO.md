@@ -61,15 +61,18 @@ update from 1.15, a card written from the image. Since v1.16:
   first run on the console. retroarch-next's 301 commits are mostly menus:
   look at its menu's sizes (patch 09) there.
 - Dolphin keeps its shader cache (`dolphin/scripts/dolphin.sh`). The build
-  without a GUI never calls `UICommon::CreateDirectories`, and the folder for
-  the shaders is made by a `CreateDir` that does not make its parent: without
-  `~/.local/share/dolphin-emu/Cache` nothing was written, in either mode, and
-  a game's list of pipelines was lost at every exit. The launcher makes the
-  folder now. Soulcalibur II's demo (the panfrost session, 2027-01-01), stops
-  over 250 ms in the first 1300 frames without the folder and at the second
-  start with it: 3 and 2 on Arm's driver (the two longest 1183 + 967 ms and
-  1000 + 783), 5 and 2 on PanVK; the same frame rate, 528 KB on the card.
-  After the second test build.
+  without a GUI never calls `UICommon::CreateDirectories`, and the folder
+  for the shaders is made by a `CreateDir` that does not make its parent:
+  without `~/.local/share/dolphin-emu/Cache` nothing was written, in either
+  mode, and a game's list of pipelines was lost at every exit. The launcher
+  makes the folder now. Soulcalibur II's demo (the panfrost session,
+  2027-01-01), stops over 250 ms in the first 1300 frames without the folder
+  and at the second start with it: 3 and 2 on Arm's driver in two runs each
+  (the two longest, at the start of the fight, 1183 + 967 and 1217 + 950 ms
+  against 1000 + 783 and 983 + 800), 5 and 2 on PanVK in one. The start that
+  fills the folder is like one without it; the frame rate in the fight (36.2
+  on Arm's driver) and the time to the first frame are the same, no GPU line
+  in the kernel log, 528 KB on the card. After the second test build.
 - malisx2 c787867 (6a31787 before): a draw whose viewport and scissor have
   no overlap draws nothing; it left a line of pixels. The malisx2 session's
   LTO build with the image's profile on the console, one run each: its
@@ -302,11 +305,11 @@ Open:
 What the round of 2027-01-01 left (the panfrost session; HARDWARE.md has the
 numbers):
 
-- Zelda in mupen64plus_next at 46 frames a second against 60 in the Mali
-  mode: a new picture and its two repeats keep the fragment slot busy for
-  40 ms, in 11 jobs. Look at what those jobs are (`PAN_MESA_DEBUG=perf`), at
-  the tiles reloaded between them, and at the core's frame buffer options.
-  KNOWN-ISSUES.md, "The panfrost mode: Zelda in mupen64plus_next".
+- Zelda in mupen64plus_next at 48 frames a second against 55 in the Mali
+  mode: it is GLideN64's shader, one job of 42.5 ms. Three changes bring it
+  to 58, and were run in both modes (KNOWN-ISSUES.md, "The panfrost mode:
+  Zelda in mupen64plus_next"). Left: HDMI in the mode with them, and with
+  RetroArch's patches a core that changes its picture's size in a game.
 - Dolphin on PanVK is the mode's preset from 1.17 on
   (`panfrost/mesa-patches/0012` ended the page fault; HARDWARE.md, "In
   1.17", has the games). Left: a run over HDMI in the mode, and a Wii game.
@@ -322,12 +325,6 @@ numbers):
 - glthread for single programs by a drirc profile: flycast on OpenGL 38.8
   and 39.6, Dolphin 25.7 and 26.5. Small, and the min/max index cache is not
   guarded against the application's thread; not set anywhere.
-- RetroArch's libgo2: the background fill only when the frame moves (RGA
-  5.2 -> 3.5 ms a frame, Zelda 45.0 -> 46.5 in the mode). In
-  rk3562_core_builds, `patches/not-applied/`, on top of the copy thread's
-  patch; it would save the same pass in the Mali mode and was not run
-  there. Worth making on its own, without the thread, and trying in both
-  modes.
 - SDL3's copy thread (`sdl3/not-applied/`): the port of SDL2's, run with
   PPSSPP 2 only, which holds its 30 frames without it. To be tried where
   an SDL3 program on OpenGL is short of frames in the mode.

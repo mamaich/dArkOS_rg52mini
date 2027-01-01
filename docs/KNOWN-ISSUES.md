@@ -6675,25 +6675,82 @@ Mali mode is not concerned.
   tried: a TV on HDMI (nothing is turned there, and the display driver's
   wait is what would hold), the 32-bit SDL2.
 
-## The panfrost mode: Zelda in mupen64plus_next at 46 frames a second, 60 in the Mali mode (2027-01-01) — not fixed
+## The panfrost mode: Zelda in mupen64plus_next at 46 to 48 frames a second, 55 to 60 in the Mali mode (2027-01-01) — the cause found, 58 with three changes, none in the image yet
 
-* **What.** Zelda: Ocarina of Time in mupen64plus_next, the field after the
-  start: 59.7 frames a second on ARM's driver, 45.9 in the panfrost mode,
-  with 1.16's Mesa and with 1.17's. The game runs at three quarters of its
-  speed. HARDWARE.md's "GLES is as fast or a little faster" was measured
-  with the frame limit off in light scenes and does not hold for a scene
-  like this one.
-* **Why**, as far as it was followed. One frame in three is a new picture
-  there, the other two repeat it. 45 is three frames in four refreshes: the
-  frame with the new picture takes two. The GPU's fragment slot is busy
-  62 % of the time with 170 jobs a second, which is some 40 ms and 11 jobs
-  for a new picture and its two repeats. The CPU is not the limit
-  (RetroArch's two busiest threads at 34 % and 18 % of a core), and nor is
-  the program's wait for the copy: RetroArch with a thread of its own for
-  the copy gives the same 45.
-* **Not done.** Finding what those jobs are (GLideN64's passes over its
-  frame buffers; `PAN_MESA_DEBUG=perf` names the flushes and reloads) and
-  whether fewer would do. TODO.md.
+* **What.** Zelda: Ocarina of Time in mupen64plus_next, the title's field:
+  55.4 to 59.7 frames a second on ARM's driver, 45.9 to 48.0 in the panfrost
+  mode, with 1.16's Mesa and with 1.17's. The game runs at three quarters of
+  its speed.
+* **Why.** The game has a new picture every third frame, and that picture is
+  one fragment job of 42.5 ms (960x720). The program waits for it, and the
+  frame that brings it takes two refreshes: three frames in four refreshes,
+  45 a second. The time is in GLideN64's shader. For every pixel, for both textures and for both corners
+  of the filter it worked out clamp, mirror and repeat, with three `mod()`
+  each, and multiplied by zero what the tile does not use. Where the shader
+  does branch on a uniform, Mesa's GLSL linker made selects of the branches,
+  so both sides ran. How long ARM's driver takes for the same job was not
+  measured.
+* **The changes**, each on its own (branch `panfrost-fixes`):
+  1. `mupen64plus-nx-patch-texture-engine.patch` in rk3562_core_builds: both
+     corners at once, and a mode that is not in use is jumped over. Both GPU
+     modes get it.
+  2. `panfrost/mesa-patches/0013`: an `if` on uniforms stays a branch in a
+     fragment shader. OpenGL in the panfrost mode only. PPSSPP's shaders and
+     those of the flycast core come out the same as before.
+  3. RetroArch's copy thread, one frame ahead, and the fill only when the
+     frame moves (`retroarch-patch-0017` and `0018` in rk3562_core_builds).
+     The thread is for Mesa only; `GO2_PRESENT_ASYNC=0` in a program's
+     environment switches it off. The fill is for both GPU modes.
+* **The runs** (1.17-20270101082521, the governors on performance: CPU 2016,
+  GPU 900 and memory 928 MHz for the whole window; frames a second over 12 s
+  from the 45th second on, one run in each cell; no line from the GPU driver
+  in any):
+
+  | | Zelda, panfrost | Zelda, Mali | AeroGauge's demo, panfrost | AeroGauge, Mali |
+  |---|---|---|---|---|
+  | as the image has it | 48.0 | 55.4 | 56.8 | 60.0 |
+  | 1 | 46.2 | 58.0 | 58.9 | 60.0 |
+  | 1 and 2 | 53.4 | | 60.0 | |
+  | 1, 2 and 3 | 57.6 | 58.2 (1 and 3, the thread off) | | |
+
+  Earlier the same day with ondemand, which the console was set to (the image
+  starts games with performance): 45.9 to 46.8, 45.9, 51.4 and 51.8, 57.9.
+  With the thread two frames ahead 56.6, 58.3 and 58.4, and with Mesa's queue
+  a frame longer besides 58.8 to 59.7. Air Boarder 64 keeps its 50 in each.
+
+  The table's runs had the image's core with the shader's text changed in
+  place. The core built whole by the recipe, on 1.17-20270101193910
+  (2027-01-02, performance): panfrost 45.8 as the image has it, 51.6 with 1
+  and 2, 57.0 with 3 as well; Mali 55.2 and 57.9 with 1.
+* **Change 3 elsewhere.** Crazy Taxi in the flycast core, panfrost, old and
+  new in turn: 59.1, 58.5, 59.4, 58.9, so it costs about half a frame a
+  second there. In the Mali mode RetroArch says `go2: deferred copies off`;
+  SNES 60.1 and 60.0, Crazy Taxi 43.1 and 43.4, the menu and the pause as
+  before. A game went on at 60 after a deep sleep in the panfrost mode, with
+  the right picture. ES's menu with 2: 60 standing and while the
+  carousel turns; 36 whole frames taken from the scanout buffers during the
+  turning with each Mesa, 20 of them from all three buffers, show no stripe
+  and no torn picture. The 32-bit RetroArch with 3 and the 32-bit Mesa with
+  2, Zelda in parallel_n64: 60, as before, with the right picture.
+* **From a button to the picture** on the panel (snes9x, the 240p Test
+  Suite's menu, always the same step of the cursor, 24 presses a run, the
+  press written to the pad's event node again every 2 ms, since the driver
+  lets it go within 20; TODO.md, "Presses from a script have to be written
+  again while held"). Means in ms, before a deep sleep and after it: the
+  image 90 and 85, 81 and 97; change 3, one frame ahead, 70 and 70, 66 and
+  70. So the thread does not cost time here, and a sleep changes nothing.
+  Earlier numbers of that day (112 to 170 ms) came from a meter that lost
+  half of the presses and depended on where the cursor stood.
+* **What it is not** (frames a second in the same place): `glReadPixels`
+  into a buffer done by the GPU, 46.4 (the scene reads nothing back); change
+  3 alone, 44.8; a longer queue in Mesa alone, 46.0; no depth written by the
+  shader, 46.1. The N64's own resolution gives 60.0 and a coarse picture
+  (the job takes 10.9 ms), and the core option "inaccurate texture
+  coordinates" 57.2 with texture coordinates less exact than the N64's.
+* **Not done.** HDMI in the mode with these changes, and with 3 a core that
+  changes its picture's size in a game. The standalone mupen64plus has the
+  same shader and is left as it is: `n64.sh` has it draw at the N64's own
+  resolution.
 
 ## The panfrost mode: Dolphin on Vulkan leaves GPU page faults and a job timeout in every run (2026-12-30) — fixed in 1.17 by Mesa patch 0012 (2027-01-01), and Vulkan is Dolphin's preset in the mode
 

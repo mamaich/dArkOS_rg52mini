@@ -1,0 +1,122 @@
+glsl: an if on uniforms stays a branch in a fragment shader
+
+The GLSL linker turns a small if into selects (nir_opt_peephole_select, up to 8 instructions a side): both sides are computed and one is thrown away. That is right for a condition that differs from pixel to pixel. A condition made of uniforms and constants goes one way for the whole draw, and there the branch is the cheaper one. GLideN64 tells the features of an N64 texture tile (clamp, mirror, repeat, the filter, fog and more) by uniforms, and every pixel paid for all of them, used or not.
+
+Such an if is now marked nir_selection_control_dont_flatten before the pass, and the passes here and in the driver's compiler (bifrost's has a limit of 64) leave it. Very small ones (4 scalar operations and less in both sides together) are still flattened. Only fragment shaders: with vertex shaders in it PPSSPP's lighting shaders grew (Daxter, 2 of 39: 743 to 779 and 833 to 871 instructions), for far fewer runs than a pixel's.
+
+Run on the RG52 Mini (Mali-G52 MC1) on 2027-01-01, bound over the library of the image (1.17-20270101082521), together with the change of GLideN64's own shader in rk3562_core_builds (mupen64plus-nx-patch-texture-engine.patch): the 22 shaders of Zelda: Ocarina of Time's title take 14.6 ms for a layer of 960x720 without this patch and 12.9 with it, on the average; with GLideN64's shader as released 16.7 both ways, or next to it (16.3 to 16.7). With the governors on performance Zelda runs at 48.0 frames a second as the image has it, 46.2 with GLideN64's change alone and 53.4 with both (one run each; 45.9, 45.9 and 51.8 with ondemand), AeroGauge at 56.8, 58.9 and 60.0. EmulationStation's menu, standing, gives the same picture to the pixel. The pictures of the 22 shaders with 160 random settings each are the same with and without. The code of every shader of Daxter is the same with and without (39 of 39); so it was for Ape Escape Racing in PPSSPP (24 of 24) and Crazy Taxi in the flycast core (39 of 39) with the patch before it was narrowed to fragment shaders. Vulkan does not come through here.
+
+For Mesa 26.3.3. Not upstream.
+
+diff --git a/src/compiler/glsl/gl_nir_linker.c b/src/compiler/glsl/gl_nir_linker.c
+index 577cc5b..e6b3d08 100644
+--- a/src/compiler/glsl/gl_nir_linker.c
++++ b/src/compiler/glsl/gl_nir_linker.c
+@@ -42,6 +42,95 @@
+  * This file included general link methods, using NIR.
+  */
+ 
++/* Whether a value is made of uniforms and constants only, that is, the same
++ * for the whole draw.
++ */
++static bool
++is_uniform_value(nir_src *src, unsigned depth)
++{
++   nir_instr *instr = nir_def_instr(src->ssa);
++
++   switch (instr->type) {
++   case nir_instr_type_load_const:
++   case nir_instr_type_undef:
++      return true;
++   case nir_instr_type_intrinsic: {
++      nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++      if (intr->intrinsic == nir_intrinsic_load_deref) {
++         nir_deref_instr *deref = nir_src_as_deref(intr->src[0]);
++         return nir_deref_mode_is(deref, nir_var_uniform) &&
++                !nir_deref_instr_has_indirect(deref);
++      }
++      if (intr->intrinsic == nir_intrinsic_load_ubo)
++         return nir_src_is_const(intr->src[0]) && nir_src_is_const(intr->src[1]);
++      return intr->intrinsic == nir_intrinsic_load_uniform &&
++             nir_src_is_const(intr->src[0]);
++   }
++   case nir_instr_type_alu: {
++      nir_alu_instr *alu = nir_instr_as_alu(instr);
++      if (depth == 0)
++         return false;
++      for (unsigned i = 0; i < nir_op_infos[alu->op].num_inputs; i++) {
++         if (!is_uniform_value(&alu->src[i].src, depth - 1))
++            return false;
++      }
++      return true;
++   }
++   default:
++      return false;
++   }
++}
++
++/* The size of a branch in scalar operations; a branch with control flow of its
++ * own is a large one.
++ */
++static unsigned
++count_branch(struct exec_list *list)
++{
++   unsigned count = 0;
++
++   foreach_list_typed(nir_cf_node, node, node, list) {
++      if (node->type != nir_cf_node_block)
++         return UINT16_MAX;
++      nir_foreach_instr(instr, nir_cf_node_as_block(node)) {
++         if (instr->type == nir_instr_type_alu)
++            count += nir_instr_as_alu(instr)->def.num_components;
++         else if (instr->type != nir_instr_type_load_const)
++            count++;
++      }
++   }
++
++   return count;
++}
++
++/* nir_opt_peephole_select makes a small if a select: both sides are computed
++ * and one is thrown away. That is right for a condition that differs from
++ * pixel to pixel. A condition made of uniforms goes one way for the whole
++ * draw, and there the branch is the cheaper one: an emulator's shader that
++ * switches the features of the emulated chip with uniforms paid for all of
++ * them in every pixel. Mark such an if, unless it is a very small one, and
++ * the passes here and the driver's leave it alone. For fragment shaders only:
++ * vertex shaders (PPSSPP's lighting) grow and have far fewer runs to win it back.
++ */
++static void
++keep_uniform_branches(struct exec_list *list, unsigned limit)
++{
++   foreach_list_typed(nir_cf_node, node, node, list) {
++      if (node->type == nir_cf_node_loop) {
++         keep_uniform_branches(&nir_cf_node_as_loop(node)->body, limit);
++      } else if (node->type == nir_cf_node_if) {
++         nir_if *nif = nir_cf_node_as_if(node);
++         keep_uniform_branches(&nif->then_list, limit);
++         keep_uniform_branches(&nif->else_list, limit);
++
++         if (nif->control == nir_selection_control_none &&
++             count_branch(&nif->then_list) + count_branch(&nif->else_list) > limit &&
++             is_uniform_value(&nif->condition, 8))
++            nif->control = nir_selection_control_dont_flatten;
++      }
++   }
++}
++
+ void
+ gl_nir_opts(nir_shader *nir)
+ {
+@@ -91,6 +180,11 @@ gl_nir_opts(nir_shader *nir)
+       NIR_PASS(progress, nir, nir_opt_dead_cf);
+       NIR_PASS(progress, nir, nir_opt_cse);
+ 
++      if (nir->info.stage == MESA_SHADER_FRAGMENT) {
++         nir_foreach_function_impl(impl, nir)
++            keep_uniform_branches(&impl->body, 4);
++      }
++
+       nir_opt_peephole_select_options peephole_select_options = {
+          .limit = 8,
+          .indirect_load_ok = true,
