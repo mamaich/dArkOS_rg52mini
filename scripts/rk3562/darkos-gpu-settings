@@ -3,7 +3,7 @@
 
 The image has two GPU modes (darkos-gpu-mode): mali, Arm's driver, and panfrost, the open driver with
 Mesa. A few settings are right for one of them only: the backend an emulator draws with (on Arm's
-driver Vulkan is the fast one, on Mesa it is OpenGL), and what goes with a backend. Those settings -
+driver Vulkan is the fast one, on Mesa it is OpenGL for some), and what goes with a backend. Those settings -
 the keys TABLE below names, and nothing else in a file - are kept in two sets:
 
   - when a file was last used in the other mode, its values of those keys are saved as that mode's,
@@ -47,7 +47,7 @@ TMP_SUFFIX = ".gpu-settings.tmp"
 #   presets  the value the image gives a mode that has no saved one. The mali mode needs none:
 #            its values are the ones the image installs, saved when the mode is first left.
 # The panfrost presets are the backends measured on the console to be the faster ones there
-# (docs/HARDWARE.md has the numbers): OpenGL on Mesa, where the emulator has it. Not here,
+# (docs/HARDWARE.md has the numbers): OpenGL for PPSSPP and Dolphin, Vulkan for flycast. Not here,
 # because they have no other backend on this screen: ARMSX2 (its SDL frontend is Vulkan's alone)
 # and Azahar (it wants GLES 3.2, Mesa has 3.1 on this GPU).
 TABLE = [
@@ -55,8 +55,11 @@ TABLE = [
     # launcher copies over ppsspp.ini for a run and back after it; on every card that has them
     ("/roms*/psp/ppsspp/PSP/SYSTEM/ppsspp.ini.sdl*", "ini", "Graphics", "GraphicsBackend",
      {"panfrost": "0 (OPENGL)"}),
-    # flycast, standalone: 0 is OpenGL, 4 Vulkan
-    ("/home/ark/.config/flycast/emu.cfg", "ini", "config", "pvr.rend", {"panfrost": "0"}),
+    # flycast, standalone: 0 is OpenGL, 4 Vulkan. OpenGL was the preset in 1.16; with 1.17's
+    # patches of PanVK (panfrost/mesa-patches 0004-0011) Vulkan is the faster one on Mesa too:
+    # Crazy Taxi 52.8 frames a second against 37-42 on OpenGL. The key stays in the table, so a
+    # user's own choice in a mode is still kept for that mode.
+    ("/home/ark/.config/flycast/emu.cfg", "ini", "config", "pvr.rend", {"panfrost": "4"}),
     # Dolphin, standalone: OGL or Vulkan. Its OpenGL backend reaches the screen through SDL
     # (rk3562_core_builds, dolphinsa-patch-015)
     ("/home/ark/.local/share/dolphin-emu/Config/Dolphin.ini", "ini", "Core", "GFXBackend",
