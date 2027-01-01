@@ -6707,5 +6707,9 @@ Mali mode is not concerned.
   vertex, 16 bytes for a position and a colour, before the buffer's start.
   The stream buffer is 48 MiB and starts again from its beginning once 32
   MiB have gone through it, which would make this about one fault in a run
-  of a minute. ARM's driver has geometry shaders, and Dolphin's OpenGL
-  backend has no such path on Mesa's GL 3.1.
+  of a minute. ARM's driver has geometry shaders, so Dolphin does not take
+  this path there. PanVK addresses such a read as the buffer's 64-bit
+  address plus a 32-bit offset with no check
+  (`nir_address_format_64bit_global_32bit_offset`) unless the program asked
+  for robust buffer access. Whether Dolphin's OpenGL backend takes the same
+  path on Mesa was not looked at; it leaves no fault.
