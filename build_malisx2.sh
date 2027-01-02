@@ -151,7 +151,14 @@
 # line of pixels: the scissor box of the Viewport descriptor is inclusive;
 # 40 of 96 cases of its sctest wrong before, none after). Its LTO build with
 # this profile on the console, 2027-01-01, one run each: no GPU fault, no
-# kbase job error, Castlevania 58.0 fps, God of War 24.7.
+# kbase job error, Castlevania 58.0 fps, God of War 24.7; 33cf4af (2027-01-02,
+# the malisx2 session's; the same Mesa): a fragment shader's cache key no
+# longer holds the whole vertex shader's hash, so a fragment shader is
+# compiled once for the vertex shaders it meets. Their LTO builds with this
+# profile, the third test build of 1.17, two rounds: a first start of
+# Castlevania 11.0 -> 9.1 s and of Super Mario 3D Land 12.3 -> 10.1 s, God of
+# War and Jak and Daxter within the spread, driver tests 0 wrong, no GPU
+# fault. A new shader cache ID, as c787867's.
 # and the work on the driver itself has its own notes and session
 # (T:\Dump\RG52Mini\dArkOS\malisx2\README.md on the owner's PC).
 #
@@ -177,7 +184,7 @@ fi
 MALISX2_REMOTE="https://github.com/mamaich/malisx2-rg52mini"
 # Pinned: a newer commit is a deliberate update (profile retrained, or the
 # functions it changed lose their profile data).
-MALISX2_COMMIT="c787867ce2ccee599052d1e56115c43aee76603d"
+MALISX2_COMMIT="33cf4afdfa19c0d54b13be28c094921866e8cdcd"
 MALISX2_SRC="Arkbuild/home/ark/malisx2"
 MALISX2_LIB="/usr/lib/aarch64-linux-gnu/malisx2/libvulkan_malisx2.so"
 # Profile for clang's profile-guided optimisation: trained by the malisx2

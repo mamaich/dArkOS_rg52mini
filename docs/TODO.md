@@ -30,7 +30,8 @@ Measuring on the owner's console: since 2026-12-30 ES's "Default Emulator
 Governor" there is ondemand (the image's default is performance; who chose it
 is not known). The GPU then stays at 300-400 MHz in many games, and runs made
 "as ES starts them" from that day until 2027-01-01 are low by up to 9 frames
-a second. Set the governor in the test.
+a second. Back on performance since 2027-01-02, the owner's word. Set the
+governor in the test all the same.
 
 For the fourth test build, in master after the third:
 
@@ -64,6 +65,12 @@ For the fourth test build, in master after the third:
   patch loads with it and goes over to the single scene in two seconds, and
   one saved with it loads without (malisx2). The game loses its
   antialiasing. Not checked: playing in the mansion, the other regions' versions.
+- malisx2 33cf4af: a fragment shader's cache key without the whole vertex
+  shader's hash, so fewer compilations at a first start: Castlevania 11.0 ->
+  9.1 s, Super Mario 3D Land 12.3 -> 10.1 (the malisx2 session, two rounds on
+  the third build; God of War and Jak and Daxter within the spread, its
+  driver tests pass, no GPU fault). The games compile their shaders once more
+  after the update, which c787867 asked for already.
 - mupen64plus-nx and parallel-n64 compile on all the cores: the recipes gave
   make `-lto`, which it reads as `-l 0`, a load limit that leaves one job at
   a time.

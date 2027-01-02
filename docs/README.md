@@ -1282,8 +1282,14 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   each shader is compiled once (`azahar-patch-079`; Arm's driver through
   `libmali_gpl.so`, KNOWN-ISSUES.md). Castlevania: 41 s -> 14 on Arm's
   driver, 8.9 -> 5.3 in the panfrost mode.
-- malisx2 c787867: a draw with an empty area no longer leaves a line of
-  pixels.
+- malisx2 33cf4af: a draw with an empty area no longer leaves a line of
+  pixels, and a 3DS game's first start is about two seconds shorter
+  (Castlevania 11.0 -> 9.1 s, Super Mario 3D Land 12.3 -> 10.1).
+- Azahar: a save state no longer leaks memory (`azahar-patch-080`), and
+  Luigi's Mansion 2's title screen runs at 19 frames a second against 10 to
+  11 (`azahar-patch-081`).
+- Zelda on the N64 (mupen64plus_next): 57 frames a second against 46 in the
+  panfrost mode, 58 against 55 in the Mali mode (KNOWN-ISSUES.md).
 - The panfrost mode: the picture is whole. In 1.16 a moving picture came
   in tiles (ES's carousel, black squares in some games): the screen copy
   was made before the GPU had drawn the frame. The kernel's RGA and display
