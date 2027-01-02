@@ -1264,7 +1264,12 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   emulation thread at 28 % of a core against 87 %), an Atomiswave game 54
   fps against 44 while it loads.
 - arqGBA 2.8.1 (2760f0e), SwanStation b3ba834, retroarch-next 4ae7354,
-  retrorun 2e2ca9f, AppleWin 2f7570f.
+  retrorun 2e2ca9f, AppleWin 0e2da97, Opera 1cff154 (3DO: freely placed
+  sprites and polygons drawn as the real chip does).
+- freej2me-plus 1.54 (88ddf43), the core and its jar built together from one
+  commit. The jar used to follow upstream's newest release beside an older
+  prebuilt core. The saves of J2ME games move to folders with new names at a
+  game's first start (KNOWN-ISSUES.md, "J2ME: freej2me-plus 1.54").
 - HDMI: a pulled cable no longer leaves the panel dark, and a TV is found
   after the console has slept (the RK628 bridge, kernel 3a96932).
 - retrorun on a TV draws the picture the right way up (it was turned by a

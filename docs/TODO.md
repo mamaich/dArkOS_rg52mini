@@ -71,6 +71,22 @@ For the fourth test build, in master after the third:
   the third build; God of War and Jak and Daxter within the spread, its
   driver tests pass, no GPU fault). The games compile their shaders once more
   after the update, which c787867 asked for already.
+- The upstream check of 2027-01-02 (the owner: take these three in 1.17),
+  built by the recipes in the test chroot and run on the third build in the
+  Mali mode, old against new, one run each, performance:
+  - freej2me-plus 88ddf43 (1.54 and two fixes), the core and its jar from one
+    recipe (KNOWN-ISSUES.md, "J2ME: freej2me-plus 1.54"): MobileGame.jar at
+    60 fps with both, the same menu, the game's settings moved by the new
+    version to its new folder.
+  - Opera 1cff154 (the rasterizer of freely placed cels rewritten against a
+    real MADAM): two homebrew discs of gameblabla/exp3DOsdk, 60 fps with
+    both; on the new core a rotating picture, rotating solids with their
+    hidden faces and the bouncing balls are drawn right; upstream's own
+    tests of the cel engine pass (x86). No commercial 3DO game was tried:
+    there is none here.
+  - AppleWin 0e2da97 (vsync set through the renderer in use): the DOS 3.3
+    master disk to its prompt, 60 fps, sa2 at 33 % of a core against 32, the
+    log says "VSync interval: 1".
 - mupen64plus-nx and parallel-n64 compile on all the cores: the recipes gave
   make `-lto`, which it reads as `-l 0`, a load limit that leaves one job at
   a time.

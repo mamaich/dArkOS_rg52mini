@@ -195,10 +195,8 @@ while read RETROARCH_CORE; do
     if [ "$CORE_REPO" != "master" ] && [ "$RETROARCH_CORE" == "np2kai" ]; then
       CORE_REF="e2a8f88be5"
     fi
-    # freej2me-plus: rg503's build of 2026-11-17 (f4e04d7), made for the jar
-    # build_retroarch.sh builds from the current release. The core at the pin
-    # drew a white, torn picture; this one plays (2026-11-21, docs/KNOWN-ISSUES.md,
-    # "J2ME"). Taken alone: the branch's head also has a parallel_n64 with no 3D.
+    # freej2me-plus: rg503's build of 2026-11-17 (f4e04d7), which the core built
+    # with its jar further down replaces (RK3562).
     if [ "$CORE_REPO" != "master" ] && [ "$RETROARCH_CORE" == "freej2me-plus" ]; then
       CORE_REF="91b095ca6f60255b0d975f104378fea3e5bb7693"
     fi
@@ -427,37 +425,34 @@ if [ "$CHIPSET" == "rk3562" ]; then
   fi
 fi
 
-# Build freej2me-lr.jar and freej2me-plus-lr.jar
-if [ -f "Arkbuild_package_cache/${CHIPSET}/freej2me-plus.tar.gz" ] && [ "$(cat Arkbuild_package_cache/${CHIPSET}/freej2me-plus.commit)" = "$(curl --silent https://api.github.com/repos/TASEmulators/freej2me-plus/releases | grep '"tag_name":' | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')" ]; then
-    sudo tar -xvzpf Arkbuild_package_cache/${CHIPSET}/freej2me-plus.tar.gz
+# freej2me-plus: the core and freej2me-plus-lr.jar, both from the one pinned
+# commit of its recipe. The two talk over a pipe and have to be of one version:
+# the jar used to follow upstream's newest release and the core stayed a
+# prebuilt one (docs/KNOWN-ISSUES.md, "J2ME").
+FJP_SO=Arkbuild/home/ark/.config/retroarch/cores/freej2me-plus_libretro.so
+FJP_JAR=Arkbuild/usr/local/bin/freej2me_files/freej2me-plus-lr.jar
+FJP_CACHE=Arkbuild_package_cache/${CHIPSET}/freej2me-plus-pair
+FJP_KEY="$(cat ${CHIPSET}_core_builds/scripts/freej2me-plus.sh ${CHIPSET}_core_builds/patches/freej2me-plus-patch* | sha1sum | cut -c1-12)"
+sudo mkdir -p Arkbuild/usr/local/bin/freej2me_files/
+if [ -f "$FJP_CACHE.tar.gz" ] && [ "$(cat $FJP_CACHE.commit 2>/dev/null)" == "$FJP_KEY" ]; then
+  sudo tar -xvzpf $FJP_CACHE.tar.gz
 else
-   call_chroot "cd /home/ark &&
-		cd ${CHIPSET}_core_builds &&
-		[ -d freej2me-plus ] && rm -rf freej2me-plus || echo \"Cloning into freej2me-plus\" &&
-		git clone --recursive https://github.com/TASEmulators/freej2me-plus.git &&
-		cd freej2me-plus &&
-		sed -i '/source\.version\|target\.version/s/value=\"[^\"]*\"/value=\"1.8\"/' build.xml &&
-		ant
-		"
-   sudo mkdir -p Arkbuild/usr/local/bin/freej2me_files/
-   # ant builds freej2me_plus-lr.jar, with an underscore; everything downstream
-   # wants freej2me-plus-lr.jar, with a hyphen. Rename on the way in rather than
-   # patching build.xml, which is where the previous attempt at this went stale.
-   sudo cp Arkbuild/home/ark/${CHIPSET}_core_builds/freej2me-plus/build/freej2me_plus-lr.jar \
-           Arkbuild/usr/local/bin/freej2me_files/freej2me-plus-lr.jar
-   if [ -f "Arkbuild_package_cache/${CHIPSET}/freej2me-plus.tar.gz" ]; then
-	  sudo rm -f Arkbuild_package_cache/${CHIPSET}/freej2me-plus.tar.gz
-   fi
-   if [ -f "Arkbuild_package_cache/${CHIPSET}/freej2me-plus.commit" ]; then
-	  sudo rm -f Arkbuild_package_cache/${CHIPSET}/freej2me-plus.commit
-   fi
-   if sudo test -s Arkbuild/usr/local/bin/freej2me_files/freej2me-plus-lr.jar; then
-     sudo tar -czpf Arkbuild_package_cache/${CHIPSET}/freej2me-plus.tar.gz Arkbuild/usr/local/bin/freej2me_files/freej2me-plus-lr.jar
-     sudo curl --silent https://api.github.com/repos/TASEmulators/freej2me-plus/releases | grep '"tag_name":' | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' > Arkbuild_package_cache/${CHIPSET}/freej2me-plus.commit
-   else
-     echo "freej2me-plus produced no jar - not caching, so the next build retries."
-   fi
+  FJP_OUT=Arkbuild/home/ark/${CHIPSET}_core_builds/cores64
+  sudo rm -rf Arkbuild/home/ark/${CHIPSET}_core_builds/freej2me-plus
+  sudo rm -f $FJP_OUT/freej2me-plus_libretro.so $FJP_OUT/freej2me-plus-lr.jar
+  call_chroot "cd /home/ark/${CHIPSET}_core_builds && eatmydata ./builds-alt.sh freej2me-plus"
+  if sudo test -s $FJP_OUT/freej2me-plus_libretro.so && sudo test -s $FJP_OUT/freej2me-plus-lr.jar; then
+    sudo cp $FJP_OUT/freej2me-plus_libretro.so $FJP_SO
+    sudo cp $FJP_OUT/freej2me-plus-lr.jar $FJP_JAR
+    sudo rm -f $FJP_CACHE.tar.gz $FJP_CACHE.commit
+    sudo tar -czpf $FJP_CACHE.tar.gz $FJP_SO $FJP_JAR
+    echo "$FJP_KEY" | sudo tee $FJP_CACHE.commit >/dev/null
+  else
+    echo "freej2me-plus did not build: no core and jar of one version.  Stopping here."
+    false; verify_action
+  fi
 fi
+# Build freej2me-lr.jar
 # freej2me's frame limiter: patch-freej2me-fps.py makes "Game FPS Limit 60" (the
 # default) give 60 fps, not 42 (docs/KNOWN-ISSUES.md, "J2ME: freej2me at 42 fps").
 # The cache key carries the patch, so a cached jar from before it is rebuilt.

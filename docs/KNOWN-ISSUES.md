@@ -5709,6 +5709,29 @@ The rest of this section is as written for 1.7:
   games are not compatible with FreeJ2ME (ViMAP's "Diamonds Duel" needs an XML
   parser it lacks).
 
+## J2ME: freej2me-plus 1.54, the core and its jar from one commit — in 1.17
+
+The core and `freej2me-plus-lr.jar` talk over a pipe and have to be of one
+version. Until 1.16 the build took the jar from upstream's head whenever a new
+release had come out, and the core from rg503's prebuilt ones, pinned. They
+fitted only because the release was the same as the core's: an older core with
+a newer jar is what drew the white, torn picture of 2026-11. 1.54 came out on
+2027-01-02, in the morning of a test build, and that build would have paired
+it with the core of 2026-11-17.
+
+Since then `scripts/freej2me-plus.sh` of the core builds pins one commit, and
+`build_retroarch.sh` takes both files from that one build, or stops.
+christianhaitian's patch 0001 (saves in `/dev/shm/j2me/rms`) is kept beside
+the others and not applied: the image's jar never had it, and the saves would
+have moved.
+
+**Saves.** 1.54 names a game's folders of saves and settings differently
+(`8a3003de_TXlHYW1l` for `MyGame`: a hash and the name in base64) and renames
+the old folder at the game's first start. Seen on the console for the
+settings; the code for the saves does the same (read, not run). After a
+roll-back to 1.16 the old version does not find the renamed folders: rename
+them back by hand.
+
 ## J2ME: freej2me at 42 fps — in every image up to 1.14, fixed in 1.15
 
 The 1.14 smoke gave the `freej2me` core (hex007's, not ES's default
