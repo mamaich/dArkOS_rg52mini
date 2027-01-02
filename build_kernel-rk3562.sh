@@ -63,10 +63,10 @@ fi
 # kernel, so the logo comes from CONFIG_LOGO and fbcon draws it as soon as the
 # framebuffer is up.
 #
-# The artwork is the vendor's, taken from the EmuELEC boot partition, already
-# rotated counter-clockwise to 1280x720 so that fbcon=rotate:1 turns it back
-# upright. It is stored gzipped because pnmtologo only accepts text PNM, which
-# is 8.3 MB uncompressed and 81 KB packed.
+# The artwork is the same dark "RG52 MINI" as the boot loader's logo.bmp, since
+# 1.17 (the vendor's before, too bright at night). It is 1280x720 landscape and
+# fbcon=rotate:1 turns it for the panel. At most 224 colours. It is stored
+# gzipped because pnmtologo only accepts text PNM, which is 6.3 MB unpacked.
 LOGO_SRC="${BSP_PATH}/logo_linux_clut224.ppm.gz"
 LOGO_DST="${KERNEL_SRC_PATH}/drivers/video/logo/logo_linux_clut224.ppm"
 if [ -f "${LOGO_SRC}" ]; then
@@ -133,9 +133,10 @@ sudo cp "${DTB_FILE}" ${mountpoint}/${UNIT_DTB}.dtb
 # animation. Both are read off this partition as ordinary files, because the
 # resource partition is empty on this device.
 #
-# The BMPs must be 24-bit and uncompressed - the vendor's own frames are 8-bit
-# RLE and this U-Boot will not draw them. logo.bmp is 720x1280, the panel's
-# native portrait orientation; the charge frames are 220x110, centred.
+# logo.bmp is 720x1280, the panel's native portrait orientation, 8-bit RLE;
+# seen on the console 2027-01-02. The charge frames are 220x110, centred,
+# 24-bit and uncompressed: the vendor's own RLE frames were not drawn when they
+# were tried, so keep these as they are (docs/HARDWARE.md).
 #
 # These are matched to the RG52 Mini bootloader and are copied for every unit.
 # The RG43 Pro still runs the vendor U-Boot (BSP/uboot-rg43h.img, 2017.09 on

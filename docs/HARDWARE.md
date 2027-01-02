@@ -940,9 +940,15 @@ finds it):
 | `battery_0..5.bmp`, `battery_fail.bmp` | charge animation, 220x110, drawn centred |
 | `extlinux/extlinux.conf` | how it finds the kernel, last of four boot methods it tries |
 
-The BMPs must be **24-bit and uncompressed**. The vendor's charge frames are
-8-bit RLE and this U-Boot will not draw them, which is a silent failure —
-hence the copies in `BSP/`, taken from the release.
+The charge frames in `BSP/` are **24-bit and uncompressed**, taken from the
+release. The vendor's own are 8-bit RLE, and this U-Boot did not draw them when
+they were tried, a silent failure. The format as such is not the reason: the
+decoder (`drivers/video/drm/libnsbmp.c`) has RLE8, and the dual-boot menu and,
+since 1.17, `logo.bmp` are 720x1280 8-bit RLE and are drawn (the console,
+2027-01-02). Why the vendor's frames were not is not known.
+
+`logo.bmp` is the dark "RG52 MINI" since 1.17. Before, it was the vendor's
+white one, too bright at night.
 
 **Never ship `logo_kernel.bmp`.** U-Boot hands that file to the kernel so the
 picture survives the handover, and on this device the handover blanks the
@@ -1131,9 +1137,10 @@ leaves it as it leaves the other tools, nothing of it left running.
 
 The kernel draws its own logo after U-Boot's — `CONFIG_LOGO` plus
 `BSP/logo_linux_clut224.ppm.gz`, which `build_kernel-rk3562.sh` unpacks into
-`drivers/video/logo/` before building. The artwork is the vendor's, lifted
-from the EmuELEC boot partition and rotated counter-clockwise to 1280x720 so
-that `fbcon=rotate:1` turns it upright.
+`drivers/video/logo/` before building. Since 1.17 the artwork is the same dark
+"RG52 MINI" as U-Boot's `logo.bmp`; before, it was the vendor's, lifted from the
+EmuELEC boot partition. It is 1280x720 landscape, which `fbcon=rotate:1` turns
+for the panel, with at most 224 colours. GammaOS Next's kernel has the same file.
 
 Two things outside the kernel are required, both in the command line built by
 `finishing_touches-rk3562.sh`:
