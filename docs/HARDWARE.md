@@ -668,6 +668,38 @@ with ours, 38.0 with theirs, 38.8 with neither; Dolphin 25.7, 25.9, 25.7).
 In the OpenGL programs tried the vertex and tiler slot is busy 2-15 % of the
 time, so there is little to put beside the fragment jobs.
 
+**AFBC, the GPU's own framebuffer compression** (the owner's question of
+2027-01-02). Mesa turns it on by itself, image by image; nothing in the image
+sets it. In panfrost (OpenGL) a texture or a target larger than 16x16 in the
+usual 8-bit, 565, 5551, 4444 and 10-10-10-2 formats and 16 and 24-bit depth
+are compressed; multisampled images, 32-bit float depth and images a shader
+writes are not, and a 2D texture the program has overwritten whole eight
+times goes linear, which is what a core that draws its frames on the CPU
+does. PanVK compresses by the same formats, except images made with storage
+usage or MUTABLE_FORMAT (Azahar's targets: `azahar-patch-029`) and 32-bit
+depth with a stencil plane, which this GPU cannot: on v7 the compressed depth
+target's body pointer is the stencil target's base. The frame for the screen
+is always linear: no window of the RK3562's display controller reads AFBC.
+
+With it against without (`PAN_MESA_DEBUG=noafbc`, `PANVK_DEBUG=noafbc`), the
+build 1.17-20270102150510, governor performance, 15 s at the frame limit, two
+runs each, the order turned for the second pair (PPSSPP one); the memory bus
+is the dmc devfreq's `load` at 928 MHz:
+
+| | frames a second | fragment work, ms a frame | memory bus, % busy |
+|---|---|---|---|
+| mupen64plus_next, Zelda (OpenGL) | 58.8 / 57.3 | 10.9 / 11.5 | 41 / 46 |
+| PPSSPP 2, Ape Escape Racing (OpenGL) | 30.0 / 30.0 | 2.4 / 2.7 | 19 / 23 |
+| flycast, Crazy Taxi (Vulkan) | 53.2 / 52.7 | 4.4 / 5.4 | 35 / 46 |
+| Dolphin, ND Demo (Vulkan) | 33.3 / 32.7 | 9.5 / 12.3 | 52 / 73 |
+| Azahar, Castlevania's title (Vulkan) | 60.0 / 60.0 | 7.5 / 9.2 | 43 / 74 |
+| ARMSX2, Jak and Daxter's title (Vulkan) | 9.4 / 9.4 | 21.2 / 24.4 | 51 / 56 |
+
+It helps in all six and costs nothing in any: 5-23 % less fragment work and
+8-42 % less traffic. The frame rates hardly move, because these scenes wait
+for the emulator's own threads or the frame limit; Zelda is the one that
+waits for the GPU. The pictures are the same. Nothing to switch per emulator.
+
 **A frame's way to the screen** (1.17). The panel is portrait, so every
 frame is turned by the RGA from the buffer the GPU draws into to the one the
 display shows, and the copy is made right after `eglSwapBuffers`. ARM's
