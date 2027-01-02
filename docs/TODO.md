@@ -52,6 +52,16 @@ For the fourth test build, in master after the third:
   grew by 21 MB, which looks like the heap's fragmentation. Nine loads on
   malisx2, which leaked the same way with the old core: 127 images, the
   driver's pages the same from the second load to the last.
+- Azahar's `081`: Luigi's Mansion 2's title screen at 19.4 frames a second
+  on Arm's driver (9.8 before) and 19.6 on malisx2 (11.5). The game draws its
+  scene twice, half a pixel apart, and blends the two, an antialiasing of its
+  own; the title gets the 3D slider at 10%, which makes them two eyes, and
+  the right one is left out. Found by the libmali session, the console on
+  performance, one run each: no flash in 770 pictures from the first minutes
+  of the game; 15 times in 5 minutes a changing scene broke the skip, which
+  costs one frame and is learned again within two seconds. Super Mario 3D
+  Land and Castlevania as before. The game loses its antialiasing. Not
+  checked: playing in the mansion, the other regions' versions.
 - mupen64plus-nx and parallel-n64 compile on all the cores: the recipes gave
   make `-lto`, which it reads as `-l 0`, a load limit that leaves one job at
   a time.
@@ -94,8 +104,8 @@ Since v1.16:
   Mansion 2 on the third build (2027-01-02, one run each, 117 pipelines, the
   driver's cache empty): 42.0 s on plain libmali, 25.3 with the wrapper, 0.08
   the second time. Its title screen runs at a third of its speed on either
-  driver (9.9 frames a second, 11.6 on malisx2): the GPU is busy at 900 MHz,
-  61 render passes a frame, 41 of them loading what was drawn before. RetroArch
+  driver (9.9 frames a second, 11.6 on malisx2), the GPU busy at 900 MHz:
+  `081` above. RetroArch
   grew by 24-27 MB a minute when a state was loaded every minute, with or
   without the wrapper: the surface cache's leak, `080` above.
 - arqGBA 2.8.1, AppleWin 2f7570f, Dolphin c0e9ed3, retrorun 2e2ca9f and
