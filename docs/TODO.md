@@ -60,8 +60,10 @@ For the fourth test build, in master after the third:
   performance, one run each: no flash in 770 pictures from the first minutes
   of the game; 15 times in 5 minutes a changing scene broke the skip, which
   costs one frame and is learned again within two seconds. Super Mario 3D
-  Land and Castlevania as before. The game loses its antialiasing. Not
-  checked: playing in the mansion, the other regions' versions.
+  Land and Castlevania as before. A state saved without the
+  patch loads with it and goes over to the single scene in two seconds, and
+  one saved with it loads without (malisx2). The game loses its
+  antialiasing. Not checked: playing in the mansion, the other regions' versions.
 - mupen64plus-nx and parallel-n64 compile on all the cores: the recipes gave
   make `-lto`, which it reads as `-l 0`, a load limit that leaves one job at
   a time.
