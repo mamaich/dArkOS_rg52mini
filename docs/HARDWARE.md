@@ -1141,6 +1141,8 @@ The kernel draws its own logo after U-Boot's — `CONFIG_LOGO` plus
 "RG52 MINI" as U-Boot's `logo.bmp`; before, it was the vendor's, lifted from the
 EmuELEC boot partition. It is 1280x720 landscape, which `fbcon=rotate:1` turns
 for the panel, with at most 224 colours. GammaOS Next's kernel has the same file.
+The kernel repository holds it too (932f2e7a9), for a kernel built on its own;
+a new picture goes into both places.
 
 Two things outside the kernel are required, both in the command line built by
 `finishing_touches-rk3562.sh`:

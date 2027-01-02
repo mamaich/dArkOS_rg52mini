@@ -1251,6 +1251,8 @@ In master for 1.17, not released yet (VERSION says 1.17; TODO.md, "For
   hook is no longer killed, and the update undone, when the screen is gone;
   a roll-back asks for 20 % of battery or the charger, as an update does,
   and holds the shutdown lock to its end (OTA.md).
+- Both boot pictures, the boot loader's and the kernel's, are a dark "RG52
+  MINI". The loader's was white over the whole screen (HARDWARE.md).
 - The hotkey daemon ends an emulator with one SIGTERM, not two a few
   milliseconds apart.
 - PPSSPP 2.0.2 first started in the panfrost mode gets Vulkan back in the
