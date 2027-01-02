@@ -63,8 +63,8 @@ fi
 # kernel, so the logo comes from CONFIG_LOGO and fbcon draws it as soon as the
 # framebuffer is up.
 #
-# The artwork is the same dark "RG52 MINI" as the boot loader's logo.bmp, since
-# 1.17 (the vendor's before, too bright at night). It is 1280x720 landscape and
+# The artwork is a dark metallic "RG52 MINI" since 1.17 (the vendor's before);
+# it follows the boot loader's gold mark on black. It is 1280x720 landscape and
 # fbcon=rotate:1 turns it for the panel. At most 224 colours. It is stored
 # gzipped because pnmtologo only accepts text PNM, which is 6.3 MB unpacked.
 LOGO_SRC="${BSP_PATH}/logo_linux_clut224.ppm.gz"

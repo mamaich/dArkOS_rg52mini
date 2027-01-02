@@ -947,8 +947,8 @@ decoder (`drivers/video/drm/libnsbmp.c`) has RLE8, and the dual-boot menu and,
 since 1.17, `logo.bmp` are 720x1280 8-bit RLE and are drawn (the console,
 2027-01-02). Why the vendor's frames were not is not known.
 
-`logo.bmp` is the dark "RG52 MINI" since 1.17. Before, it was the vendor's
-white one, too bright at night.
+`logo.bmp` is the vendor's mark in gold on black since 1.17. Before, it was
+orange on white, too bright at night.
 
 **Never ship `logo_kernel.bmp`.** U-Boot hands that file to the kernel so the
 picture survives the handover, and on this device the handover blanks the
@@ -1137,11 +1137,11 @@ leaves it as it leaves the other tools, nothing of it left running.
 
 The kernel draws its own logo after U-Boot's — `CONFIG_LOGO` plus
 `BSP/logo_linux_clut224.ppm.gz`, which `build_kernel-rk3562.sh` unpacks into
-`drivers/video/logo/` before building. Since 1.17 the artwork is the same dark
-"RG52 MINI" as U-Boot's `logo.bmp`; before, it was the vendor's, lifted from the
-EmuELEC boot partition. It is 1280x720 landscape, which `fbcon=rotate:1` turns
+`drivers/video/logo/` before building. Since 1.17 the artwork is a dark
+metallic "RG52 MINI"; before, it was the vendor's, lifted from the EmuELEC boot
+partition. It is 1280x720 landscape, which `fbcon=rotate:1` turns
 for the panel, with at most 224 colours. GammaOS Next's kernel has the same file.
-The kernel repository holds it too (932f2e7a9), for a kernel built on its own;
+The kernel repository holds it too (cd8952965), for a kernel built on its own;
 a new picture goes into both places.
 
 Two things outside the kernel are required, both in the command line built by
